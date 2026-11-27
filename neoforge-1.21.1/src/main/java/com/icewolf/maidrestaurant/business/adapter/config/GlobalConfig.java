@@ -1,0 +1,41 @@
+package com.icewolf.maidrestaurant.business.adapter.config;
+
+import net.neoforged.neoforge.common.ModConfigSpec;
+
+/**
+ * 全局配置面（V5.0 注入形态——直迁自 V4.1 {@code adapter/config/GlobalConfig}，键集按
+ * V5 规格重裁）。
+ *
+ * <p>键裁定账（V4.1 13 键 → V5 现役 1 键）：</p>
+ * <ul>
+ * <li>退役 11：shopRadius（⑧店界=配对模式遵循 OTC zone，ShopBounds 一同退役候选）/
+ *     storageBlacklist（判定面收进 OtcStorage.isValid，WP4）/ levelBasedProgression 与
+ *     unlockAuto/Cook/Delivery/Dishwash/Precook 五键（⑩等级闸砍除）/ maxConcurrentOrders
+ *     （⑦并发上限闸=不设，池拉模式天然上限）/ taskQueueCapacity（编排五件退役）。</li>
+ * <li>挂账随消费批回植：temporaryFailureCooldown（⑭失败模型三分类迁移=施工定；V4.1 值
+ *     13200t 在案，消费者 WP6 行为面）/ earningsFlowDetail（收益流水粒度开关，WP3 账本
+ *     四账落地时随消费面复裁）。</li>
+ * <li>现役 1：deliveryFeeFactor（挑纸公式参数——定稿批 §二「deliveryFeeFactor 从
+ *     GlobalConfig 按次读入传入（禁缓存）」；唯一使用点=OrderScore 配送加权，消费批 WP5）。</li>
+ * </ul>
+ *
+ * <p>define 层单源纪律（V4.1 直迁）：每个键只在 define 层定义一次（键名/默认值/范围单点），
+ * 消费方一律经 ConfigValue 按次读取，禁复制默认值常量旁路。</p>
+ */
+public final class GlobalConfig {
+
+    private GlobalConfig() {
+    }
+
+    private static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
+
+    /** 配送加权因子：配送单 prestige 乘数（V4.1 同名键直迁；默认 1=无偏好；消费批 WP5）。 */
+    public static final ModConfigSpec.DoubleValue DELIVERY_FEE_FACTOR = BUILDER
+            .comment(
+                    "Delivery fee factor: delivery orders multiply their prestige by this value",
+                    "when the chef order-picking task scores papers (V5 OrderScore, ported from V4.1).",
+                    "Default 1.0 = no delivery preference. Read per-use, never cached.")
+            .defineInRange("deliveryFeeFactor", 1.0, 0.1, 10.0);
+
+    public static final ModConfigSpec SPEC = BUILDER.build();
+}

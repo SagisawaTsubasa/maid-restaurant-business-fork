@@ -101,6 +101,29 @@ dependencies {
     // accesstransformer.cfg 保持空文件（minecraft 块引用）。
 }
 
+// V5.0（WP1 注入形态）：OTC 总闸契约判别钉自检（plain main 零测试框架依赖）。NG7 检测到
+// src/test 即自动接 JUnit 平台但无测试引擎依赖（LauncherFactory PreconditionViolationException
+// α 线实证）——标准 :test 禁用，本仓测试验证门=selfCheckV5Wp1 而非 :test。
+// 钉A=大声失败 requireLoaded 红绿双臂/钉B=OTC_MOD_ID 单源反射防折叠/钉C=接线面整行等值
+// +R19 注册序（五件先于开闸）+依赖前置存在性（ordertocook required [1.3.6,)）；
+// 红拍纪律=R23 修订版副本制（变异改临时副本，源文件与构建产物零接触，证据落 gates 日志）。
+tasks.register('selfCheckV5Wp1', JavaExec) {
+    dependsOn 'compileTestJava'
+    classpath = sourceSets.test.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'com.icewolf.maidrestaurant.business.adapter.compat.otc.SelfCheckV5Wp1'
+    args "$rootDir/src/main/java/com/icewolf/maidrestaurant/business/adapter/compat/otc/OtcCompat.java",
+         "$rootDir/src/main/java/com/icewolf/maidrestaurant/business/MaidRestaurantBusiness.java",
+         "$rootDir/src/main/resources/META-INF/neoforge.mods.toml"
+    inputs.file "$rootDir/src/main/java/com/icewolf/maidrestaurant/business/adapter/compat/otc/OtcCompat.java"
+    inputs.file "$rootDir/src/main/java/com/icewolf/maidrestaurant/business/MaidRestaurantBusiness.java"
+    inputs.file "$rootDir/src/main/resources/META-INF/neoforge.mods.toml"
+}
+check.dependsOn 'selfCheckV5Wp1'
+
+tasks.named('test') {
+    enabled = false
+}
+
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
