@@ -120,6 +120,21 @@ tasks.register('selfCheckV5Wp1', JavaExec) {
 }
 check.dependsOn 'selfCheckV5Wp1'
 
+// V5.0（WP2）：配对识别判别钉自检（同 selfCheckV5Wp1 形态；钉面见 SelfCheckV5Wp2 类注释）。
+// 红拍纪律=R23 副本制（变异改临时副本，源文件与构建产物零接触，证据落 gates 日志）。
+tasks.register('selfCheckV5Wp2', JavaExec) {
+    dependsOn 'compileTestJava'
+    classpath = sourceSets.test.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'com.icewolf.maidrestaurant.business.adapter.compat.otc.SelfCheckV5Wp2'
+    args "$rootDir/src/main/java",
+         "$rootDir/src/main/resources/META-INF/neoforge.mods.toml",
+         "$rootDir/src/main/java/com/icewolf/maidrestaurant/business/adapter/compat/otc/OtcCompat.java",
+         "$rootDir/src/main/java/com/icewolf/maidrestaurant/business/MaidRestaurantBusiness.java"
+    inputs.dir "$rootDir/src/main/java"
+    inputs.file "$rootDir/src/main/resources/META-INF/neoforge.mods.toml"
+}
+check.dependsOn 'selfCheckV5Wp2'
+
 tasks.named('test') {
     enabled = false
 }

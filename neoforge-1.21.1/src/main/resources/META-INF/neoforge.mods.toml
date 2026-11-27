@@ -6,9 +6,9 @@ license = "MIT"
 # 运行时依赖（独立 jar，不在本 jar）——本模组=独立模组，通过前置公开 API + mixin 注入
 # 扩展前置能力（「上游」一词废止：女仆餐厅=前置非上游）。与废弃吸收形态（双 [[mods]]
 # 子模组，树存 backup/v5-bridge-neo-absorbed-893838d）的本质差异=零源码吸收。
-# V4.1 的 [[mixins]] 块随旧实现退役（净基线树零 mixins 配置文件）：
-# WP0 形态=零 mixin 配置；V5 注入面 mixin（RestaurantCoreTick/TaskChef/TaskWaiter/
-# SlotItemHandler 双拦等）随 WP2+ 落地时以新配置文件回归。
+# V4.1 的 [[mixins]] 块随旧实现退役；WP0=零 mixin 配置形态。WP2 起 mixin 面回归：
+# RestaurantCoreTick（机制 1 配对职）随 WP2 落地；TaskChef/TaskWaiter/SlotItemHandler
+# 双拦等随 WP4/WP6 注入面归属批继续扩展（改动须同步 SelfCheckV5Wp2 钉P3）。
 
 [[mods]]
 modId = "maid_restaurant_business"
@@ -25,7 +25,10 @@ bridges OTC devices into maid_restaurant (runtime dependency),
 so maids can run a restaurant equipped with OTC machines.
 '''
 
-# [[mixins]] 块随 WP2+ mixin 面落地时与 mixins json 成对回归(WP0=零 mixin 配置形态)。
+# V5 注入面 mixin（WP2 起）：声明与 maid_restaurant_business.mixins.json 成对——声明包
+# adapter.mixin=R7 整包禁区禁留非 mixin 类；改动须同步 SelfCheckV5Wp2 钉P3（注册面对拍）。
+[[mixins]]
+    config = "maid_restaurant_business.mixins.json"
 
 [[dependencies.maid_restaurant_business]]
     modId = "neoforge"

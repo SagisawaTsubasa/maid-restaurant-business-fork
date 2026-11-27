@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "com.icewolf.maidrestaurant.business.adapter.mixin",
+  "mixins": [
+    "RestaurantCoreTickMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "minVersion": "0.8"
+}
