@@ -29,7 +29,11 @@ import org.slf4j.LoggerFactory;
  * （ChefScheduler.getStorageZone(maid)，0.5.2 反编译实证——非店铺数据，多女仆 zone
  * 并集语义=【施工定】未落，WP6 行为面落位时定）；③V5 事件即记为唯一发现面（入口 1/2
  * 随 WP4 OTC kinds 激活），校对面=纠偏+清陈旧条目。V4.1 扫描发现面中「OTC 业务方块/
- * 森罗锅」分支随 WP4 OtcStorage kinds 回植本类 reconcileEntry（shortcut 注记）。</p>
+ * 森罗锅」分支随 WP4 OtcStorage kinds 回植本类 reconcileEntry（shortcut 注记）。
+ * escrow/guests/orderAttributes 三表不在校对宇宙（600t 圈只扫物品账在册条目）——其
+ * 账实不符防线=R1-fix B1/B2 两条补账机制：店不可达事件重投队列（RuntimeState 在册
+ * 表 5，drain 点=本类 tickShop 心跳自报后）+退款 pending 态逐 tick 重试
+ * （PlayerOrderPayment 超时扫描）。</p>
  *
  * <p>驱动=RestaurantCoreTickMixin 校对职（配对核心 serverTick HEAD 注入点内——三职
  * 单点纪律，禁另开 tick 钩）；店卸载即停（tick 停即校对停，R4#8）。节奏=30t 一拍
@@ -82,6 +86,9 @@ public final class LedgerReconciler {
         String dimension = level.dimension().location().toString();
         // 店机自报（每 tick 幂等 put）：在载即册——订单事件路由的 machineId 解析数据源
         RuntimeState.get().reportMachine(dimension, machine.getBlockPos().asLong(), machine.getMachineId());
+        // 待补订单动作重投消费（R1-fix B1 drain=心跳后：机器在载即时在册即消费——经
+        // applyOrderAction 动作执行单源重放，同 id 跨维禁误写他店账，匹配单点在 Router）
+        LedgerEventRouter.drainPendingOrderActions(machine, level.getGameTime());
         long now = level.getGameTime();
         if (now % BEAT_PERIOD != phaseOf(machine.getBlockPos())) {
             return;
@@ -163,6 +170,8 @@ public final class LedgerReconciler {
         if (handler == null) {
             // 通用容器判定失败=不再受管（含 WP4 前 OTC 业务方块误入条目的自愈路径）
             circle.found++;
+            // 移除条目=实际改写账本（R1[7]：items.remove+setChanged 链在案——与 corrected 定义对齐）
+            circle.corrected++;
             return ledger.removeItemContainer(p.asLong());
         }
         Map<String, Integer> counts = handlerCounts(handler);

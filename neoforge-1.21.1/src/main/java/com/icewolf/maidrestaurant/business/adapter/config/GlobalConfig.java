@@ -6,17 +6,19 @@ import net.neoforged.neoforge.common.ModConfigSpec;
  * 全局配置面（V5.0 注入形态——直迁自 V4.1 {@code adapter/config/GlobalConfig}，键集按
  * V5 规格重裁）。
  *
- * <p>键裁定账（V4.1 13 键 → V5 现役 1 键）：</p>
+ * <p>键裁定账（V4.1 13 键 → V5：现役 2 / 退役 10 / 挂账 1，10+2+1=13 自洽——R1[6]/
+ * F-8195 两犯同源清偿，2026-11-28 R1-fix；回植键时据账核对键并同步本段）：</p>
  * <ul>
- * <li>退役 11：shopRadius（⑧店界=配对模式遵循 OTC zone，ShopBounds 一同退役候选）/
- *     storageBlacklist（判定面收进 OtcStorage.isValid，WP4）/ levelBasedProgression 与
- *     unlockAuto/Cook/Delivery/Dishwash/Precook 五键（⑩等级闸砍除）/ maxConcurrentOrders
+ * <li>现役 2：deliveryFeeFactor（挑纸公式参数——定稿批 §二「deliveryFeeFactor 从
+ *     GlobalConfig 按次读入传入（禁缓存）」；唯一使用点=OrderScore 配送加权，消费批
+ *     WP5）+ earningsFlowDetail（收益流水粒度开关——WP3 已回植，见
+ *     {@link #EARNINGS_FLOW_DETAIL}，主类 installFlowDetail 接线）。</li>
+ * <li>退役 10（实列）：shopRadius（⑧店界=配对模式遵循 OTC zone，ShopBounds 一同退役
+ *     候选）/ storageBlacklist（判定面收进 OtcStorage.isValid，WP4）/ levelBasedProgression
+ *     与 unlockAuto/Cook/Delivery/Dishwash/Precook 五键（⑩等级闸砍除）/ maxConcurrentOrders
  *     （⑦并发上限闸=不设，池拉模式天然上限）/ taskQueueCapacity（编排五件退役）。</li>
- * <li>挂账随消费批回植：temporaryFailureCooldown（⑭失败模型三分类迁移=施工定；V4.1 值
- *     13200t 在案，消费者 WP6 行为面）/ earningsFlowDetail（收益流水粒度开关——已随 WP3
- *     账本四账回植，见 {@link #EARNINGS_FLOW_DETAIL}）。</li>
- * <li>现役 1：deliveryFeeFactor（挑纸公式参数——定稿批 §二「deliveryFeeFactor 从
- *     GlobalConfig 按次读入传入（禁缓存）」；唯一使用点=OrderScore 配送加权，消费批 WP5）。</li>
+ * <li>挂账 1（随消费批回植）：temporaryFailureCooldown（⑭失败模型三分类迁移=施工定；
+ *     V4.1 值 13200t 在案，消费者 WP6 行为面——WP6 回植时据账核对并更新本段）。</li>
  * </ul>
  *
  * <p>define 层单源纪律（V4.1 直迁）：每个键只在 define 层定义一次（键名/默认值/范围单点），

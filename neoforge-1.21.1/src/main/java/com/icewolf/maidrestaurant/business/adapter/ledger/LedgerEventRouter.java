@@ -34,16 +34,22 @@ import org.slf4j.LoggerFactory;
  * <li>邻居通知（{@code NeighborNotifyEvent}）——BlockState 属性容器（包装架/餐盘架
  *     无 BE，setChanged 覆盖不到）代理信号；同理<b>随 WP4 OTC kinds 落位</b>；</li>
  * <li>订单生命周期（{@link #onOrderEvent}，OTC OrderLifecycleApi 六型订阅；五型有效
- *     +CANCELLED 死枚举防御 WARN——1.3.6 反编译实证零 emit 点）——<b>本批 live</b>。
+ *     +CANCELLED 死枚举防御 WARN——1.3.6 反编译实证零 emit 点）——<b>本批 live</b>，
+ *     R1-fix B1：店不可达时动作挂起待补队列（在册表 5）逐拍重投。
  *     </li>
  * </ol>
  * 只翻译不决策：事件→领域门面，不藏生意判断；跨存档清理挂本类 ServerStarted/Stopped。
  *
  * <p>订单事件店解析（machineId→打单机 BE）：V4.1 OtcBridge.machineById 逻辑内联
- * （候选集维度优先 F-7975/同维冲突弃事件/isLoaded 纯查询闸 F-7977/身份漂移简形），
- * 自报源=RuntimeState 表 3（配对机器心跳回填，LedgerReconciler）。shortcut: WP4
- * OtcFaces（「按机器编号找 OTC 方块实体」结构树归属）迁移时本面改调 OtcFaces 单源，
- * 本类内联体删除（R18 对拍点）。</p>
+ * （候选集维度优先 F-7975/同维冲突弃事件防错店/isLoaded 纯查询闸 F-7977/身份漂移
+ * 简形），自报源=RuntimeState 表 3（配对机器心跳回填，LedgerReconciler）。R1-fix B1：
+ * 解析瞬态失败出口①④⑤⑥（候选空/区块未载或维度缺失/BE 不在位/身份漂移）=「入队+
+ * return null」挂起待补（禁静默弃事件——弃即店家收益静默归零/客位属性无界滞留）；
+ * 永久性歧义不入队（同维多候选=弃事件防错店是数据完整性决策，重投会死循环；维度键
+ * 解析失败=持久损坏，心跳回填同串再败）。重投消费={@link #drainPendingOrderActions}
+ * （LedgerReconciler.tickShop 心跳自报后调入），重放与活路径共用 {@link #applyOrderAction}
+ * 动作执行单源（R18 禁复制动作逻辑）。shortcut: WP4 OtcFaces（「按机器编号找 OTC 方块
+ * 实体」结构树归属）迁移时本面改调 OtcFaces 单源，本类内联体删除（R18 对拍点）。</p>
  */
 @EventBusSubscriber(modid = MaidRestaurantBusiness.MOD_ID)
 public final class LedgerEventRouter {
@@ -65,7 +71,8 @@ public final class LedgerEventRouter {
      * setChanged 钩子可达方块 tick/区块保存链、生命周期回调可达 OTC emit 链，
      * 审计代码异常=崩服级爆炸半径。节流 ERROR（键=维度+pos/machineId 代位+入口名，
      * 判据⑥注记：订单事件的店坐标以 machineId 代位）——禁吞静默，保留可观测性；
-     * 本拍跳过后 600t 校对兜底。public=adapter 内共享护栏面（mixin/reconciler 同口径消费）。
+     * 本拍跳过后 600t 校对兜底。public=adapter 内共享护栏面（mixin/reconciler/
+     * PlayerOrderPayment 超时扫描三消费点同口径）。
      */
     public static void entryGuard(String entry, ServerLevel level, long posOrId, Runnable body) {
         try {
@@ -83,7 +90,7 @@ public final class LedgerEventRouter {
     private LedgerEventRouter() {
     }
 
-    // ============ 入口 3：订单生命周期（本批 live）============
+    // ============ 入口 3：订单生命周期（本批 live；R1-fix B1 待补重投）============
 
     /** OTC OrderLifecycleApi 订阅回调（ServerStarted 注册；Throwable 兜底，F-7974——OTC emit 侧亦自带拦截，此处为防御深度）。 */
     public static void onOrderEvent(OrderLifecycleApi.Event event) {
@@ -102,13 +109,13 @@ public final class LedgerEventRouter {
         if (event.type() == OrderLifecycleApi.Type.ACCEPTED) {
             // 堂食单接单即刷客（风险清障偏差 3）；delivery 单无随单客户不入账
             if (!order.delivery() && !order.orderId().isEmpty()) {
-                OrderMachineBlockEntity machine = resolveMachine(event.world(), order.machineId());
+                OrderMachineBlockEntity machine = resolveMachine(event.world(), order.machineId(),
+                        RuntimeState.PendingOrderActionKind.GUEST_ARRIVE, order.orderId(), order.customerName());
                 if (machine == null) {
                     return;
                 }
-                ShopLedger ledger = machine.getData(ModAttachments.SHOP_LEDGER);
-                ledger.guestArrive(order.orderId(), order.customerName());
-                machine.setChanged();
+                applyOrderAction(machine, RuntimeState.PendingOrderActionKind.GUEST_ARRIVE,
+                        order.orderId(), order.customerName(), event.world().getGameTime());
             }
             return;
         }
@@ -117,36 +124,94 @@ public final class LedgerEventRouter {
             // PACKED 锚=翻译记录清理，随 WP4 OrderLifecycleBridge 消费面落位）
             return;
         }
-        OrderMachineBlockEntity machine = resolveMachine(event.world(), order.machineId());
+        // OTC Type→domain 动作种映射（账房禁碰 OTC 依赖——domain 队列元素只认自有枚举）
+        RuntimeState.PendingOrderActionKind kind = event.type() == OrderLifecycleApi.Type.COMPLETED
+                ? RuntimeState.PendingOrderActionKind.ORDER_COMPLETED
+                : RuntimeState.PendingOrderActionKind.ORDER_EXPIRED;
+        OrderMachineBlockEntity machine = resolveMachine(event.world(), order.machineId(), kind,
+                order.orderId(), null);
         if (machine == null) {
             return;
         }
+        applyOrderAction(machine, kind, order.orderId(), null, event.world().getGameTime());
+    }
+
+    /**
+     * 订单账面动作执行单源（R1-fix B1；R18——活路径 handleOrderEvent 与待补队列 drain
+     * 重放都只经此执行，禁复制动作逻辑）：GUEST_ARRIVE=客位入账；ORDER_COMPLETED=完单
+     * （F-7988 双结算节流 WARN+setChanged 条件面随动作单源）；ORDER_EXPIRED=属性/客位
+     * 随单清账。幂等性由既有账面闸保证（settle 先查 settled=F-7987 判序/arrive 幂等
+     * put/depart 幂等 remove）——重放安全，重复 emit 不另建去重结构（非必要不增加）。
+     */
+    private static void applyOrderAction(OrderMachineBlockEntity machine, RuntimeState.PendingOrderActionKind kind,
+                                         String orderId, String customerName, long nowGameTime) {
         ShopLedger ledger = machine.getData(ModAttachments.SHOP_LEDGER);
-        if (event.type() == OrderLifecycleApi.Type.COMPLETED) {
-            ShopLedger.OrderCompletion completion = ledger.onOrderCompleted(order.orderId());
-            if (completion.result() == ShopLedger.OrderResult.DOUBLE_SETTLE_REJECTED) {
-                // F-7988 节流键去 orderId（键=机器自维+pos+|double-settle——throttleAt 无淘汰面，
-                // orderId 入键则系统性重复 emit 场景随订单数线性无界增长；orderId 只进消息体自证）
-                String key = RuntimeState.shopKey(machine.getLevel().dimension().location().toString(),
-                        machine.getBlockPos().asLong()) + "|double-settle";
-                if (RuntimeState.get().shouldLog(key, event.world().getGameTime(), 1200)) {
-                    LOGGER.warn("[mrb] 同单双结算拒（OTC 重复 emit 信号）：orderId={} machineId={}",
-                            order.orderId(), order.machineId());
-                }
-            }
-            if (completion.result() == ShopLedger.OrderResult.SETTLED
-                    || completion.result() == ShopLedger.OrderResult.CLEANED_ONLY
-                    || (completion.result() == ShopLedger.OrderResult.DOUBLE_SETTLE_REJECTED && completion.cleaned())) {
-                // F-7985：DOUBLE 且 cleaned=清账已发生，补标脏防区块卸载不落盘的复活型脏数据
+        switch (kind) {
+            case GUEST_ARRIVE -> {
+                ledger.guestArrive(orderId, customerName);
                 machine.setChanged();
             }
-            return;
+            case ORDER_COMPLETED -> {
+                ShopLedger.OrderCompletion completion = ledger.onOrderCompleted(orderId);
+                if (completion.result() == ShopLedger.OrderResult.DOUBLE_SETTLE_REJECTED) {
+                    // F-7988 节流键去 orderId（键=机器自维+pos+|double-settle——throttleAt 无淘汰面，
+                    // orderId 入键则系统性重复 emit 场景随订单数线性无界增长；orderId 只进消息体自证）
+                    String key = RuntimeState.shopKey(machine.getLevel().dimension().location().toString(),
+                            machine.getBlockPos().asLong()) + "|double-settle";
+                    if (RuntimeState.get().shouldLog(key, nowGameTime, 1200)) {
+                        LOGGER.warn("[mrb] 同单双结算拒（OTC 重复 emit 信号）：orderId={} machineId={}",
+                                orderId, machine.getMachineId());
+                    }
+                }
+                if (completion.result() == ShopLedger.OrderResult.SETTLED
+                        || completion.result() == ShopLedger.OrderResult.CLEANED_ONLY
+                        || (completion.result() == ShopLedger.OrderResult.DOUBLE_SETTLE_REJECTED && completion.cleaned())) {
+                    // F-7985：DOUBLE 且 cleaned=清账已发生，补标脏防区块卸载不落盘的复活型脏数据
+                    machine.setChanged();
+                }
+            }
+            case ORDER_EXPIRED -> {
+                // 属性/客位随单清账；玩家单买家退款权威=PlayerOrderPayment 托管台账超时扫描
+                // （唯一退款面，防双退款——本钩不做资金动作；店账挂账退款随退款腿走）
+                if (ledger.onOrderExpired(orderId)) {
+                    machine.setChanged();
+                }
+            }
         }
-        // EXPIRED：属性/客位随单清账；玩家单买家退款权威=PlayerOrderPayment 托管台账超时扫描
-        // （唯一退款面，防双退款——本钩不做资金动作；店账挂账退款随退款腿走）
-        if (ledger.onOrderExpired(order.orderId())) {
-            machine.setChanged();
+    }
+
+    /**
+     * 待补订单动作重投消费（R1-fix B1 drain 点=店机心跳自报之后，LedgerReconciler.tickShop
+     * 调入——机器在载即时在册即消费）：匹配记录经 {@link #applyOrderAction} 单源重放，
+     * 成功后出队；重放异常记录留队待下拍重试（tickShop 外层 entryGuard 兜底留痕）。
+     * 钱面正确性硬判据（F-7975 多维同 id 真实存在）：machineId 相等且（记录维=本机维或
+     * null）才消费——禁跨维误写他店账，dim 不匹配的记录留给其目标机器自己的心跳消费。
+     */
+    public static void drainPendingOrderActions(OrderMachineBlockEntity machine, long nowGameTime) {
+        String shopDim = machine.getLevel() != null
+                ? machine.getLevel().dimension().location().toString()
+                : "";
+        int shopMachineId = machine.getMachineId();
+        for (RuntimeState.PendingOrderAction record : RuntimeState.get().pendingOrderActionsSnapshot()) {
+            if (!matchesDrain(record.dim(), shopDim, record.machineId(), shopMachineId)) {
+                continue;
+            }
+            applyOrderAction(machine, record.kind(), record.orderId(), record.customerName(), nowGameTime);
+            RuntimeState.get().removePendingOrderAction(record);
         }
+    }
+
+    /** 重投消费匹配（B1 钱面正确性硬判据的单点实现——headless 行为钉钉B2 矩阵消费）。 */
+    static boolean matchesDrain(String recordDim, String shopDim, int recordMachineId, int shopMachineId) {
+        return recordMachineId == shopMachineId && (recordDim == null || recordDim.equals(shopDim));
+    }
+
+    /** 待补订单动作入队（B1：店不可达=挂起待补禁静默放弃；容量淘汰最老+WARN 在 RuntimeState）。 */
+    private static void enqueuePendingOrderAction(String dim, int machineId,
+                                                  RuntimeState.PendingOrderActionKind kind,
+                                                  String orderId, String customerName) {
+        RuntimeState.get().enqueuePendingOrderAction(
+                new RuntimeState.PendingOrderAction(machineId, dim, kind, orderId, customerName));
     }
 
     /**
@@ -156,9 +221,18 @@ public final class LedgerEventRouter {
      * 冲突弃事件禁错店入账）；isLoaded 纯查询闸（F-7977：未加载区块 getBlockEntity 会
      * 同步加载）；解析成功后校验 getMachineId 一致（同位换新机的身份漂移按失踪处理并删
      * 陈旧自报——心跳回填自愈）。机器不在载时其账本附件同样不可写——节流 WARN 后弃事件。
+     *
+     * <p>R1-fix B1：瞬态失败出口①（候选空）④（区块未载/维度缺失）⑤（BE 不在位）
+     * ⑥（身份漂移）=「入队+return null」挂起待补（禁静默弃事件——心跳回填后由
+     * drainPendingOrderActions 重投消费）；永久性歧义出口②（同维多候选）③（维度键
+     * 解析失败）不入队（重投会死循环/再败，弃事件防错店=数据完整性决策，WARN 在位）。
+     * 入队记录 dim=目标机器维度（④⑤⑥=候选自身维度；①=事件维——候选集空时唯一可得
+     * 归因），见 RuntimeState.PendingOrderAction。</p>
      */
     @Nullable
-    private static OrderMachineBlockEntity resolveMachine(ServerLevel eventWorld, int machineId) {
+    private static OrderMachineBlockEntity resolveMachine(ServerLevel eventWorld, int machineId,
+                                                          RuntimeState.PendingOrderActionKind kind,
+                                                          String orderId, String customerName) {
         String eventDimension = eventWorld.dimension().location().toString();
         List<RuntimeState.MachineRef> candidates = RuntimeState.get().machinesWithId(machineId);
         if (candidates.isEmpty()) {
@@ -166,6 +240,7 @@ public final class LedgerEventRouter {
             if (RuntimeState.get().shouldLog(key, eventWorld.getGameTime(), 1200)) {
                 LOGGER.warn("[mrb] 订单事件打单机解析失败（未自报在册=不在载，或 machineId={} 无效）", machineId);
             }
+            enqueuePendingOrderAction(eventDimension, machineId, kind, orderId, customerName);
             return null;
         }
         RuntimeState.MachineRef ref = null;
@@ -206,6 +281,7 @@ public final class LedgerEventRouter {
                 LOGGER.warn("[mrb] 订单事件打单机不在载（维度缺失或区块未载，账本附件不可写）：machineId={} dim={} posLong={}",
                         machineId, ref.dimension(), ref.posLong());
             }
+            enqueuePendingOrderAction(ref.dimension(), machineId, kind, orderId, customerName);
             return null;
         }
         if (!(machineLevel.getBlockEntity(machinePos) instanceof OrderMachineBlockEntity machine)) {
@@ -215,6 +291,7 @@ public final class LedgerEventRouter {
                 LOGGER.warn("[mrb] 订单事件打单机 BE 不在位，删陈旧自报待心跳回填：cause=block-changed machineId={} dim={} posLong={}",
                         machineId, ref.dimension(), ref.posLong());
             }
+            enqueuePendingOrderAction(ref.dimension(), machineId, kind, orderId, customerName);
             return null;
         }
         if (identityDrifted(machineId, machine.getMachineId())) {
@@ -225,6 +302,7 @@ public final class LedgerEventRouter {
                 LOGGER.warn("[mrb] 订单事件打单机身份漂移（同位换新机），删陈旧自报待心跳回填：cause=id-drifted machineId={} currentId={} dim={} posLong={}",
                         machineId, machine.getMachineId(), ref.dimension(), ref.posLong());
             }
+            enqueuePendingOrderAction(ref.dimension(), machineId, kind, orderId, customerName);
             return null;
         }
         return machine;

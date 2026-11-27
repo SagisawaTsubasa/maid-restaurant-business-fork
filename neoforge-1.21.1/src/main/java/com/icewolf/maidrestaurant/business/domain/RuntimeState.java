@@ -1,11 +1,12 @@
 package com.icewolf.maidrestaurant.business.domain;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 运行时状态根——跨存档必清的运行时表唯一聚居地（R14；判据①教训 F-7958）。
@@ -14,13 +15,15 @@ import java.util.Set;
  * 类级静态集合——{@link #clearRuntimeState()} 整体换新实例即全表清理，「定义了却没挂
  * 清理」由结构排除。清理点=LedgerEventRouter 的 ServerStarted/ServerStopped 各一次
  * （幂等：切换存档/开关服无残留）。挂接全枚举见 {@link #circles}、{@link #throttleAt}、
- * {@link #machinesByDim}、{@link #reconcileFailCircles} 四条字段（当前全部在册表——
- * V5 WP3 账本面消费；后批增表必须一比一挂接本枚举，判据① F-7958）。</p>
+ * {@link #machinesByDim}、{@link #reconcileFailCircles}、{@link #pendingOrderActions}
+ * 五条字段（当前全部在册表——V5 WP3 账本面消费；后批增表必须一比一挂接本枚举，
+ * 判据① F-7958；R1-fix B1 新增第五表，钉Q7 五表在册同查）。</p>
  *
  * <p>V4.1 表裁账（6b26e71 直迁瘦身）：表 4 orderRefByRequest/表 5 shopDispatchStates/
  * 表 6 maidTaskQueues/表 7 shopRemovalFacts（编排五件退役）/表 9 expressStationsByDim
  * （WP7 速递站落位时随批回植）/表 10 maidAbsentBeats（WP6 行为面落位时随批回植）——
- * 退役不是删除记录，回植时走本类原形态。</p>
+ * 退役不是删除记录，回植时走本类原形态。B1 重投队列沿用「表 5」序号位（旧表 5 已退役，
+ * 新表按 R1-fix 判断书称「在册表 5」）。</p>
  *
  * <p>明确<b>不在</b> RuntimeState 治理面、且禁止挂清理的类级静态（JVM 单次守卫，非跨
  * 存档状态）：LedgerEventRouter 的订单生命周期订阅标志 lifecycleRegistered——
@@ -28,6 +31,8 @@ import java.util.Set;
  * 清了它反而制造重复注册崩溃。除此以外新增任何静态可变集合即违判据①（F-7958 复发）。</p>
  */
 public final class RuntimeState {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("mrb/" + RuntimeState.class.getSimpleName());
 
     private static RuntimeState instance = new RuntimeState();
 
@@ -59,6 +64,25 @@ public final class RuntimeState {
 
     /** 在册表 8：校对连续失败圈计数（F-7998 圈级口径：单点毒块每圈仅 1 拍失败也逐圈累积；LedgerReconciler 圈末写读）。 */
     private final Map<String, Integer> reconcileFailCircles = new HashMap<>();
+
+    /**
+     * 在册表 5（R1-fix B1）：待补订单动作有界队列——店不可达（区块未载/心跳未回填/
+     * BE 暂缺/身份漂移）时订单事件腿的店账动作挂起待补（禁静默放弃，响性留痕）。
+     * LedgerEventRouter resolveMachine 瞬态失败出口入队；LedgerReconciler tickShop
+     * 心跳自报后 drain（drain 匹配=「machineId 相等且记录维=本机维或 null」——同 id
+     * 跨维禁误写他店账，匹配单点在 Router.matchesDrain，重放经 applyOrderAction 动作
+     * 执行单源）。有界=容量 {@link #PENDING_ACTION_MAX} 淘汰最老+WARN（EarningLedger
+     * FLOW_MAX=1024 同款先例）；清理配对（R14）=clearRuntimeState 换实例自动整清，
+     * 零新增清理点。
+     *
+     * <p>shortcut: 队列为 JVM 内态，跨重启丢失窗口=「事件 fired 时店区块未载」且「停服
+     * 前未回载」双重罕见交叠——事件必达保证缩为 JVM 内必达；持久化/age-out 裁决挂 WP4
+     * 圈末巡检职落位复评（综合判断书-R1 §4.3 残余登记，台账本批条目同记）。</p>
+     */
+    private final ArrayDeque<PendingOrderAction> pendingOrderActions = new ArrayDeque<>();
+
+    /** 待补订单动作队列容量上限（满则淘汰最老+WARN；FLOW_MAX 同款先例）。 */
+    public static final int PENDING_ACTION_MAX = 1024;
 
     public static RuntimeState get() {
         return instance;
@@ -119,6 +143,52 @@ public final class RuntimeState {
 
     /** 店机定位结果（维度+posLong+machineId 纯数据）。 */
     public record MachineRef(String dimension, long posLong, int machineId) {
+    }
+
+    // —— 在册表 5：待补订单动作重投队列（R1-fix B1）——
+
+    /**
+     * 待补订单动作入队（LedgerEventRouter resolveMachine 瞬态失败出口①④⑤⑥调用）：
+     * 满容量先淘汰最老并 WARN（响——淘汰即店账动作丢失信号，禁静默），后入队。
+     */
+    public void enqueuePendingOrderAction(PendingOrderAction action) {
+        while (pendingOrderActions.size() >= PENDING_ACTION_MAX) {
+            PendingOrderAction dropped = pendingOrderActions.poll();
+            LOGGER.warn("[mrb] 待补订单动作队列满（上限 {}），淘汰最老（有界丢最老）：machineId={} dim={} kind={} orderId={}",
+                    PENDING_ACTION_MAX, dropped.machineId(), dropped.dim(), dropped.kind(), dropped.orderId());
+        }
+        pendingOrderActions.addLast(action);
+    }
+
+    /** 待补动作活快照（拷贝防迭代并发修改；drain 匹配+动作执行在 Router）。 */
+    public List<PendingOrderAction> pendingOrderActionsSnapshot() {
+        return new ArrayList<>(pendingOrderActions);
+    }
+
+    /** 出队一条待补动作（drain 重放成功后调用；record equals 删首个命中）。 */
+    public void removePendingOrderAction(PendingOrderAction action) {
+        pendingOrderActions.remove(action);
+    }
+
+    /**
+     * 待补订单动作（B1 队列元素；domain 纯 record 禁引 OTC 类型——动作种为 domain 自有
+     * 枚举，OTC Type→本种映射在 Router 入口做，账房禁碰 OTC 依赖）。dim=目标机器维度：
+     * 解析候选已知时=候选自身维度（④⑤⑥），候选集空时=事件维（①——唯一可得归因）；
+     * drain 匹配=「machineId 相等且（记录维=本机维或 null）」，同 id 跨维禁误写他店账
+     * （F-7975 per-level 分配，多维同 id 真实存在）。
+     */
+    public record PendingOrderAction(int machineId, String dim, PendingOrderActionKind kind,
+                                     String orderId, String customerName) {
+    }
+
+    /** 待补订单动作种（domain 自有枚举）。 */
+    public enum PendingOrderActionKind {
+        /** 堂食单接单刷客（OTC ACCEPTED 映射）。 */
+        GUEST_ARRIVE,
+        /** 完单挂账转收益（OTC COMPLETED 映射）。 */
+        ORDER_COMPLETED,
+        /** 过期属性/客位清账（OTC EXPIRED 映射）。 */
+        ORDER_EXPIRED
     }
 
     // —— 校对圈级失败计数（F-7998）——

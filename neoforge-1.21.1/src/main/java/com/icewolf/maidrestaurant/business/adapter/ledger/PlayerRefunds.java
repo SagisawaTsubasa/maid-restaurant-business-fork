@@ -2,12 +2,14 @@ package com.icewolf.maidrestaurant.business.adapter.ledger;
 
 import cn.breezeth.ordertocook.util.CoinUtils;
 import com.icewolf.maidrestaurant.business.MaidRestaurantBusiness;
+import com.icewolf.maidrestaurant.business.domain.ledger.ShopLedger;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -60,7 +62,10 @@ public final class PlayerRefunds extends SavedData {
         }
     }
 
-    /** 玩家登录：发放其待领退款。 */
+    /**
+     * 玩家登录：发放其待领退款。v≤0 守卫为防御深度（R1-fix 主题 E 围栏后不可达：
+     * {@link #load} 只入 &gt;0 值、{@link #refund} 拒 ≤0——保留零成本防外部改档）。
+     */
     public void grantOnLogin(ServerPlayer player) {
         Integer v = pending.remove(player.getUUID());
         if (v != null && v > 0) {
@@ -73,26 +78,48 @@ public final class PlayerRefunds extends SavedData {
         }
     }
 
+    /**
+     * 登录事件入口（R1-fix 主题 A：F-7974 兜底——登录事件面异常禁沿宿主分发链上抛，
+     * try/catch Throwable+ERROR 全量留痕不吞静默；低频事件不套 entryGuard
+     * （无自然 level+pos 节流键，全量留痕即可））。
+     */
     @SubscribeEvent
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) {
-            PlayerRefunds refunds = PlayerRefunds.get(player.getServer());
-            refunds.grantOnLogin(player);
+        if (!(event.getEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        try {
+            PlayerRefunds.get(player.getServer()).grantOnLogin(player);
+        } catch (Throwable t) {
+            LOGGER.error("[mrb] 登录退款发放异常拦截（F-7974 兜底——不吞静默）：player={}", player, t);
         }
     }
 
-    // ===== 持久化（V4.1 键面原样；坏 UUID 围栏直迁订正：静默吞→WARN 留痕）=====
+    // ===== 持久化（V4.1 键面原样；R1-fix 主题 E 装载围栏）=====
 
-    private static PlayerRefunds load(CompoundTag tag, HolderLookup.Provider provider) {
+    /**
+     * 装载（R1-fix 主题 E：F-7990 口径与四账同源——坏档整条拒收留痕不装默认；
+     * package-private static=同包行为钉直调，SelfCheckV5Wp3 钉E）。拒收面=键非合法
+     * UUID / 值非数值或 ≤0（拒优于降级：负值静默半退/零 UUID 滞留即本条病灶）。
+     */
+    static PlayerRefunds load(CompoundTag tag, HolderLookup.Provider provider) {
         PlayerRefunds data = new PlayerRefunds();
-        CompoundTag p = tag.getCompound("pending");
+        CompoundTag p = ShopLedger.compoundOrEmpty(tag, "pending", "player-refunds");
         for (String k : p.getAllKeys()) {
+            UUID buyer;
             try {
-                data.pending.put(UUID.fromString(k), p.getInt(k));
+                buyer = UUID.fromString(k);
             } catch (IllegalArgumentException e) {
-                // 错误必须响（V4.1 直迁订正：原形态静默吞——坏键=外部改档信号，留痕后跳过）
+                // 错误必须响（V4.1 直迁订正+主题 E 围栏：坏键=外部改档信号，留痕后整条跳过）
                 LOGGER.warn("[mrb] 退款待领条目 UUID 损坏跳过 key={}：存档损坏或外部改档", k);
+                continue;
             }
+            if (!p.contains(k, Tag.TAG_ANY_NUMERIC) || p.getInt(k) <= 0) {
+                LOGGER.warn("[mrb] 退款待领条目数值/值域非法拒收（F-7990 口径：不装默认）：key={} value={}",
+                        k, p.get(k));
+                continue;
+            }
+            data.pending.put(buyer, p.getInt(k));
         }
         return data;
     }

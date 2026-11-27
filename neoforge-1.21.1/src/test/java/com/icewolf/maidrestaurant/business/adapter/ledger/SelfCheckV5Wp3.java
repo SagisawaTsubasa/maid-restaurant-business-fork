@@ -8,31 +8,42 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 
 /**
  * V5neo-WP3 账本面判别钉自检（src/test plain main；gradle {@code selfCheckV5Wp3} 任务跑）。
  * 形态沿 SelfCheckV5Wp1/Wp2 方法学；红拍纪律=R23 副本制（变异只落临时副本，源文件与
- * 构建产物零接触）。
+ * 构建产物零接触）。R1-fix（2026-11-28）：八主题 A-H 修复的守卫钉随批落位（见各钉注）。
  *
- * <p>防护面如实声明（R21）：本钉覆盖 ①账本行为面=ShopLedger.selfCheck 全链（三分录态/
- * 判序钉/淘汰钉/NBT 往返/坏档围栏/半退拆分/WP5 收益面恒等式——内部任一守卫改动即红）；
- * ②F-8185 修复面=shouldWarn 四形态行为（首条必响/间隔内静默/间隔到必响/时钟回退必响）
- * +三把门行源钉（三分支行/warnThrottled 接线行/哨兵行）；③校对职数学与运行时面=
- * sliceBounds floor 分区三性质+phaseOf 非负周期内+RuntimeState 节流/店机自报/失败圈
- * 计数行为+三把门行源钉（mixin onCoreTick 接线行/拍周期常量/pairingPos 公开单源/自报
- * 行/相位门行）；④生命周期订阅面（register 行/listener id 行/守卫标志/整清两处/
- * entryGuard/CANCELLED 死枚举 WARN 行）；⑤附件与配置接线（shop_ledger 注册行/组合根
- * 附件管线与流水开关装配行/earningsFlowDetail 定义行）；⑥SavedData 名单源（两名字面量
- * 全树唯一文件）。不可静态钉面（残余，防线=runServer 集成门/真机清单/WP4+ 接缝钉）：
- * 生产形态 mixin apply、生命周期端到端、附件存档往返、托管台账超时退款真机（BuyerPlayer
- * +SavedData 需活世界）。</p>
+ * <p>防护面如实声明（R21；R1-fix 刷新）：本钉覆盖 ①账本行为面=<b>正向+负向两调全链</b>
+ * （ShopLedger.selfCheck 正向不变量+selfCheckNegativeProbes 负向注入探针——生产
+ * ServerStarted 面只跑正向（R22 合规：负向探针不进生产自检，每启 2 WARN+8 ERROR 假警
+ * 面已消除，runServer 门硬观测），内部任一守卫改动即红）；②F-8185 修复面=shouldWarn
+ * 四形态行为+三把门行源钉；③校对职数学与运行时面=sliceBounds floor 分区三性质+
+ * phaseOf+RuntimeState 节流/店机自报/失败圈行为+三把门行源钉；④生命周期订阅面
+ * （register 行/listener id 行/守卫标志/<b>整清两处计数钉</b>（R1[8] 清偿——数量宣称
+ * 配数量钉）/entryGuard/CANCELLED WARN 行）；⑤附件与配置接线；⑥SavedData 名单源+
+ * RuntimeState 五表在册声明；⑦R1-fix 新钉面：钉B1 待补动作队列行为（入队/容量淘汰
+ * 最老/整清——R14 结构排除）、钉B2 扫描判定核状态×now 矩阵（pending 不落 expiry 臂=
+ * 核心判别点）+drain 匹配矩阵（跨维禁误写他店账=钱面正确性硬判据）、钉E 托管两
+ * SavedData 装载围栏行为（坏档拒收+降级链区分+B2/E 合法集耦合）、钉A1 doRefund
+ * 删除职责上提源钉、钉A2 双处理器 Throwable 兜底源钉、钉D 拒重先于扣款序源钉、
+ * 钉C1/C2 负向探针生产面纯净源钉、钉B-接线 重投入队/drain/动作单源源钉、钉G 校对
+ * corrected 计数源钉。不可静态钉面（残余，防线=runServer 集成门/真机清单/WP4+ 接缝钉）：
+ * 生产形态 mixin apply、生命周期端到端、附件存档往返、托管台账超时退款真机、待补队列
+ * 重投端到端、退款 pending 店账联动重试真机。</p>
  *
  * <p>红变异逐钉命名（R20；R23 副本制）：Q1m=ShopLedger/EarningLedger 判序/超领/值域/
  * 墓碑/清账/NBT 节读六族；Q2m=shouldWarn 删首条臂/删回退臂；Q3m=sliceBounds 边界漂移/
  * RuntimeState 节流键漏记；Q4m=Router 删 register 行；Q5m=ModAttachments 删 shop_ledger
- * 注册行；Q6m=托管台账名复制进第二文件。</p>
+ * 注册行；Q6m=托管台账名复制进第二文件；R1-fix 新变异（红拍 harness M13..M24）=删整清行
+ * （钉Q5 计数）/doRefund 回植删除（钉A1）/摘 entryGuard 包裹（钉A2）/去队列容量上限与
+ * 静态化漏挂（钉B1×2）/摘 pending 重试臂（钉B2）/删入队行（钉B-接线）/Router 接负向探针
+ * （钉C1）/拆分方法降级（钉C2）/拒重挪扣款后（钉D）/装载围栏死置（钉E）/删 null 分支
+ * corrected++（钉G）。</p>
  *
  * <p>用法：gradlew selfCheckV5Wp3；args[0]=src/main/java 根（红拍副本树传副本根，缺参
  * =接线钉记红）。</p>
@@ -53,6 +64,8 @@ public final class SelfCheckV5Wp3 {
             "com/icewolf/maidrestaurant/business/adapter/ledger/PlayerOrderPayment.java";
     private static final String REFUNDS_REL =
             "com/icewolf/maidrestaurant/business/adapter/ledger/PlayerRefunds.java";
+    private static final String SHOP_LEDGER_REL =
+            "com/icewolf/maidrestaurant/business/domain/ledger/ShopLedger.java";
     private static final String ATTACHMENTS_REL =
             "com/icewolf/maidrestaurant/business/adapter/registry/ModAttachments.java";
     private static final String CONFIG_REL =
@@ -61,6 +74,10 @@ public final class SelfCheckV5Wp3 {
             "com/icewolf/maidrestaurant/business/MaidRestaurantBusiness.java";
     private static final String RUNTIME_STATE_REL =
             "com/icewolf/maidrestaurant/business/domain/RuntimeState.java";
+
+    /** 钉E/钉B2 测试常量买家（确定性 UUID——往返断言/Entry 直建）。 */
+    private static final String TEST_BUYER_KEY = "00000000-0000-0000-0000-000000000001";
+    private static final UUID PIN_BUYER = UUID.fromString(TEST_BUYER_KEY);
 
     private SelfCheckV5Wp3() {
     }
@@ -71,14 +88,21 @@ public final class SelfCheckV5Wp3 {
         pinLedgerBehavior();
         pinShouldWarn(srcRoot);
         pinReconcilerMathAndRuntime();
+        pinRuntimeQueueBehavior();
+        pinScanDecisionAndDrainMatch();
         pinReconcileWiring(srcRoot);
         pinLifecycleWiring(srcRoot);
         pinAttachmentAndConfig(srcRoot);
         pinEscrowNameSingleSource(srcRoot);
+        pinEscrowSavedDataFence();
+        pinR1FixSourcePins(srcRoot);
 
         RESIDUALS.add("生产形态 mixin apply/生命周期端到端/附件存档往返/托管台账超时退款真机："
                 + "headless 不可静态证——防线=runServer 集成门（生产 apply+[mrb] 自检行）与真机清单；"
                 + "入口 1/2 生产端钩与 OTC 业务面=WP4 接缝钉随批落");
+        RESIDUALS.add("R1-fix B1/B2 端到端残余：待补队列重投端到端（事件→弃→重投→重放→账面）与"
+                + "退款 pending 店账联动重试真机 headless 不可静态证——防线=runServer 集成门与真机清单；"
+                + "队列 JVM 内态（跨重启丢失）挂 WP4 圈末巡检职复评（shortcut 在 RuntimeState 表 5 注）");
 
         if (!VIOLATIONS.isEmpty()) {
             System.out.println("SelfCheckV5Wp3 RED: " + VIOLATIONS.size() + " 项违规");
@@ -90,21 +114,30 @@ public final class SelfCheckV5Wp3 {
             }
             System.exit(1);
         }
-        System.out.println("SelfCheckV5Wp3 GREEN: 钉Q1 账本行为面（ShopLedger.selfCheck 全链含半退拆分） / "
+        System.out.println("SelfCheckV5Wp3 GREEN: 钉Q1 账本行为面（正向+负向两调全链——生产面=正向 only，R22 合规） / "
                 + "钉Q2 shouldWarn 四形态+三把门行（F-8185） / 钉Q3 校对职数学+RuntimeState 行为 / "
+                + "钉B1 待补动作队列行为（入队/容量淘汰最老/整清——R14 结构排除） / "
+                + "钉B2 扫描判定核矩阵+drain 匹配矩阵（pending 不落 expiry 臂/跨维禁误写他店账） / "
                 + "钉Q4 校对职接线面（mixin onCoreTick+拍常量+pairingPos 公开单源+自报+相位门） / "
-                + "钉Q5 生命周期订阅面（register+listener id+守卫+整清两处+entryGuard+CANCELLED WARN） / "
+                + "钉Q5 生命周期订阅面（register+listener id+守卫+整清两处计数+entryGuard+CANCELLED WARN） / "
                 + "钉Q6 附件与配置接线（shop_ledger+附件管线+流水开关） / "
-                + "钉Q7 托管台账 SavedData 名单源");
+                + "钉Q7 托管台账 SavedData 名单源+RuntimeState 五表在册 / "
+                + "钉E 托管两 SavedData 装载围栏行为（坏档拒收+降级链+B2/E 合法集耦合） / "
+                + "钉A1/A2/D/C1/C2/B-接线/G 计数源钉（R1-fix 守卫面）");
         for (String r : RESIDUALS) {
             System.out.println("  [residual] " + r);
         }
     }
 
-    /** 钉Q1：账本行为面（ShopLedger.selfCheck 全链——内部任一守卫改动即红；Q1m 变异锚）。 */
+    /**
+     * 钉Q1：账本行为面（R1-fix 主题 C 刷新：正向+负向两调全链——负向探针拆出
+     * selfCheckNegativeProbes 后，若钉不跟上则负向面 coverage 静默缩水=R20 假绿源；
+     * 内部任一守卫改动即红；Q1m 变异锚）。
+     */
     private static void pinLedgerBehavior() {
         try {
-            List<String> violations = ShopLedger.selfCheck(null);
+            List<String> violations = new ArrayList<>(ShopLedger.selfCheck(null));
+            violations.addAll(ShopLedger.selfCheckNegativeProbes(null));
             for (String v : violations) {
                 VIOLATIONS.add("钉Q1 账本行为面: " + v);
             }
@@ -112,7 +145,7 @@ public final class SelfCheckV5Wp3 {
             RESIDUALS.add("钉Q1 vanilla 类 headless 不可载（" + t.getClass().getSimpleName()
                     + "）——行为面转 ServerStarted 冒烟与审查");
         } catch (Throwable t) {
-            VIOLATIONS.add("钉Q1 账本行为面异常中断（纯逻辑自检不允抛）：" + t);
+            VIOLATIONS.add("钉Q1 账本行为面异常中断（正向+负向两调全链，纯逻辑自检不允抛）：" + t);
         }
     }
 
@@ -201,6 +234,81 @@ public final class SelfCheckV5Wp3 {
         }
     }
 
+    /**
+     * 钉B1（R1-fix B1 行为钉）：待补订单动作队列——入队/容量上限淘汰最老（有界丢最老，
+     * 淘汰面=最老记录出队）/单点出队/clearRuntimeState 整清（R14 结构排除双保险：新表
+     * 漏挂实例字段即红）。变异锚=去容量上限/静态化漏挂。
+     */
+    private static void pinRuntimeQueueBehavior() {
+        try {
+            RuntimeState rs = RuntimeState.get();
+            for (int i = 0; i < RuntimeState.PENDING_ACTION_MAX; i++) {
+                rs.enqueuePendingOrderAction(new RuntimeState.PendingOrderAction(
+                        1, "minecraft:overworld", RuntimeState.PendingOrderActionKind.GUEST_ARRIVE,
+                        "b1-" + i, null));
+            }
+            RuntimeState.PendingOrderAction newest = new RuntimeState.PendingOrderAction(
+                    1, "minecraft:overworld", RuntimeState.PendingOrderActionKind.ORDER_COMPLETED,
+                    "b1-newest", null);
+            rs.enqueuePendingOrderAction(newest); // 第 MAX+1 条：触发淘汰最老（b1-0 出队）
+            List<RuntimeState.PendingOrderAction> snap = rs.pendingOrderActionsSnapshot();
+            check("钉B1 容量上限淘汰最老失守（实存 " + snap.size() + "，最老="
+                    + (snap.isEmpty() ? "∅" : snap.get(0).orderId()) + "）",
+                    snap.size() == RuntimeState.PENDING_ACTION_MAX
+                            && snap.get(0).orderId().equals("b1-1")
+                            && snap.get(snap.size() - 1).orderId().equals("b1-newest"));
+            rs.removePendingOrderAction(newest);
+            check("钉B1 单点出队失守",
+                    rs.pendingOrderActionsSnapshot().size() == RuntimeState.PENDING_ACTION_MAX - 1);
+            RuntimeState.clearRuntimeState(); // R14 整清=换实例自动清队（结构排除——漏挂实例字段即红）
+            check("钉B1 整清未清队（R14 结构排除失守——新表漏挂实例字段）",
+                    RuntimeState.get().pendingOrderActionsSnapshot().isEmpty());
+        } catch (Throwable t) {
+            VIOLATIONS.add("钉B1 队列行为面异常中断：" + t);
+        }
+    }
+
+    /**
+     * 钉B2（R1-fix B2 行为钉）：扫描判定核 nextAction 状态×now 矩阵——<b>pending 两态恒返
+     * 重试联动臂、不落 expiry 臂=核心判别点</b>（pending 条目 expiry 必已过，顺序错会二次
+     * 退款）；+drain 匹配 matchesDrain 矩阵——machineId 相等且（记录维=本机维或 null），
+     * 同 id 跨维禁误写他店账（B1 钱面正确性硬判据）。Entry 构造器包私有同包直建。
+     */
+    private static void pinScanDecisionAndDrainMatch() {
+        try {
+            check("钉B2 SETTLED 未清（扫描动作核失守）",
+                    PlayerOrderPayment.nextAction(newEntry(PlayerOrderPayment.STATE_SETTLED, 100L), 5L)
+                            == PlayerOrderPayment.ACTION_CLEAR);
+            check("钉B2 全退 pending 落 expiry 臂（二次退款面——核心判别点失守）",
+                    PlayerOrderPayment.nextAction(newEntry(PlayerOrderPayment.STATE_REFUND_FULL_PENDING, 100L), 100L)
+                            == PlayerOrderPayment.ACTION_RETRY_CREDIT);
+            check("钉B2 半退 pending 落 expiry 臂（二次退款面——核心判别点失守）",
+                    PlayerOrderPayment.nextAction(newEntry(PlayerOrderPayment.STATE_REFUND_HALF_PENDING, 100L), 100L)
+                            == PlayerOrderPayment.ACTION_RETRY_CREDIT);
+            check("钉B2 未过期 pending 未返重试臂（状态×now 矩阵缺角）",
+                    PlayerOrderPayment.nextAction(newEntry(PlayerOrderPayment.STATE_REFUND_FULL_PENDING, 100L), 50L)
+                            == PlayerOrderPayment.ACTION_RETRY_CREDIT);
+            check("钉B2 未过期 ORDER/PACKED 未保留",
+                    PlayerOrderPayment.nextAction(newEntry(PlayerOrderPayment.STATE_ORDER, 100L), 50L) == PlayerOrderPayment.ACTION_KEEP
+                            && PlayerOrderPayment.nextAction(newEntry(PlayerOrderPayment.STATE_PACKED, 100L), 99L) == PlayerOrderPayment.ACTION_KEEP);
+            check("钉B2 过期 ORDER/PACKED 未退款",
+                    PlayerOrderPayment.nextAction(newEntry(PlayerOrderPayment.STATE_ORDER, 100L), 100L) == PlayerOrderPayment.ACTION_EXPIRE_REFUND
+                            && PlayerOrderPayment.nextAction(newEntry(PlayerOrderPayment.STATE_PACKED, 100L), 200L) == PlayerOrderPayment.ACTION_EXPIRE_REFUND);
+            check("钉B2 drain 匹配矩阵失守（B1 钱面正确性硬判据：machineId 相等且记录维=本机维或 null）",
+                    LedgerEventRouter.matchesDrain("minecraft:overworld", "minecraft:overworld", 7, 7)
+                            && !LedgerEventRouter.matchesDrain("minecraft:the_nether", "minecraft:overworld", 7, 7)
+                            && !LedgerEventRouter.matchesDrain("minecraft:overworld", "minecraft:overworld", 7, 8)
+                            && LedgerEventRouter.matchesDrain(null, "minecraft:overworld", 7, 7));
+        } catch (Throwable t) {
+            VIOLATIONS.add("钉B2 扫描判定核异常中断：" + t);
+        }
+    }
+
+    /** 钉B2 helper：包私有构造器直建测试条目（amount=100/tip=5/确定性买家）。 */
+    private static PlayerOrderPayment.Entry newEntry(int state, long expiryTick) {
+        return new PlayerOrderPayment.Entry(100, 5, PIN_BUYER, "Alice", 0L, "minecraft:overworld", state, expiryTick);
+    }
+
     /** 钉Q4：校对职接线面三把门行（mixin onCoreTick 接线/拍常量/pairingPos 公开单源/自报/相位门）。 */
     private static void pinReconcileWiring(Path srcRoot) throws IOException {
         if (srcRoot == null) {
@@ -240,7 +348,7 @@ public final class SelfCheckV5Wp3 {
         }
     }
 
-    /** 钉Q5：生命周期订阅面（register/listener id/守卫标志/整清两处/entryGuard/CANCELLED WARN；Q4m 变异锚）。 */
+    /** 钉Q5：生命周期订阅面（register/listener id/守卫标志/整清两处计数/entryGuard/CANCELLED WARN；Q4m 变异锚）。 */
     private static void pinLifecycleWiring(Path srcRoot) throws IOException {
         if (srcRoot == null) {
             VIOLATIONS.add("钉Q5 src 根路径缺参（args[0]）");
@@ -257,8 +365,8 @@ public final class SelfCheckV5Wp3 {
                 hasExactLine(routerSrc, "LedgerEventRouter::onOrderEvent);"));
         check("钉Q5 订阅守卫标志缺失（同 JVM 重注册崩溃面）",
                 hasExactLine(routerSrc, "private static boolean lifecycleRegistered;"));
-        check("钉Q5 跨存档整清缺失（R14 治理面失守）",
-                hasExactLine(routerSrc, "RuntimeState.clearRuntimeState();"));
+        check("钉Q5 跨存档整清两处缺失（R14 治理面失守——R1[8] 清偿：数量宣称「整清两处」配数量钉，删任一侧即红）",
+                hasExactLineCount(routerSrc, "RuntimeState.clearRuntimeState();", 2));
         check("钉Q5 入口护栏缺失（F-7974 Throwable 兜底）",
                 hasExactLine(routerSrc,
                         "public static void entryGuard(String entry, ServerLevel level, long posOrId, Runnable body) {"));
@@ -301,7 +409,8 @@ public final class SelfCheckV5Wp3 {
 
     /**
      * 钉Q7：托管台账 SavedData 名单源（Q6m 变异锚；带引号字面量全树仅单文件——P4 键面
-     * 单源同款口径）。守卫面=escrow/refunds 两 SavedData 存储名+节流键族不可散写。
+     * 单源同款口径）。守卫面=escrow/refunds 两 SavedData 存储名+节流键族不可散写+
+     * RuntimeState 五表在册声明（R1-fix B1 第五表一比一挂接）。
      */
     private static void pinEscrowNameSingleSource(Path srcRoot) throws IOException {
         if (srcRoot == null) {
@@ -318,7 +427,7 @@ public final class SelfCheckV5Wp3 {
         if (!refundsFiles.equals(expectedRefunds)) {
             VIOLATIONS.add("钉Q7 退款台账 SavedData 名单源破坏：期望仅 " + expectedRefunds + "，实得 " + refundsFiles);
         }
-        // RuntimeState 挂接枚举面（R14：四表字段声明+整清入口同文件在册）
+        // RuntimeState 挂接枚举面（R14：五表字段声明+整清入口同文件在册——R1-fix B1 第五表一比一挂接）
         Path runtimeSrc = srcRoot.resolve(RUNTIME_STATE_REL);
         if (!Files.exists(runtimeSrc)) {
             VIOLATIONS.add("钉Q7 RuntimeState 源缺失：" + RUNTIME_STATE_REL);
@@ -327,9 +436,176 @@ public final class SelfCheckV5Wp3 {
                     hasExactLine(runtimeSrc, "private final Map<String, CircleState> circles = new HashMap<>();"));
             check("钉Q7 RuntimeState 店机自报表声明缺失",
                     hasExactLine(runtimeSrc, "private final Map<String, Map<Long, Integer>> machinesByDim = new HashMap<>();"));
+            check("钉Q7 RuntimeState 待补动作队列声明缺失（R1-fix B1 在册表 5——五表挂接全枚举）",
+                    hasExactLine(runtimeSrc, "private final ArrayDeque<PendingOrderAction> pendingOrderActions = new ArrayDeque<>();"));
             check("钉Q7 RuntimeState 整清入口缺失",
                     hasExactLine(runtimeSrc, "public static void clearRuntimeState() {"));
         }
+    }
+
+    /**
+     * 钉E（R1-fix 主题 E 行为钉，本批含金量最高钉族）：两份玩家面 SavedData 装载围栏——
+     * load 放宽包私有后测试直调，构造坏档 CompoundTag→load→save 往返断言条目被拒
+     * （entries/pending 空）或降级载入。拒收面（amount 非数值/负值、buyer 缺失、state
+     * 非法）与降级面（machinePos 错型 longOrZero）分钉；B2/E 合法集耦合钉=state=3
+     * （FULL_PENDING）必须合法载入。变异锚=装载围栏死置（M23）。
+     */
+    private static void pinEscrowSavedDataFence() {
+        try {
+            check("钉E 托管台账 amount 非数值未拒收（F-7990 围栏失守）",
+                    escrowEntryRejected(e -> e.putString("amount", "oops")));
+            check("钉E 托管台账 amount 负值未拒收（零/负原样入账=静默半退病灶）",
+                    escrowEntryRejected(e -> e.putInt("amount", -5)));
+            check("钉E 托管台账 buyer 缺失未拒收（零 UUID→退款永滞面）",
+                    escrowEntryRejected(e -> {
+                        e.putInt("amount", 10);
+                        e.putInt("state", PlayerOrderPayment.STATE_ORDER);
+                        e.putLong("expiry", 100L);
+                    }));
+            check("钉E 托管台账 state=99 非法值未拒收",
+                    escrowEntryRejected(e -> {
+                        e.putInt("amount", 10);
+                        e.putInt("state", 99);
+                        e.putUUID("buyer", PIN_BUYER);
+                        e.putLong("expiry", 100L);
+                    }));
+            check("钉E 托管台账合法 pending 态（state=3）被误拒（B2/E 合法集耦合失守）",
+                    !escrowEntryRejected(e -> {
+                        e.putInt("amount", 10);
+                        e.putInt("state", PlayerOrderPayment.STATE_REFUND_FULL_PENDING);
+                        e.putUUID("buyer", PIN_BUYER);
+                        e.putLong("expiry", 100L);
+                    }));
+            check("钉E 托管台账 machinePos 错型应降级载入而非拒收（longOrZero 降级链）",
+                    !escrowEntryRejected(e -> {
+                        e.putInt("amount", 10);
+                        e.putInt("state", PlayerOrderPayment.STATE_ORDER);
+                        e.putUUID("buyer", PIN_BUYER);
+                        e.putString("machinePos", "bad");
+                        e.putLong("expiry", 100L);
+                    }));
+            check("钉E 托管台账全好条目被误拒（围栏过杀）",
+                    !escrowEntryRejected(e -> {
+                        e.putInt("amount", 10);
+                        e.putInt("state", PlayerOrderPayment.STATE_ORDER);
+                        e.putUUID("buyer", PIN_BUYER);
+                        e.putLong("expiry", 100L);
+                    }));
+            check("钉E 退款台账坏 UUID 键未拒收", refundsEntryRejected("not-a-uuid", 5, true));
+            check("钉E 退款台账值非数值未拒收", refundsEntryRejected(TEST_BUYER_KEY, 0, false));
+            check("钉E 退款台账非正值未拒收（v≤0 静默滞留面）", refundsEntryRejected(TEST_BUYER_KEY, -5, true));
+            check("钉E 退款台账好值被误拒（围栏过杀）", !refundsEntryRejected(TEST_BUYER_KEY, 5, true));
+        } catch (Throwable t) {
+            VIOLATIONS.add("钉E 装载围栏行为面异常中断：" + t);
+        }
+    }
+
+    /** 钉E helper：单条托管台账坏档注入→load→save 往返断言条目被拒（entries 空=true）。 */
+    private static boolean escrowEntryRejected(java.util.function.Consumer<CompoundTag> bad) {
+        CompoundTag entry = new CompoundTag();
+        bad.accept(entry);
+        CompoundTag entries = new CompoundTag();
+        entries.put("k", entry);
+        CompoundTag root = new CompoundTag();
+        root.put("entries", entries);
+        PlayerOrderPayment loaded = PlayerOrderPayment.load(root, null);
+        CompoundTag round = new CompoundTag();
+        loaded.save(round, null);
+        return round.getCompound("entries").getAllKeys().isEmpty();
+    }
+
+    /** 钉E helper：单条退款待领坏档注入→load→save 往返断言条目被拒（pending 空=true）。 */
+    private static boolean refundsEntryRejected(String key, int value, boolean numeric) {
+        CompoundTag pending = new CompoundTag();
+        if (numeric) {
+            pending.putInt(key, value);
+        } else {
+            pending.putString(key, "oops");
+        }
+        CompoundTag root = new CompoundTag();
+        root.put("pending", pending);
+        PlayerRefunds loaded = PlayerRefunds.load(root, null);
+        CompoundTag round = new CompoundTag();
+        loaded.save(round, null);
+        return round.getCompound("pending").getAllKeys().isEmpty();
+    }
+
+    /**
+     * R1-fix 八主题守卫源钉（A1/A2/D/C1/C2/B-接线/G；R21 如实声明：源钉只证源面接线与
+     * 位置，运行期行为面由钉B1/B2/E 行为钉+runServer 集成门+真机清单补）。
+     */
+    private static void pinR1FixSourcePins(Path srcRoot) throws IOException {
+        if (srcRoot == null) {
+            VIOLATIONS.add("钉R1fix src 根路径缺参（args[0]）");
+            return;
+        }
+        Path paymentSrc = srcRoot.resolve(PAYMENT_REL);
+        Path refundsSrc = srcRoot.resolve(REFUNDS_REL);
+        Path routerSrc = srcRoot.resolve(ROUTER_REL);
+        Path reconcilerSrc = srcRoot.resolve(RECONCILER_REL);
+        Path shopSrc = srcRoot.resolve(SHOP_LEDGER_REL);
+
+        // —— 钉A1（主题 A 职责上提源钉）：doRefund 方法体禁含 entries.remove（双删 CME 除根）——
+        List<String> doRefundBody = methodBody(paymentSrc,
+                "private static void doRefund(MinecraftServer server, PlayerOrderPayment escrow, String orderId, Entry e, boolean full) {");
+        if (doRefundBody == null) {
+            VIOLATIONS.add("钉A1 doRefund 方法体定位失败（签名漂移）");
+        } else {
+            check("钉A1 doRefund 方法体含 entries.remove（删除职责上提失守——双删 CME 面复发）",
+                    !containsFragment(doRefundBody, "entries.remove"));
+        }
+
+        // —— 钉A2（兜底接线源钉）：onServerTick 套 entryGuard + onPlayerLoggedIn Throwable 兜底 ——
+        List<String> tickBody = methodBody(paymentSrc, "public static void onServerTick(ServerTickEvent.Post event) {");
+        if (tickBody == null) {
+            VIOLATIONS.add("钉A2 onServerTick 方法体定位失败（签名漂移）");
+        } else {
+            check("钉A2 超时扫描未套 entryGuard 兜底（F-7974 tick 事件面裸奔复发）",
+                    containsFragment(tickBody, "entryGuard(\"escrow-tick\""));
+        }
+        List<String> loginBody = methodBody(refundsSrc, "public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {");
+        if (loginBody == null) {
+            VIOLATIONS.add("钉A2 onPlayerLoggedIn 方法体定位失败（签名漂移）");
+        } else {
+            check("钉A2 登录发放无 Throwable 兜底（F-7974 登录事件面裸奔复发）",
+                    containsFragment(loginBody, "catch (Throwable"));
+        }
+
+        // —— 钉D（主题 D 序源钉）：escrowOrder 拒重守卫行序先于扣款行（扣后拒=吞钱面）——
+        List<String> escrowBody = methodBody(paymentSrc,
+                "public static boolean escrowOrder(ServerLevel level, net.minecraft.server.level.ServerPlayer buyer,");
+        if (escrowBody == null) {
+            VIOLATIONS.add("钉D escrowOrder 方法体定位失败（签名漂移）");
+        } else {
+            int guardIdx = indexOfFragment(escrowBody, "entries.containsKey(orderId)");
+            int consumeIdx = indexOfFragment(escrowBody, "tryConsumeWithChange");
+            check("钉D escrowOrder 拒重守卫缺失或不在扣款之前（防双扣买家失守）",
+                    guardIdx >= 0 && consumeIdx >= 0 && guardIdx < consumeIdx);
+        }
+
+        // —— 钉C1（主题 C 生产面纯净源钉）：账本自检行原样+Router 不得引用负向探针方法 ——
+        check("钉C1 生产面纯净失守（账本自检行漂移或 Router 引用负向探针方法——R22）",
+                hasExactLine(routerSrc, "reportSelfCheck(\"账本\", () -> ShopLedger.selfCheck(event.getServer().registryAccess()));")
+                        && !fileContains(routerSrc, "selfCheckNegativeProbes"));
+
+        // —— 钉C2（主题 C 拆分存在源钉）：负向段独立 public 方法在册 ——
+        check("钉C2 负向探针拆分方法缺失/降级（public static selfCheckNegativeProbes 行漂移——R22 结构排除失守）",
+                hasExactLine(shopSrc, "public static List<String> selfCheckNegativeProbes(HolderLookup.Provider provider) {"));
+
+        // —— 钉B-接线（主题 B1 接线源钉）：resolveMachine 四瞬态出口入队+tickShop drain+动作单源共用 ——
+        check("钉B-接线 resolveMachine 出口①（候选空）入队行缺失",
+                hasExactLine(routerSrc, "enqueuePendingOrderAction(eventDimension, machineId, kind, orderId, customerName);"));
+        check("钉B-接线 resolveMachine 出口④⑤⑥（瞬态）入队行缺失（应恰 3 处）",
+                hasExactLineCount(routerSrc, "enqueuePendingOrderAction(ref.dimension(), machineId, kind, orderId, customerName);", 3));
+        check("钉B-接线 tickShop drain 接线行缺失（待补动作永不消费）",
+                hasExactLine(reconcilerSrc, "LedgerEventRouter.drainPendingOrderActions(machine, level.getGameTime());"));
+        check("钉B-接线 重放不经动作执行单源（R18 单源失守——活路径与重放 applyOrderAction 共用行）",
+                hasExactLine(routerSrc, "applyOrderAction(machine, RuntimeState.PendingOrderActionKind.GUEST_ARRIVE,")
+                        && hasExactLine(routerSrc, "applyOrderAction(machine, record.kind(), record.orderId(), record.customerName(), nowGameTime);"));
+
+        // —— 钉G（主题 G 计数源钉）：circle.corrected++ 恰 2 处（null 移除分支+快照分支）——
+        check("钉G 校对纠正计数缺失（handler==null 移除条目=实际改账必须计 corrected）",
+                hasExactLineCount(reconcilerSrc, "circle.corrected++;", 2));
     }
 
     private static List<String> filesWithLiteral(Path srcRoot, String literal) throws IOException {
@@ -363,5 +639,65 @@ public final class SelfCheckV5Wp3 {
             }
         }
         return false;
+    }
+
+    /** 整行计数断言（trim 后完全相等的行数恰为 want——数量宣称配数量钉，R1[8] 同型清偿）。 */
+    private static boolean hasExactLineCount(Path file, String expected, int want) throws IOException {
+        int n = 0;
+        for (String line : Files.readAllLines(file)) {
+            if (line.trim().equals(expected)) {
+                n++;
+            }
+        }
+        return n == want;
+    }
+
+    /** 文件级子串断言（负向纯净化断言用——目标片段不得出现）。 */
+    private static boolean fileContains(Path file, String fragment) throws IOException {
+        return Files.readString(file).contains(fragment);
+    }
+
+    /**
+     * 方法体行区间提取（R1-fix 源钉 helper——hasExactLine 全文件布尔/filesWithLiteral 全树
+     * 文件级均不能界定方法体，本 helper 正当）：按签名行（trim 等值）定位起点，扫描至下一个
+     * 4 空格缩进闭括号行（类内顶层方法专用——inner 块闭括号缩进更深不会误命中）。返回方法体
+     * 行清单（不含签名与闭括号）；定位失败返回 null。
+     */
+    private static List<String> methodBody(Path file, String signatureLine) throws IOException {
+        List<String> lines = Files.readAllLines(file);
+        int start = -1;
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).trim().equals(signatureLine)) {
+                start = i;
+                break;
+            }
+        }
+        if (start < 0) {
+            return null;
+        }
+        List<String> body = new ArrayList<>();
+        for (int i = start + 1; i < lines.size(); i++) {
+            String line = lines.get(i);
+            if (line.equals("    }")) {
+                return body;
+            }
+            body.add(line);
+        }
+        return null;
+    }
+
+    /** 方法体子串包含断言（任一行含片段）。 */
+    private static boolean containsFragment(List<String> body, String fragment) {
+        return body.stream().anyMatch(line -> line.contains(fragment));
+    }
+
+    /** 方法体子串首现行号（-1=不含——钉D 行序断言消费）。 */
+    private static int indexOfFragment(List<String> body, String fragment) {
+        for (int i = 0; i < body.size(); i++) {
+            if (body.get(i).contains(fragment)) {
+                return i;
+            }
+        }
+        return -1;
     }
 }

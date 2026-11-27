@@ -42,8 +42,12 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
 
     // —— NBT 判型围栏共用面（F-7990；四节实现类共用，契约注释见 EarningLedger.deserializeNBT）——
 
-    /** vanilla getLong 对「键存在但非数值」静默返 0——判型不符 ERROR 后按 0 计（损失可观测）。 */
-    static long longOrZero(CompoundTag nbt, String key, String where) {
+    /**
+     * vanilla getLong 对「键存在但非数值」静默返 0——判型不符 ERROR 后按 0 计（损失可观测）。
+     * public=消费者扩至 adapter.ledger 两份玩家面 SavedData 装载围栏（R1-fix 主题 E——
+     * F-7990 口径单源复用，键面单源仍在本 domain）。
+     */
+    public static long longOrZero(CompoundTag nbt, String key, String where) {
         if (nbt.contains(key) && !nbt.contains(key, Tag.TAG_ANY_NUMERIC)) {
             LOGGER.error("[mrb] NBT 数值键类型不符按 0 计 where={} key={}（实为 {}）：F-7990 留痕",
                     where, key, nbt.get(key));
@@ -52,8 +56,11 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
         return nbt.getLong(key);
     }
 
-    /** vanilla getCompound 对「键存在但非 compound」静默返空节——判型不符 ERROR 后按空节计。 */
-    static CompoundTag compoundOrEmpty(CompoundTag nbt, String key, String where) {
+    /**
+     * vanilla getCompound 对「键存在但非 compound」静默返空节——判型不符 ERROR 后按空节计。
+     * public=消费者扩至 adapter.ledger 两份玩家面 SavedData 装载围栏（R1-fix 主题 E 同上）。
+     */
+    public static CompoundTag compoundOrEmpty(CompoundTag nbt, String key, String where) {
         if (nbt.contains(key) && !nbt.contains(key, Tag.TAG_COMPOUND)) {
             LOGGER.error("[mrb] NBT 节键类型不符按空节计 where={} key={}（实为 {}）：F-7990 留痕",
                     where, key, nbt.get(key));
@@ -234,9 +241,12 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
     }
 
     /**
-     * 纯逻辑自检（账本冒烟面，ServerStarted 打日志；构造一次性草稿账演练守恒，
-     * 不触碰真账）：返回违规清单，空=PASS。守卫面=同单双结算拒/超领拒/属性只写一次/
-     * 客位往返/快照差值往返/半退拆分守恒/NBT 四节往返（provider=ServerStarted 线程内
+     * 纯逻辑自检——生产面（R1-fix 主题 C：R22 拆分后本方法只含<b>正向</b>不变量断言，
+     * ServerStarted 自检面只跑本方法；负向注入探针已拆出
+     * {@link #selfCheckNegativeProbes}——禁在生产自检面挂坏档/值域外注入探针，否则每启
+     * 固定假警淹没运维信号）。构造一次性草稿账演练守恒，不触碰真账；返回违规清单，
+     * 空=PASS。守卫面=同单双结算拒/超领拒/属性只写一次/客位往返/快照差值往返/淘汰钉/
+     * NBT 正往返/半退拆分/WP5 收益面恒等式（provider=ServerStarted 线程内
      * event.getServer().registryAccess()；headless 钉面传 null——四节实现不读 provider）。
      */
     public static List<String> selfCheck(HolderLookup.Provider provider) {
@@ -252,11 +262,6 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
         }
         if (scratch.writeOrderAttribute("selfcheck-o1", "waiter")) {
             violations.add("attr:异值后写未拒（后写不覆盖失守）");
-        }
-        // 值域校验（R1 #5）：UID 误写/null 拒入（LineKind.Job 单源值域外）
-        if (scratch.writeOrderAttribute("selfcheck-o9", "chef_business")
-                || scratch.writeOrderAttribute("selfcheck-o9", null)) {
-            violations.add("attr:值域外职业串未被拒（R1 #5 值域校验失守）");
         }
         if (!scratch.onOrderExpired("selfcheck-o1")) {
             violations.add("attr:随单清账未生效");
@@ -413,69 +418,6 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
             violations.add("nbt:cleaned 恒真（无清账也报 true）");
         }
 
-        // F-7993 值域钉（坏档注入）：零/负挂账条目不得入账
-        CompoundTag badEarnings = new CompoundTag();
-        badEarnings.putLong(EarningLedger.TAG_EARNED, 10L);
-        badEarnings.putLong(EarningLedger.TAG_COLLECTED, 0L);
-        CompoundTag badEscrow = new CompoundTag();
-        badEscrow.putLong("selfcheck-bad-zero", 0L);
-        badEscrow.putLong("selfcheck-bad-neg", -3L);
-        badEarnings.put(EarningLedger.TAG_ESCROW, badEscrow);
-        CompoundTag badNbt = new CompoundTag();
-        badNbt.put(TAG_EARNINGS, badEarnings);
-        ShopLedger badLedger = new ShopLedger();
-        badLedger.deserializeNBT(provider, badNbt);
-        if (badLedger.onOrderCompleted("selfcheck-bad-zero").result() != OrderResult.NO_MONEY
-                || badLedger.onOrderCompleted("selfcheck-bad-neg").result() != OrderResult.NO_MONEY) {
-            violations.add("earn:非正挂账条目未被值域围栏拒收");
-        }
-        if (badLedger.availableEarnings() != 10L) {
-            violations.add("earn:坏档条目侵蚀总额（available=" + badLedger.availableEarnings() + "≠10）");
-        }
-        // F-8167 收益节新围栏坏档钉（F-8147「围栏必带坏档钉」纪律）。F-8177 防护面口径：
-        // probeB=条目级坏档钉（可变异）；probeA=节级观测/冒烟钉。F-8173：probe 段显式置关
-        // ——recordOrderIncome→appendFlow 读生产开关，开态服务器 flowCount!=0 会把围栏正常
-        // 误报成失守（与 F-8159 同式异常安全——finally 只复原不读取）。
-        java.util.function.BooleanSupplier prevProbeFd = EarningLedger.swapFlowDetailForTest(() -> false);
-        try {
-            CompoundTag badIncNode = new CompoundTag();
-            badIncNode.putLong("bad-inc-node", 1L);
-            CompoundTag badFlowsNode = new CompoundTag();
-            badFlowsNode.putLong("a", 1L);
-            CompoundTag badEarningsA = new CompoundTag();
-            badEarningsA.putLong(EarningLedger.TAG_EARNED, 10L);
-            badEarningsA.put(EarningLedger.TAG_INCOME_RECORDED, badIncNode);
-            badEarningsA.put(EarningLedger.TAG_FLOWS, badFlowsNode);
-            CompoundTag badNbtA = new CompoundTag();
-            badNbtA.put(TAG_EARNINGS, badEarningsA);
-            ShopLedger badLedgerA = new ShopLedger();
-            badLedgerA.deserializeNBT(provider, badNbtA);
-            if (badLedgerA.earnings.recordOrderIncome("bad-inc-node", 1L, "dine")
-                    != EarningLedger.IncomeOutcome.RECORDED || badLedgerA.earnings.flowCount() != 0) {
-                violations.add("earn:节级错型围栏失守（incomeRecorded/flows 非 ListTag 被误读，F-8167）");
-            }
-            ListTag badIncEntries = new ListTag();
-            badIncEntries.add(IntTag.valueOf(12345)); // 键值=断言单号——围栏删则 getAsString()="12345" 毒入册即红
-            CompoundTag badFlowEntry = new CompoundTag();
-            badFlowEntry.putLong("a", 1L); // 缺 s（来源标签键）——围栏删则 FlowEntry(1, "") 入队即红
-            ListTag badFlowsList = new ListTag();
-            badFlowsList.add(badFlowEntry);
-            CompoundTag badEarningsB = new CompoundTag();
-            badEarningsB.putLong(EarningLedger.TAG_EARNED, 10L);
-            badEarningsB.put(EarningLedger.TAG_INCOME_RECORDED, badIncEntries);
-            badEarningsB.put(EarningLedger.TAG_FLOWS, badFlowsList);
-            CompoundTag badNbtB = new CompoundTag();
-            badNbtB.put(TAG_EARNINGS, badEarningsB);
-            ShopLedger badLedgerB = new ShopLedger();
-            badLedgerB.deserializeNBT(provider, badNbtB);
-            if (badLedgerB.earnings.recordOrderIncome("12345", 1L, "dine")
-                    != EarningLedger.IncomeOutcome.RECORDED || badLedgerB.earnings.flowCount() != 0) {
-                violations.add("earn:条目级错型围栏失守（IntTag 条目毒入册/缺 s 条目入队，F-8167）");
-            }
-        } finally {
-            EarningLedger.swapFlowDetailForTest(prevProbeFd); // F-8173：复原先于一切读取
-        }
-
         // 收益节真值往返（scratch 侧）：settled 登记与总额在序列化点非空，此两断言仍有区分力
         CompoundTag nbt = scratch.serializeNBT(provider);
         ShopLedger again = new ShopLedger();
@@ -499,31 +441,6 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
         }
         if (again.onOrderCompleted("selfcheck-evict-5").result() != OrderResult.DOUBLE_SETTLE_REJECTED) {
             violations.add("earn:跨重启淘汰序失守（evict-5 被误淘汰）");
-        }
-
-        // ItemLedger 条目内部错型围栏钉（kind 非串/counts 非节——围栏前原生静默装默认）
-        CompoundTag badItems = new CompoundTag();
-        CompoundTag badKind = new CompoundTag();
-        badKind.putInt("kind", 7);
-        badKind.put("counts", new CompoundTag());
-        CompoundTag badCounts = new CompoundTag();
-        badCounts.putString("kind", "container");
-        badCounts.putString("counts", "not-a-compound");
-        CompoundTag goodEntry = new CompoundTag();
-        goodEntry.putString("kind", "otc.shelf");
-        CompoundTag goodCounts = new CompoundTag();
-        goodCounts.putInt("@papers", 3);
-        goodEntry.put("counts", goodCounts);
-        badItems.put("100", badKind);
-        badItems.put("200", badCounts);
-        badItems.put("300", goodEntry);
-        CompoundTag badItemsNbt = new CompoundTag();
-        badItemsNbt.put(TAG_ITEMS, badItems);
-        ShopLedger badItemsLedger = new ShopLedger();
-        badItemsLedger.deserializeNBT(provider, badItemsNbt);
-        if (badItemsLedger.itemContainerCount() != 1) {
-            violations.add("items:错型条目围栏失守（期望仅好条目在册 1，实为 "
-                    + badItemsLedger.itemContainerCount() + "）");
         }
 
         // WP3 半退拆分钉（refundSplit——乙方案已打包失败/超时腿）：拆分守恒+幂等+墓碑+越界收敛
@@ -677,6 +594,115 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
         if (flowOff.earnings.flowCount() != (prodSwitchWasOn ? 1 : 0)) {
             violations.add("earn:粒度开关复原行为失守（生产开态=" + prodSwitchWasOn + "，期望 "
                     + (prodSwitchWasOn ? 1 : 0) + " 条流水，实为 " + flowOff.earnings.flowCount() + "——判据⑦）");
+        }
+
+        return violations;
+    }
+
+    /**
+     * 负向注入探针自检（R1-fix 主题 C：R22 拆分——生产 ServerStarted 自检面只跑
+     * {@link #selfCheck} 正向段，本方法<b>禁挂生产自检</b>（探针故意注入坏档/值域外
+     * 数据，会打 2 WARN+8 ERROR 假警淹没运维信号；「自检 FAIL 与真损坏不可区分」即
+     * R22 违例本体）。合法消费面=测试钉（SelfCheckV5Wp3 钉Q1 两调全链）与显式诊断
+     * 调用；负向面进钉后违规照旧 violations.add（响面保留）。返回违规清单，空=PASS
+     * （与 selfCheck 同契约；provider 口径同上，headless 传 null）。
+     */
+    public static List<String> selfCheckNegativeProbes(HolderLookup.Provider provider) {
+        List<String> violations = new ArrayList<>();
+
+        // 值域外 attr 探针（触发 writeOrderAttribute WARN ×2——R1 #5 值域校验负向验证）
+        ShopLedger scratch = new ShopLedger();
+        if (scratch.writeOrderAttribute("selfcheck-o9", "chef_business")
+                || scratch.writeOrderAttribute("selfcheck-o9", null)) {
+            violations.add("attr:值域外职业串未被拒（R1 #5 值域校验失守）");
+        }
+
+        // F-7993 值域钉（坏档注入）：零/负挂账条目不得入账
+        CompoundTag badEarnings = new CompoundTag();
+        badEarnings.putLong(EarningLedger.TAG_EARNED, 10L);
+        badEarnings.putLong(EarningLedger.TAG_COLLECTED, 0L);
+        CompoundTag badEscrow = new CompoundTag();
+        badEscrow.putLong("selfcheck-bad-zero", 0L);
+        badEscrow.putLong("selfcheck-bad-neg", -3L);
+        badEarnings.put(EarningLedger.TAG_ESCROW, badEscrow);
+        CompoundTag badNbt = new CompoundTag();
+        badNbt.put(TAG_EARNINGS, badEarnings);
+        ShopLedger badLedger = new ShopLedger();
+        badLedger.deserializeNBT(provider, badNbt);
+        if (badLedger.onOrderCompleted("selfcheck-bad-zero").result() != OrderResult.NO_MONEY
+                || badLedger.onOrderCompleted("selfcheck-bad-neg").result() != OrderResult.NO_MONEY) {
+            violations.add("earn:非正挂账条目未被值域围栏拒收");
+        }
+        if (badLedger.availableEarnings() != 10L) {
+            violations.add("earn:坏档条目侵蚀总额（available=" + badLedger.availableEarnings() + "≠10）");
+        }
+        // F-8167 收益节新围栏坏档钉（F-8147「围栏必带坏档钉」纪律）。F-8177 防护面口径：
+        // probeB=条目级坏档钉（可变异）；probeA=节级观测/冒烟钉。F-8173：probe 段显式置关
+        // ——recordOrderIncome→appendFlow 读生产开关，开态服务器 flowCount!=0 会把围栏正常
+        // 误报成失守（与 F-8159 同式异常安全——finally 只复原不读取）。
+        java.util.function.BooleanSupplier prevProbeFd = EarningLedger.swapFlowDetailForTest(() -> false);
+        try {
+            CompoundTag badIncNode = new CompoundTag();
+            badIncNode.putLong("bad-inc-node", 1L);
+            CompoundTag badFlowsNode = new CompoundTag();
+            badFlowsNode.putLong("a", 1L);
+            CompoundTag badEarningsA = new CompoundTag();
+            badEarningsA.putLong(EarningLedger.TAG_EARNED, 10L);
+            badEarningsA.put(EarningLedger.TAG_INCOME_RECORDED, badIncNode);
+            badEarningsA.put(EarningLedger.TAG_FLOWS, badFlowsNode);
+            CompoundTag badNbtA = new CompoundTag();
+            badNbtA.put(TAG_EARNINGS, badEarningsA);
+            ShopLedger badLedgerA = new ShopLedger();
+            badLedgerA.deserializeNBT(provider, badNbtA);
+            if (badLedgerA.earnings.recordOrderIncome("bad-inc-node", 1L, "dine")
+                    != EarningLedger.IncomeOutcome.RECORDED || badLedgerA.earnings.flowCount() != 0) {
+                violations.add("earn:节级错型围栏失守（incomeRecorded/flows 非 ListTag 被误读，F-8167）");
+            }
+            ListTag badIncEntries = new ListTag();
+            badIncEntries.add(IntTag.valueOf(12345)); // 键值=断言单号——围栏删则 getAsString()="12345" 毒入册即红
+            CompoundTag badFlowEntry = new CompoundTag();
+            badFlowEntry.putLong("a", 1L); // 缺 s（来源标签键）——围栏删则 FlowEntry(1, "") 入队即红
+            ListTag badFlowsList = new ListTag();
+            badFlowsList.add(badFlowEntry);
+            CompoundTag badEarningsB = new CompoundTag();
+            badEarningsB.putLong(EarningLedger.TAG_EARNED, 10L);
+            badEarningsB.put(EarningLedger.TAG_INCOME_RECORDED, badIncEntries);
+            badEarningsB.put(EarningLedger.TAG_FLOWS, badFlowsList);
+            CompoundTag badNbtB = new CompoundTag();
+            badNbtB.put(TAG_EARNINGS, badEarningsB);
+            ShopLedger badLedgerB = new ShopLedger();
+            badLedgerB.deserializeNBT(provider, badNbtB);
+            if (badLedgerB.earnings.recordOrderIncome("12345", 1L, "dine")
+                    != EarningLedger.IncomeOutcome.RECORDED || badLedgerB.earnings.flowCount() != 0) {
+                violations.add("earn:条目级错型围栏失守（IntTag 条目毒入册/缺 s 条目入队，F-8167）");
+            }
+        } finally {
+            EarningLedger.swapFlowDetailForTest(prevProbeFd); // F-8173：复原先于一切读取
+        }
+
+        // ItemLedger 条目内部错型围栏钉（kind 非串/counts 非节——围栏前原生静默装默认）
+        CompoundTag badItems = new CompoundTag();
+        CompoundTag badKind = new CompoundTag();
+        badKind.putInt("kind", 7);
+        badKind.put("counts", new CompoundTag());
+        CompoundTag badCounts = new CompoundTag();
+        badCounts.putString("kind", "container");
+        badCounts.putString("counts", "not-a-compound");
+        CompoundTag goodEntry = new CompoundTag();
+        goodEntry.putString("kind", "otc.shelf");
+        CompoundTag goodCounts = new CompoundTag();
+        goodCounts.putInt("@papers", 3);
+        goodEntry.put("counts", goodCounts);
+        badItems.put("100", badKind);
+        badItems.put("200", badCounts);
+        badItems.put("300", goodEntry);
+        CompoundTag badItemsNbt = new CompoundTag();
+        badItemsNbt.put(TAG_ITEMS, badItems);
+        ShopLedger badItemsLedger = new ShopLedger();
+        badItemsLedger.deserializeNBT(provider, badItemsNbt);
+        if (badItemsLedger.itemContainerCount() != 1) {
+            violations.add("items:错型条目围栏失守（期望仅好条目在册 1，实为 "
+                    + badItemsLedger.itemContainerCount() + "）");
         }
 
         return violations;
