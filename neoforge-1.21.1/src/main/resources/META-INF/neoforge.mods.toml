@@ -1,0 +1,78 @@
+modLoader = "javafml"
+loaderVersion = "[2,)"
+license = "MIT"
+
+# V5.0 注入形态（2026-11-26 终裁）：前置 maid_restaurant 0.5.2 / OTC 1.3.6 / TLM 全为
+# 运行时依赖（独立 jar，不在本 jar）——本模组=独立模组，通过前置公开 API + mixin 注入
+# 扩展前置能力（「上游」一词废止：女仆餐厅=前置非上游）。与废弃吸收形态（双 [[mods]]
+# 子模组，树存 backup/v5-bridge-neo-absorbed-893838d）的本质差异=零源码吸收。
+# V4.1 的 [[mixins]] 块随旧实现退役（净基线树零 mixins 配置文件）：
+# WP0 形态=零 mixin 配置；V5 注入面 mixin（RestaurantCoreTick/TaskChef/TaskWaiter/
+# SlotItemHandler 双拦等）随 WP2+ 落地时以新配置文件回归。
+
+[[mods]]
+modId = "maid_restaurant_business"
+version = "${mod_version}"
+displayName = "[女仆餐厅：营业中] Maid Restaurant: Business (1.21.1 NeoForge)"
+authors = "IceWolf"
+logoFile = "maid_restaurant_business.png"
+iconFile = "maid_restaurant_business.png"
+description = '''
+Maid Restaurant Business (V5.0 bridge, injection form)
+
+Touhou Little Maid x Maid Restaurant x Order to Cook bridge addon:
+bridges OTC devices into maid_restaurant (runtime dependency),
+so maids can run a restaurant equipped with OTC machines.
+'''
+
+# [[mixins]] 块随 WP2+ mixin 面落地时与 mixins json 成对回归(WP0=零 mixin 配置形态)。
+
+[[dependencies.maid_restaurant_business]]
+    modId = "neoforge"
+    type = "required"
+    versionRange = "[21,)"
+    ordering = "NONE"
+    side = "BOTH"
+
+[[dependencies.maid_restaurant_business]]
+    modId = "minecraft"
+    type = "required"
+    versionRange = "[1.21.1]"
+    ordering = "NONE"
+    side = "BOTH"
+
+[[dependencies.maid_restaurant_business]]
+    modId = "touhou_little_maid"
+    type = "required"
+    versionRange = "[1.5.3,)"
+    ordering = "AFTER"
+    side = "BOTH"
+
+# 注入形态核心声明：前置 maid_restaurant [0.5.2,) required——本模组全部扩展挂前置公开
+# API（SpecialOrderItem/SpecialOrderRegistry/RestaurantCoreBlockEntity/CookingRequestBus
+# 等 0.5.2 反编译实证面，证据=D:/project/temp/v5-api-autopsy/src-maid_restaurant-0.5.2/），
+# 前置缺席=桥体无意义（大声失败优于静默降级）。版本下限 0.5.2=反编译副本实证版本。
+# 【键面纪律（2026-11-27 R1 修复轮）：本文件依赖块一律用 FML 4.0.44 的 type 键声明依赖意图
+#   （required/optional）——Forge 世代的同义旧键 loader 零读取（写了等于没写），禁再回用。】
+# 【本文件纪律：经 processResources Groovy 模板展开，注释内禁用一切反斜杠字符——
+#   反斜杠转义序列会在模板字符串里吞文或炸构建，2026-11-27 WP0 门首跑两犯实证
+#   （犯1=证据路径反斜杠、犯2=教训注释里写了反斜杠本身）；路径一律正斜杠书写。】
+[[dependencies.maid_restaurant_business]]
+    modId = "maid_restaurant"
+    type = "required"
+    versionRange = "[0.5.2,)"
+    ordering = "AFTER"
+    side = "BOTH"
+
+# ordertocook（OTC）保持 required：本模组存在理由即 OTC 桥（V5.0 定位），缺 OTC 时桥体无意义
+[[dependencies.maid_restaurant_business]]
+    modId = "ordertocook"
+    type = "required"
+    # F-432：本仓全部 OTC 锚点按 1.3.6 javap 实证（MenuFoodCompatApi 等符号 1.3.x 才有）
+    versionRange = "[1.3.6,)"
+    ordering = "AFTER"
+    side = "BOTH"
+
+# 森罗(kaleidoscope_cookery)不声明依赖(2026-11-27 用户裁):森罗=女仆餐厅的前置,依赖意图由前置自身的声明传导;
+# 本模组对森罗零直接 import,能力面全走前置原生 compat(kaleidoscope_cookery 包 runCompat 门,缺席时森罗能力自然不存在);
+# libs 内 kaleidoscopecookery-1.6.0 jar 仅为 runtime 素材(白名单 compile 件,非依赖声明面)。
