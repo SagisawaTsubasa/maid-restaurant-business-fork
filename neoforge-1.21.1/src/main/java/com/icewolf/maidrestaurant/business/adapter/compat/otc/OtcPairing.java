@@ -31,7 +31,9 @@ import org.slf4j.LoggerFactory;
  * 迁移事件（曾配对→机器消失/失配、未配对→配对成功）即时日志不节流（一次性事件）；
  * 机器在位但持续失配的稳态拒绝 WARN 全局节流 200 tick（shortcut: 节流跨所有核心共享，
  * 若真机多店密度使诊断混淆再拆每核心）。lastRejectionWarnGameTime=静态可变时间戳
- * （R14 豁免：自限时间戳非状态缓存，陈旧无害，重启归零最坏多一条 WARN）。</p>
+ * （R14 豁免：自限时间戳非状态缓存，陈旧无害，重启归零最坏多一条 WARN）。节流判定
+ * 纯函数化={@link #shouldWarn}（F-8185 哨兵减法溢出修复：旧减法形态在哨兵初值下恒
+ * 回绕为负=WARN 从首条起全吞；四形态钉=SelfCheckV5Wp2 钉P6/SelfCheckV5Wp3 钉Q2）。</p>
  *
  * <p>LOADED 门=OtcCompat.LOADED 静态定值（WP1 复审形态：resolveLoaded try/catch 裸 JVM
  * 防御，类初始化触碰 ModList 的 headless 场景安全——旧分支 WP2 门曾为此临时改 isLoaded()
@@ -57,8 +59,8 @@ public final class OtcPairing {
     private OtcPairing() {
     }
 
-    /** 配对位单源（R18 键面）：打单机=RestaurantCore 正上方一格。 */
-    static BlockPos pairingPos(BlockPos corePos) {
+    /** 配对位单源（R18 键面）：打单机=RestaurantCore 正上方一格。public=WP3 校对面跨包消费（LedgerReconciler 配对位取点同源，禁复制 above 键面）。 */
+    public static BlockPos pairingPos(BlockPos corePos) {
         return corePos.above();
     }
 
@@ -125,8 +127,18 @@ public final class OtcPairing {
         return profile.map(GameProfile::getName).orElse(null);
     }
 
+    /**
+     * 稳态拒绝 WARN 节流判定（F-8185 修复——纯函数可钉面）：首条必响（哨兵不参与减法）、
+     * 时钟回退必响（跨存档 gameTime 回跳防长噤）、常规间隔 200t。旧形态
+     * {@code gameTime - last >= interval} 在 last=Long.MIN_VALUE 哨兵下恒回绕为负，WARN
+     * 从首条起全吞（P2 open，WP3 随批清偿）。
+     */
+    public static boolean shouldWarn(long gameTime, long last) {
+        return last == Long.MIN_VALUE || gameTime < last || gameTime - last >= REJECTION_WARN_INTERVAL_TICKS;
+    }
+
     private static void warnThrottled(long gameTime, String format, Object... args) {
-        if (gameTime - lastRejectionWarnGameTime >= REJECTION_WARN_INTERVAL_TICKS) {
+        if (shouldWarn(gameTime, lastRejectionWarnGameTime)) {
             lastRejectionWarnGameTime = gameTime;
             LOGGER.warn(format, args);
         }

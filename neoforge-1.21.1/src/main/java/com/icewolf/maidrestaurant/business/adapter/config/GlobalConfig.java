@@ -13,8 +13,8 @@ import net.neoforged.neoforge.common.ModConfigSpec;
  *     unlockAuto/Cook/Delivery/Dishwash/Precook 五键（⑩等级闸砍除）/ maxConcurrentOrders
  *     （⑦并发上限闸=不设，池拉模式天然上限）/ taskQueueCapacity（编排五件退役）。</li>
  * <li>挂账随消费批回植：temporaryFailureCooldown（⑭失败模型三分类迁移=施工定；V4.1 值
- *     13200t 在案，消费者 WP6 行为面）/ earningsFlowDetail（收益流水粒度开关，WP3 账本
- *     四账落地时随消费面复裁）。</li>
+ *     13200t 在案，消费者 WP6 行为面）/ earningsFlowDetail（收益流水粒度开关——已随 WP3
+ *     账本四账回植，见 {@link #EARNINGS_FLOW_DETAIL}）。</li>
  * <li>现役 1：deliveryFeeFactor（挑纸公式参数——定稿批 §二「deliveryFeeFactor 从
  *     GlobalConfig 按次读入传入（禁缓存）」；唯一使用点=OrderScore 配送加权，消费批 WP5）。</li>
  * </ul>
@@ -36,6 +36,19 @@ public final class GlobalConfig {
                     "when the chef order-picking task scores papers (V5 OrderScore, ported from V4.1).",
                     "Default 1.0 = no delivery preference. Read per-use, never cached.")
             .defineInRange("deliveryFeeFactor", 1.0, 0.1, 10.0);
+
+    /**
+     * 收益流水粒度开关（V4.1 同名键直迁，默认关）：关=收益账只记累计与领取（最小集）；
+     * 开=直记/结算/退款/收款四写面记单笔流水（金额+来源标签，上限 1024 有界丢最老）。
+     * 挂账分录恒存不受本开关影响（R3#16）；消费=ShopLedger.installFlowDetail 供给器
+     * 注入（组合根构造期，domain 禁依赖 adapter）。
+     */
+    public static final ModConfigSpec.BooleanValue EARNINGS_FLOW_DETAIL = BUILDER
+            .comment(
+                    "Earning flow detail switch (default off): off = totals and collection only;",
+                    "on = per-transaction flows (amount + source label, ring buffer, oldest dropped).",
+                    "Escrow entries are always kept regardless of this switch.")
+            .define("earningsFlowDetail", false);
 
     public static final ModConfigSpec SPEC = BUILDER.build();
 }

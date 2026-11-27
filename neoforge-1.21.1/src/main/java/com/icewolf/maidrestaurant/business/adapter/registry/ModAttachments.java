@@ -1,6 +1,8 @@
 package com.icewolf.maidrestaurant.business.adapter.registry;
 
 import com.icewolf.maidrestaurant.business.MaidRestaurantBusiness;
+import com.icewolf.maidrestaurant.business.domain.ledger.ShopLedger;
+import java.util.function.Supplier;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
@@ -21,4 +23,13 @@ public final class ModAttachments {
 
     public static final DeferredRegister<AttachmentType<?>> ATTACHMENT_TYPES =
             DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, MaidRestaurantBusiness.MOD_ID);
+
+    /**
+     * 店务账本（四账节，INBTSerializable 随 BE 存档——V4.1 SHOP_LEDGER 直迁形态：
+     * AttachmentType.serializable(Supplier)；读写点=OTC OrderMachineBlockEntity（打单机=
+     * 店的账本锚点），拆机=账随机器失（R9#11）。附件变更后调用方须打单机 setChanged()
+     * 标脏（BE 附件持久化纪律）。
+     */
+    public static final Supplier<AttachmentType<ShopLedger>> SHOP_LEDGER =
+            ATTACHMENT_TYPES.register("shop_ledger", () -> AttachmentType.serializable(ShopLedger::new).build());
 }

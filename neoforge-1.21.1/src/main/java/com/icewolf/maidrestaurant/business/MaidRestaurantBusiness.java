@@ -7,6 +7,7 @@ import com.icewolf.maidrestaurant.business.adapter.registry.ModBlocks;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModBlockEntities;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModCreativeTabs;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModItems;
+import com.icewolf.maidrestaurant.business.domain.ledger.ShopLedger;
 import com.mojang.logging.LogUtils;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -50,6 +51,9 @@ public final class MaidRestaurantBusiness {
         // type=required 依赖，缺席即构造期 IllegalStateException 大声失败崩=响，
         // 禁半桥静默启动）
         OtcCompat.open();
+        // V5 WP3：账本流水粒度开关装配（domain 禁依赖 adapter——供给器注入面，V4.1 主类
+        // 装配形态直迁；判据⑦粒度开关自检依赖此接线）
+        ShopLedger.installFlowDetail(() -> GlobalConfig.EARNINGS_FLOW_DETAIL.get());
         LOGGER.info("[mrb] V5 bridge entry loaded (injection form: maid_restaurant 0.5.2 / OTC 1.3.6 / TLM as runtime deps)");
     }
 }

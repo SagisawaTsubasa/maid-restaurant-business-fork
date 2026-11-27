@@ -37,6 +37,8 @@ import net.minecraft.core.BlockPos;
  * <li>P4m 红变异=mixin 内复制 "otc_paired" 带引号字面量；</li>
  * <li>P5m 红变异=OtcCompat 删 requireLoaded(LOADED) 行 / 主类删 registerConfig 行 /
  *     OtcPairing 删 LOADED 门行。</li>
+ * <li>P6m 红变异=OtcPairing.shouldWarn 删首条臂或删时钟回退臂（F-8185 修复回归钉，
+ *     WP3 随批清偿面）。</li>
  * </ul>
  *
  * <p>用法：gradlew selfCheckV5Wp2；args[0]=src/main/java 根，args[1]=neoforge.mods.toml
@@ -66,6 +68,7 @@ public final class SelfCheckV5Wp2 {
 
         pinOwnerMatches();
         pinPairingPos();
+        pinShouldWarnFourForms();
         pinMixinRegistration(srcRoot, modsToml);
         pinTagSingleSource(srcRoot);
         pinGateLines(srcRoot, otcCompatSrc, mainSrc);
@@ -83,6 +86,7 @@ public final class SelfCheckV5Wp2 {
             System.exit(1);
         }
         System.out.println("SelfCheckV5Wp2 GREEN: 钉P1 ownerMatches 五断言 / 钉P2 pairingPos=above / "
+                + "钉P6 shouldWarn 四形态（F-8185） / "
                 + "钉P3 mixin 注册面（mixins.json+mods.toml [[mixins]]+宿主四锚+%20 门+evaluate 接线"
                 + "+NBT 直写三把门行+package-info） / 钉P4 otc_paired 键面单源 / "
                 + "钉P5 LOADED 门行+open() requireLoaded 把门行+registerConfig 行");
@@ -110,6 +114,14 @@ public final class SelfCheckV5Wp2 {
         } catch (Throwable t) {
             RESIDUALS.add("钉P2 BlockPos headless 不可载（" + t.getClass().getSimpleName() + "）——转真机/审查");
         }
+    }
+
+    /** 钉P6：shouldWarn 四形态（F-8185 哨兵减法溢出修复——首条必响/间隔内静默/间隔到必响/时钟回退必响；P6m 红变异锚=删任一臂）。 */
+    private static void pinShouldWarnFourForms() {
+        check("钉P6 shouldWarn 首条必响（哨兵不参与减法，F-8185）", OtcPairing.shouldWarn(0L, Long.MIN_VALUE));
+        check("钉P6 shouldWarn 间隔内静默（199<200）", !OtcPairing.shouldWarn(199L, 0L));
+        check("钉P6 shouldWarn 间隔到必响（200）", OtcPairing.shouldWarn(200L, 0L));
+        check("钉P6 shouldWarn 时钟回退必响", OtcPairing.shouldWarn(50L, 100L));
     }
 
     /** 钉P3：mixin 注册面+三把门行（P3m/P3m-门/P3m-接线/P3m-直写红变异锚）。 */

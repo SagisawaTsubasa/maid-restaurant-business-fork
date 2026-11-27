@@ -1,6 +1,7 @@
 package com.icewolf.maidrestaurant.business.adapter.mixin;
 
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcPairing;
+import com.icewolf.maidrestaurant.business.adapter.ledger.LedgerReconciler;
 import com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
@@ -13,8 +14,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * RestaurantCore 心跳注入（结构树 v3「新增注入面 RestaurantCoreTick——核心心跳三职=
- * 配对+600t 校对+圈末巡检」：三职=本钩单点，配对职随 WP2 落地，600t 校对+圈末巡检两职
- * 随 WP3 账本面落地接入本钩——禁止另开 tick 钩，防多 mixin 同宿主双门相位漂移）。
+ * 配对+600t 校对+圈末巡检」：三职=本钩单点——配对职 WP2 落地、600t 校对职 WP3 接线
+ * LedgerReconciler.onCoreTick、圈末巡检职=圈末接缝随 WP4 接入本钩——禁止另开
+ * tick 钩，防多 mixin 同宿主双门相位漂移）。
  * 形态=v5-bridge-neo 旧分支 WP2（9b71981，wiki ★WP2 已验形态）重落位。
  *
  * <p>宿主=前置 {@code RestaurantCoreBlockEntity#serverTick()V}（0.5.2 反编译 :44-62，
@@ -58,6 +60,10 @@ public abstract class RestaurantCoreTickMixin {
                     self.setChanged();
                 }
             }
+            // WP3 校对职（三职之二，同一注入点——禁另开 tick 钩）：读持久化配对态（配对职
+            // 每 20t 翻新），600t 分帧自节流（30t 相位×20 拍）；圈末巡检职接缝=圈末点（WP4）
+            LedgerReconciler.onCoreTick(serverLevel, self, self.getBlockPos(),
+                    self.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED));
         }
     }
 }
