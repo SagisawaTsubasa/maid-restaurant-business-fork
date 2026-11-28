@@ -32,4 +32,13 @@ public final class ModAttachments {
      */
     public static final Supplier<AttachmentType<ShopLedger>> SHOP_LEDGER =
             ATTACHMENT_TYPES.register("shop_ledger", () -> AttachmentType.serializable(ShopLedger::new).build());
+
+    /**
+     * 预制保库存 N 表（WP4——机制 2/6：常备菜清单载体=打单机附件，排班表=编辑视图 WP7；
+     * V4.1 PRECOOK_TARGETS 直迁形态，PrecookTargets=domain INBTSerializable 纯件）。
+     * 附件变更后调用方须打单机 setChanged() 标脏（BE 附件持久化纪律，类注同款）。
+     */
+    public static final Supplier<AttachmentType<com.icewolf.maidrestaurant.business.domain.PrecookTargets>> PRECOOK_TARGETS =
+            ATTACHMENT_TYPES.register("precook_targets",
+                    () -> AttachmentType.serializable(com.icewolf.maidrestaurant.business.domain.PrecookTargets::new).build());
 }

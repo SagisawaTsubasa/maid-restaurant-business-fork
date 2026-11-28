@@ -59,6 +59,31 @@ final class ItemLedger implements INBTSerializable<CompoundTag> {
         return containers.keySet();
     }
 
+    /**
+     * 指定 kind 容器位集（WP4 预制存量读面回植——V4.1 positionsOfKind 直迁形；送达面
+     * 构造消费【ForkOrderProcessor.deliveryTargets】）。
+     */
+    java.util.List<Long> positionsOfKind(String kind) {
+        java.util.List<Long> out = new java.util.ArrayList<>();
+        for (Map.Entry<Long, ContainerEntry> e : containers.entrySet()) {
+            if (e.getValue().kind.equals(kind)) {
+                out.add(e.getKey());
+            }
+        }
+        return out;
+    }
+
+    /** 指定 kind 容器的物品计数聚合（WP4 冰箱存量单源——判定只准读账本；V4.1 countOfKind 直迁形）。 */
+    int countOfKind(String kind, String itemKey) {
+        int count = 0;
+        for (ContainerEntry entry : containers.values()) {
+            if (entry.kind.equals(kind)) {
+                count += entry.counts.getOrDefault(itemKey, 0);
+            }
+        }
+        return count;
+    }
+
     int size() {
         return containers.size();
     }

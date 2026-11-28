@@ -18,7 +18,8 @@ import net.minecraft.nbt.CompoundTag;
  * 形态沿 SelfCheckV5Wp1/Wp2 方法学；红拍纪律=R23 副本制（变异只落临时副本，源文件与
  * 构建产物零接触）。R1-fix（2026-11-28）：八主题 A-H 修复的守卫钉随批落位（见各钉注）。
  * R2-fix（2026-11-28）：六主题 A-F 守卫钉随批落位（A×F 合窗=钉B2 drain 矩阵六断言重写
- * +钉B-接线出口①行锚同步 dim=null；钉B1 扩 ≤0 拒收+单点出队身份断言；钉E 精确判型
+ * +钉B-接线出口行锚（WP4 OtcFaces 迁移随批改锚=OtcFaces 单源调用行+retryable 入队臂行，
+ * 出口明细钉移交 SelfCheckV5Wp4）；钉B1 扩 ≤0 拒收+单点出队身份断言；钉E 精确判型
  * 五用例独立方法〔防 M23 死置异常中断连坐〕；钉Q7 补 throttleAt/reconcileFailCircles
  * 两表声明钉〔五表宣称配五表断言〕；新源钉钉B-隔离×2/钉D-拆臂/钉E6 settle 守卫；
  * 红变异 M25..M33 续号）。R3-fix（2026-11-28）：五主题随批钉面——钉B-隔离行序/计数判别
@@ -729,11 +730,11 @@ public final class SelfCheckV5Wp3 {
         check("钉C2 负向探针拆分方法缺失/降级（public static selfCheckNegativeProbes 行漂移——R22 结构排除失守）",
                 hasExactLine(shopSrc, "public static List<String> selfCheckNegativeProbes(HolderLookup.Provider provider) {"));
 
-        // —— 钉B-接线（主题 B1 接线源钉）：resolveMachine 四瞬态出口入队+tickShop drain+动作单源共用 ——
-        check("钉B-接线 resolveMachine 出口①（候选空）入队行缺失（R2-fix A：dim=null 目标机未知归属）",
-                hasExactLine(routerSrc, "enqueuePendingOrderAction(null, machineId, kind, orderId, customerName);"));
-        check("钉B-接线 resolveMachine 出口④⑤⑥（瞬态）入队行缺失（应恰 3 处）",
-                hasExactLineCount(routerSrc, "enqueuePendingOrderAction(ref.dimension(), machineId, kind, orderId, customerName);", 3));
+        // —— 钉B-接线（主题 B1 接线源钉）：WP4 OtcFaces 迁移改锚——单源调用行+retryable 入队臂+tickShop drain+动作单源共用 ——
+        check("钉B-接线 resolveMachine 未走 OtcFaces 单源（WP4 迁移面漂移——六出口解析回内联）",
+                hasExactLine(routerSrc, "OtcFaces.MachineResolve resolved = OtcFaces.resolveMachine(eventWorld.getServer(), eventWorld, machineId);"));
+        check("钉B-接线 retryable 入队臂缺失（B1 账本策略单点——瞬态失败挂起待补禁静默弃事件）",
+                hasExactLine(routerSrc, "enqueuePendingOrderAction(resolved.dim(), machineId, kind, orderId, customerName);"));
         check("钉B-接线 tickShop drain 接线行缺失（待补动作永不消费）",
                 hasExactLine(reconcilerSrc, "LedgerEventRouter.drainPendingOrderActions(machine, level.getGameTime());"));
         check("钉B-接线 重放不经动作执行单源（R18 单源失守——活路径与重放 applyOrderAction 共用行）",
@@ -741,8 +742,8 @@ public final class SelfCheckV5Wp3 {
                         && hasExactLine(routerSrc, "applyOrderAction(machine, record.kind(), record.orderId(), record.customerName(), nowGameTime);"));
 
         // —— 钉G（主题 G 计数源钉）：circle.corrected++ 恰 2 处（null 移除分支+快照分支）——
-        check("钉G 校对纠正计数缺失（handler==null 移除条目=实际改账必须计 corrected）",
-                hasExactLineCount(reconcilerSrc, "circle.corrected++;", 2));
+        check("钉G 校对纠正计数缺失（移除/纠偏条目=实际改账必须计 corrected；WP4 OTC kind 分支四臂在列=恰 4 处：null 移除+OTC 次半自愈+OTC kind 快照+通用快照）",
+                hasExactLineCount(reconcilerSrc, "circle.corrected++;", 4));
     }
 
     /**

@@ -3,6 +3,9 @@ package com.icewolf.maidrestaurant.business.adapter.ledger;
 import cn.breezeth.ordertocook.api.OrderLifecycleApi;
 import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
 import com.icewolf.maidrestaurant.business.MaidRestaurantBusiness;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcStorage;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OrderTranslator;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModAttachments;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.icewolf.maidrestaurant.business.domain.ledger.ShopLedger;
@@ -12,12 +15,11 @@ import java.util.Map;
 import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
@@ -29,12 +31,11 @@ import org.slf4j.LoggerFactory;
  * 账本事件接入翻译中枢——三入口（机制 8 wiki 0.5.4「事件即记双轨」；V4.1 直迁形态）：
  * <ol>
  * <li>通用 BlockEntity.setChanged 钩子（{@code BlockEntitySetChangedMixin} 调入
- *     {@code onBlockEntityChanged}）——OTC 业务容器变动即记；<b>生产端钩随 WP4 落位</b>：
- *     其消费面=OTC 业务方块分类/快照（OtcStorage kinds）与操作台纸捕获路②（机制 2），
- *     WP3 树内 OTC 分类面未落，通用容器路径在 V5 无店归属判定源（店界=配对模式遵循
- *     zone【施工定】未落、V4.1 半径店界已废），本批不落空转 mixin（死码禁令）；</li>
+ *     {@code onBlockEntityChanged}，WP4 生产端钩激活）——OTC 业务方块分类/快照
+ *     （OtcStorage kinds）变动即记+操作台纸捕获路②（机制 2）；通用容器路径 V5 无店归属
+ *     判定源（zone【施工定】未落、V4.1 半径店界已废）不入账（死码禁令延续）；</li>
  * <li>邻居通知（{@code NeighborNotifyEvent}）——BlockState 属性容器（包装架/餐盘架
- *     无 BE，setChanged 覆盖不到）代理信号；同理<b>随 WP4 OTC kinds 落位</b>；</li>
+ *     无 BE，setChanged 覆盖不到）代理信号（WP4 生产端钩激活，双架 kinds only）；</li>
  * <li>订单生命周期（{@link #onOrderEvent}，OTC OrderLifecycleApi 六型订阅；五型有效
  *     +CANCELLED 死枚举防御 WARN——1.3.6 反编译实证零 emit 点）——<b>本批 live</b>，
  *     R1-fix B1：店不可达时动作挂起待补队列（在册表 5）逐拍重投；R2-fix A：出口①
@@ -51,8 +52,9 @@ import org.slf4j.LoggerFactory;
  * 永久性歧义不入队（同维多候选=弃事件防错店是数据完整性决策，重投会死循环；维度键
  * 解析失败=持久损坏，心跳回填同串再败）。重投消费={@link #drainPendingOrderActions}
  * （LedgerReconciler.tickShop 心跳自报后调入），重放与活路径共用 {@link #applyOrderAction}
- * 动作执行单源（R18 禁复制动作逻辑）。shortcut: WP4 OtcFaces（「按机器编号找 OTC 方块
- * 实体」结构树归属）迁移时本面改调 OtcFaces 单源，本类内联体删除（R18 对拍点）。</p>
+ * 动作执行单源（R18 禁复制动作逻辑）。WP4 OtcFaces 迁移已落位：解析面=OtcFaces 单源
+ * （六出口 WARN/节流/身份校验收桥），本类只留 retryable 臂入队=B1 账本策略单点（R18
+ * 对拍点兑现）。</p>
  */
 @EventBusSubscriber(modid = MaidRestaurantBusiness.MOD_ID)
 public final class LedgerEventRouter {
@@ -122,9 +124,14 @@ public final class LedgerEventRouter {
             }
             return;
         }
+        if (event.type() == OrderLifecycleApi.Type.PACKED) {
+            // 先毁 fork 侧再走 OTC 销毁（用户裁 2026-11-26）：撤配对纸+cancel 在途——OTC
+            // 原生时序天然满足（PACKED emit 在清纸槽前，TakeoutBoxBlockEntity.java:182→:185）
+            OrderTranslator.withdrawForEvent(event.world(), order.machineId(), order.orderId());
+            return;
+        }
         if (event.type() != OrderLifecycleApi.Type.COMPLETED && event.type() != OrderLifecycleApi.Type.EXPIRED) {
-            // GENERATED/PACKED 无账面消费（GENERATED 无 machineId 不可定位店——F-8091 实证；
-            // PACKED 锚=翻译记录清理，随 WP4 OrderLifecycleBridge 消费面落位）
+            // GENERATED 无账面消费（无 machineId 不可定位店——F-8091 实证）
             return;
         }
         // OTC Type→domain 动作种映射（账房禁碰 OTC 依赖——domain 队列元素只认自有枚举）
@@ -137,6 +144,8 @@ public final class LedgerEventRouter {
             return;
         }
         applyOrderAction(machine, kind, order.orderId(), null, event.world().getGameTime());
+        // 撤纸兜底（机制 2 清理锚：COMPLETED/EXPIRED——PACKED 主锚在上方独立臂）
+        OrderTranslator.withdrawForMachine(event.world(), machine, order.orderId());
     }
 
     /**
@@ -275,103 +284,101 @@ public final class LedgerEventRouter {
     }
 
     /**
-     * machineId→打单机 BE（订单生命周期路由；V4.1 OtcBridge.machineById 内联形态）：
-     * 候选集维度优先（F-7975：machineId 按 OTC MachineRankingState per-level 分配，
-     * 多维同 id 并存真实存在——事件维候选优先，无事件维候选回退其余维度，同维多候选=
-     * 冲突弃事件禁错店入账）；isLoaded 纯查询闸（F-7977：未加载区块 getBlockEntity 会
-     * 同步加载）；解析成功后校验 getMachineId 一致（同位换新机的身份漂移按失踪处理并删
-     * 陈旧自报——心跳回填自愈）。机器不在载时其账本附件同样不可写——节流 WARN 后弃事件。
-     *
-     * <p>R1-fix B1：瞬态失败出口①（候选空）④（区块未载/维度缺失）⑤（BE 不在位）
-     * ⑥（身份漂移）=「入队+return null」挂起待补（禁静默弃事件——心跳回填后由
-     * drainPendingOrderActions 重投消费）；永久性歧义出口②（同维多候选）③（维度键
-     * 解析失败）不入队（重投会死循环/再败，弃事件防错店=数据完整性决策，WARN 在位）。
-     * 入队记录 dim=目标机器维度，两态归属（R2-fix A）：④⑤⑥=候选自身维度（已知）；
-     * ①=dim=null（候选集空=归属未知——事件维≠目标维的伪归因已废，等目标机心跳现身由
-     * 归属唯一门消费），见 RuntimeState.PendingOrderAction。</p>
+     * machineId→打单机 BE（订单生命周期路由；WP4 迁移=OtcFaces 单源直调，R18 对拍点兑现
+     * ——六出口 WARN/节流/身份校验/候选选择全在 OtcFaces.resolveMachine，本方法只承载
+     * R1-fix B1 账本策略：瞬态失败=入队挂起待补禁静默弃事件，永久性歧义=弃事件防错店
+     * 不入队（重投死循环/再败）。入队记录 dim 两态归属（R2-fix A）：④⑤⑥=候选自身维度
+     * （已知）；①=dim=null（候选集空=归属未知，等目标机心跳现身由归属唯一门消费），
+     * 见 RuntimeState.PendingOrderAction。钉B-接线守本方法的入队臂行（WP4 改锚版）。
      */
     @Nullable
     private static OrderMachineBlockEntity resolveMachine(ServerLevel eventWorld, int machineId,
                                                           RuntimeState.PendingOrderActionKind kind,
                                                           String orderId, String customerName) {
-        String eventDimension = eventWorld.dimension().location().toString();
-        List<RuntimeState.MachineRef> candidates = RuntimeState.get().machinesWithId(machineId);
-        if (candidates.isEmpty()) {
-            String key = RuntimeState.shopKey(eventDimension, machineId) + "|machine-unresolved";
-            if (RuntimeState.get().shouldLog(key, eventWorld.getGameTime(), 1200)) {
-                LOGGER.warn("[mrb] 订单事件打单机解析失败（未自报在册=不在载，或 machineId={} 无效）", machineId);
-            }
-            enqueuePendingOrderAction(null, machineId, kind, orderId, customerName);
-            return null;
+        OtcFaces.MachineResolve resolved = OtcFaces.resolveMachine(eventWorld.getServer(), eventWorld, machineId);
+        if (resolved.machine() != null) {
+            return resolved.machine();
         }
-        RuntimeState.MachineRef ref = null;
-        int sameDim = 0;
-        for (RuntimeState.MachineRef candidate : candidates) {
-            if (candidate.dimension().equals(eventDimension)) {
-                sameDim++;
-                ref = candidate;
-            }
+        if (resolved.retryable()) {
+            enqueuePendingOrderAction(resolved.dim(), machineId, kind, orderId, customerName);
         }
-        if (sameDim > 1) {
-            String key = RuntimeState.shopKey(eventDimension, machineId) + "|machine-id-conflict";
-            if (RuntimeState.get().shouldLog(key, eventWorld.getGameTime(), 1200)) {
-                LOGGER.warn("[mrb] 订单事件 machineId 同维 {} 台在册冲突，弃事件防错店：machineId={} dim={}",
-                        sameDim, machineId, eventDimension);
-            }
-            return null;
-        }
-        if (ref == null) {
-            ref = candidates.get(0);
-        }
-        ServerLevel machineLevel;
-        try {
-            ResourceKey<Level> dimKey = ResourceKey.create(Registries.DIMENSION,
-                    ResourceLocation.parse(ref.dimension()));
-            machineLevel = eventWorld.getServer().getLevel(dimKey);
-        } catch (RuntimeException e) {
-            String key = RuntimeState.shopKey(ref.dimension(), machineId) + "|machine-bad-dim";
-            if (RuntimeState.get().shouldLog(key, eventWorld.getGameTime(), 1200)) {
-                LOGGER.warn("[mrb] 订单事件维度键解析失败：machineId={} dim={}", machineId, ref.dimension(), e);
-            }
-            return null;
-        }
-        BlockPos machinePos = BlockPos.of(ref.posLong());
-        if (machineLevel == null || !machineLevel.isLoaded(machinePos)) {
-            String key = RuntimeState.shopKey(ref.dimension(), ref.posLong()) + "|machine-missing";
-            if (RuntimeState.get().shouldLog(key, eventWorld.getGameTime(), 1200)) {
-                LOGGER.warn("[mrb] 订单事件打单机不在载（维度缺失或区块未载，账本附件不可写）：machineId={} dim={} posLong={}",
-                        machineId, ref.dimension(), ref.posLong());
-            }
-            enqueuePendingOrderAction(ref.dimension(), machineId, kind, orderId, customerName);
-            return null;
-        }
-        if (!(machineLevel.getBlockEntity(machinePos) instanceof OrderMachineBlockEntity machine)) {
-            RuntimeState.get().removeMachine(ref.dimension(), ref.posLong());
-            String key = RuntimeState.shopKey(ref.dimension(), ref.posLong()) + "|machine-missing";
-            if (RuntimeState.get().shouldLog(key, eventWorld.getGameTime(), 1200)) {
-                LOGGER.warn("[mrb] 订单事件打单机 BE 不在位，删陈旧自报待心跳回填：cause=block-changed machineId={} dim={} posLong={}",
-                        machineId, ref.dimension(), ref.posLong());
-            }
-            enqueuePendingOrderAction(ref.dimension(), machineId, kind, orderId, customerName);
-            return null;
-        }
-        if (identityDrifted(machineId, machine.getMachineId())) {
-            // 判据④ F-7821 简形（recorded≤0 瞬态不可判；已立身份后不等=同位换新机）：
-            RuntimeState.get().removeMachine(ref.dimension(), ref.posLong());
-            String key = RuntimeState.shopKey(ref.dimension(), ref.posLong()) + "|machine-missing";
-            if (RuntimeState.get().shouldLog(key, eventWorld.getGameTime(), 1200)) {
-                LOGGER.warn("[mrb] 订单事件打单机身份漂移（同位换新机），删陈旧自报待心跳回填：cause=id-drifted machineId={} currentId={} dim={} posLong={}",
-                        machineId, machine.getMachineId(), ref.dimension(), ref.posLong());
-            }
-            enqueuePendingOrderAction(ref.dimension(), machineId, kind, orderId, customerName);
-            return null;
-        }
-        return machine;
+        return null;
     }
 
-    /** 身份漂移判定（F-7821 简形内联——recorded≤0 瞬态不可判；已立身份后不等=漂移）。 */
-    private static boolean identityDrifted(int recorded, int current) {
-        return recorded > 0 && current > 0 && recorded != current;
+    // ============ 入口 1：通用 setChanged 钩子（mixin 调入——WP4 生产端钩激活）============
+
+    /**
+     * BlockEntitySetChangedMixin HEAD 调入（入口 1）：OTC 业务方块（OtcStorage kinds）
+     * 变动即记+操作台纸捕获路②（机制 2）；通用容器路径不入账（V5 无店归属判定源——
+     * zone【施工定】未落，死码禁令延续）；Throwable 兜底禁炸宿主 setChanged 链（F-7974
+     * ——setChanged 可达方块 tick/区块保存链）。
+     */
+    public static void onBlockEntityChanged(BlockEntity be) {
+        if (!(be.getLevel() instanceof ServerLevel level) || level.isClientSide) {
+            return;
+        }
+        BlockPos pos = be.getBlockPos();
+        entryGuard("set-changed", level, pos.asLong(), () -> {
+            OtcStorage.ShopBlockKind kind = OtcStorage.kindOf(be.getBlockState().getBlock());
+            if (kind == null) {
+                return;
+            }
+            if (kind == OtcStorage.ShopBlockKind.COUNTERTOP) {
+                // 捕获路②（机制 2）：GUI setItem→槽 setChanged→BE setChanged→本钩判在册台槽 0 纸
+                // （OTC 台无 IItemHandler capability 无漏斗旁路——ImplementedInventory 纯 Container）
+                entryGuard("counter-capture", level, pos.asLong(),
+                        () -> OrderTranslator.captureAtCounter(level, pos));
+            }
+            recordBusiness(level, pos, be.getBlockState(), be, kind);
+        });
+    }
+
+    // ============ 入口 2：邻居通知（BlockState 属性容器代理信号——WP4 生产端钩激活）============
+
+    /**
+     * 包装架/餐盘架无 BE（BlockState PAPERS/PLATES 属性容器，setChanged 覆盖不到）——
+     * 邻居变化即记（V4.1 双架 kinds only 形态直迁；非双架 OTC 方块全走入口 1，本口双架
+     * 短路=过滤面）。
+     */
+    @SubscribeEvent
+    public static void onNeighborNotify(BlockEvent.NeighborNotifyEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || level.isClientSide) {
+            return;
+        }
+        OtcStorage.ShopBlockKind kind = OtcStorage.kindOf(event.getState().getBlock());
+        if (kind != OtcStorage.ShopBlockKind.SHELF && kind != OtcStorage.ShopBlockKind.PLATE_SHELF) {
+            return;
+        }
+        entryGuard("neighbor-notify", level, event.getPos().asLong(),
+                () -> recordBusiness(level, event.getPos(), event.getState(), null, kind));
+    }
+
+    /**
+     * OTC 业务面记一笔（入口 1/2 共用单源）：店归属解析（OtcFaces.nearestPairedMachine
+     * 过渡裁决——zone 施工定未落）→快照→入账→标脏打单机；次半早退（F-7980）；快照失败
+     * 不入账不误记（F-7979 桥内节流 WARN 已响，600t 校对兜底）；Throwable 兜底（F-7974）。
+     */
+    private static void recordBusiness(ServerLevel level, BlockPos pos, BlockState state,
+                                       @Nullable BlockEntity be, OtcStorage.ShopBlockKind kind) {
+        entryGuard("record-business", level, pos.asLong(), () -> {
+            if (OtcStorage.isUpperHalf(state, kind)) {
+                return; // F-7980：冰箱次半不扫不记（整台由下半位单条目覆盖）
+            }
+            OrderMachineBlockEntity machine = OtcFaces.nearestPairedMachine(level, pos);
+            if (machine == null) {
+                return;
+            }
+            Map<String, Integer> counts = OtcStorage.snapshot(level, pos, state, be, kind);
+            if (counts == null) {
+                return;
+            }
+            ShopLedger ledger = machine.getData(ModAttachments.SHOP_LEDGER);
+            if (ledger.applyItemSnapshot(pos.asLong(), kind.ledgerKey(), counts)) {
+                LOGGER.info("[mrb] 容器变动即记：dim={} pos={} kind={} counts={}",
+                        level.dimension().location(), pos.toShortString(), kind.ledgerKey(), counts);
+                machine.setChanged();
+            }
+        });
     }
 
     // ============ 生命周期装配（跨存档清理+selfCheck 冒烟）============

@@ -1,0 +1,214 @@
+package com.icewolf.maidrestaurant.business.adapter.compat.otc;
+
+import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
+import cn.breezeth.ordertocook.block.entity.RefrigeratorBlockEntity;
+import com.icewolf.maidrestaurant.business.domain.RuntimeState;
+import com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity;
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.NonNullList;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * OTC 方块实体寻址面（结构树 v3「OtcFaces 按机器编号找 OTC 方块实体；未公开接口集中一处
+ * 反射探，失败要响」★WP4 落位）：①machineId→打单机 BE 六出口解析单源（WP3 Router 内联体
+ * 按 R18 对拍点迁移至本类——Router 只保留「retryable 臂入队」账本策略，WARN/节流/身份校验
+ * 全收本类）；②店归属解析面=位置→最近配对店机（入口 1/2 业务方块账面归属——zone 施工定
+ * 未落的过渡裁决：同维最近配对机，平局取小 posLong，见 nearestPairedMachine javadoc）；
+ * ③反射单点探针=冰箱双库存私有字段（OTC 无公开全槽 API——1.3.6 反编译实证
+ * countItem 截断语义不可用，upperInventory(27)/lowerInventory(54) 私有 NonNullList）。
+ *
+ * <p>直迁源流：V4.1 OtcBridge.machineById（6b26e71）/fridgeInventories 语义逐出口保形迁移，
+ * 节流键/出口语义零变化（B1 钱面判据=matchesDrain 不动）；差异=瞬态出口不再「直接 return」
+ * 而以 {@link MachineResolve}（retryable+挂起维）上报，由账本路由面决定入队——六出口
+ * 瞬态/永久分类（①候选空=retryable+dim=null；②同维冲突=永久；③维度键坏=永久；
+ * ④不在载=retryable+候选维；⑤BE 不在位=retryable+候选维〔删陈旧自报〕；⑥身份漂移=
+ * retryable+候选维〔删陈旧自报〕）与 R1-fix B1 处置账逐条一致。</p>
+ */
+public final class OtcFaces {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("mrb/OtcFaces");
+
+    /** 冰箱双库存反射字段缓存（单点探针——漂移 WARN 节流后返回 null 禁静默装空账）。 */
+    private static volatile Field fridgeUpper;
+    private static volatile Field fridgeLower;
+
+    private OtcFaces() {
+    }
+
+    /**
+     * machineId 解析结果（V4.1 machineById 六出口的上报形态）：machine=解析成功目标机；
+     * machine==null 时 retryable=true=瞬态失败（账本路由面入队待补——dim=挂起维，
+     * 候选空出口=dim null 目标机未知）；retryable=false=永久性歧义（入队会死循环/再败，
+     * 弃事件防错店=数据完整性决策，WARN 已在本类响过）。
+     */
+    public record MachineResolve(@Nullable OrderMachineBlockEntity machine, boolean retryable,
+                                 @Nullable String dim) {
+    }
+
+    /**
+     * machineId→打单机 BE（订单生命周期路由与撤纸寻址单源；V4.1 machineById 六出口保形）：
+     * 候选集维度优先（F-7975：machineId 按 OTC MachineRankingState per-level 分配，多维同
+     * id 并存真实存在）；isLoaded 纯查询闸（F-7977）；解析成功校验 getMachineId 一致
+     * （同位换新机=身份漂移按失踪处理并删陈旧自报——心跳回填自愈）。
+     */
+    public static MachineResolve resolveMachine(MinecraftServer server, ServerLevel eventWorld,
+                                                int machineId) {
+        String eventDimension = eventWorld.dimension().location().toString();
+        List<RuntimeState.MachineRef> candidates = RuntimeState.get().machinesWithId(machineId);
+        if (candidates.isEmpty()) {
+            String key = RuntimeState.shopKey(eventDimension, machineId) + "|machine-unresolved";
+            if (RuntimeState.get().shouldLog(key, eventWorld.getGameTime(), 1200)) {
+                LOGGER.warn("[mrb] 订单事件打单机解析失败（未自报在册=不在载，或 machineId={} 无效）", machineId);
+            }
+            return new MachineResolve(null, true, null);
+        }
+        RuntimeState.MachineRef ref = null;
+        int sameDim = 0;
+        for (RuntimeState.MachineRef candidate : candidates) {
+            if (candidate.dimension().equals(eventDimension)) {
+                sameDim++;
+                ref = candidate;
+            }
+        }
+        if (sameDim > 1) {
+            String key = RuntimeState.shopKey(eventDimension, machineId) + "|machine-id-conflict";
+            if (RuntimeState.get().shouldLog(key, eventWorld.getGameTime(), 1200)) {
+                LOGGER.warn("[mrb] 订单事件 machineId 同维 {} 台在册冲突，弃事件防错店：machineId={} dim={}",
+                        sameDim, machineId, eventDimension);
+            }
+            return new MachineResolve(null, false, null);
+        }
+        if (ref == null) {
+            ref = candidates.get(0);
+        }
+        ServerLevel machineLevel;
+        try {
+            ResourceKey<Level> dimKey = ResourceKey.create(Registries.DIMENSION,
+                    ResourceLocation.parse(ref.dimension()));
+            machineLevel = server.getLevel(dimKey);
+        } catch (RuntimeException e) {
+            String key = RuntimeState.shopKey(ref.dimension(), machineId) + "|machine-bad-dim";
+            if (RuntimeState.get().shouldLog(key, eventWorld.getGameTime(), 1200)) {
+                LOGGER.warn("[mrb] 订单事件维度键解析失败：machineId={} dim={}", machineId, ref.dimension(), e);
+            }
+            return new MachineResolve(null, false, null);
+        }
+        BlockPos machinePos = BlockPos.of(ref.posLong());
+        if (machineLevel == null || !machineLevel.isLoaded(machinePos)) {
+            String key = RuntimeState.shopKey(ref.dimension(), ref.posLong()) + "|machine-missing";
+            if (RuntimeState.get().shouldLog(key, eventWorld.getGameTime(), 1200)) {
+                LOGGER.warn("[mrb] 订单事件打单机不在载（维度缺失或区块未载，账本附件不可写）：machineId={} dim={} posLong={}",
+                        machineId, ref.dimension(), ref.posLong());
+            }
+            return new MachineResolve(null, true, ref.dimension());
+        }
+        if (!(machineLevel.getBlockEntity(machinePos) instanceof OrderMachineBlockEntity machine)) {
+            RuntimeState.get().removeMachine(ref.dimension(), ref.posLong());
+            String key = RuntimeState.shopKey(ref.dimension(), ref.posLong()) + "|machine-missing";
+            if (RuntimeState.get().shouldLog(key, eventWorld.getGameTime(), 1200)) {
+                LOGGER.warn("[mrb] 订单事件打单机 BE 不在位，删陈旧自报待心跳回填：cause=block-changed machineId={} dim={} posLong={}",
+                        machineId, ref.dimension(), ref.posLong());
+            }
+            return new MachineResolve(null, true, ref.dimension());
+        }
+        if (machineId > 0 && machine.getMachineId() > 0 && machineId != machine.getMachineId()) {
+            // 判据④ F-7821 简形（recorded≤0 瞬态不可判；已立身份后不等=同位换新机）
+            RuntimeState.get().removeMachine(ref.dimension(), ref.posLong());
+            String key = RuntimeState.shopKey(ref.dimension(), ref.posLong()) + "|machine-missing";
+            if (RuntimeState.get().shouldLog(key, eventWorld.getGameTime(), 1200)) {
+                LOGGER.warn("[mrb] 订单事件打单机身份漂移（同位换新机），删陈旧自报待心跳回填：cause=id-drifted machineId={} currentId={} dim={} posLong={}",
+                        machineId, machine.getMachineId(), ref.dimension(), ref.posLong());
+            }
+            return new MachineResolve(null, true, ref.dimension());
+        }
+        return new MachineResolve(machine, false, null);
+    }
+
+    /**
+     * 位置→最近配对店机（入口 1/2 业务方块账面归属；施工定项过渡裁决——zone 多女仆并集
+     * 语义【施工定】未落，本裁决=同维在册机中「打单机正下方核心 otc_paired=true」者取
+     * 欧氏最近，平局取小 posLong；配对职每 20t 翻新 otc_paired，未配对店不入账=全桥总
+     * 开关语义）。无配对机返回 null（范围过滤非吞错）；BE 取回失败=陈旧自报就地删
+     * （tick 心跳回填自愈）。isLoaded 纯查询闸（F-7977）。
+     */
+    @Nullable
+    public static OrderMachineBlockEntity nearestPairedMachine(ServerLevel level, BlockPos pos) {
+        String dimension = level.dimension().location().toString();
+        OrderMachineBlockEntity best = null;
+        long bestPosLong = Long.MAX_VALUE;
+        double bestDist = Double.MAX_VALUE;
+        for (Long machinePosLong : RuntimeState.get().machinePositionsIn(dimension)) {
+            BlockPos machinePos = BlockPos.of(machinePosLong);
+            if (!level.isLoaded(machinePos)) {
+                continue;
+            }
+            if (!(level.getBlockEntity(machinePos) instanceof OrderMachineBlockEntity machine)) {
+                RuntimeState.get().removeMachine(dimension, machinePosLong);
+                continue;
+            }
+            if (!(level.getBlockEntity(machinePos.below()) instanceof RestaurantCoreBlockEntity core)
+                    || !core.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED)) {
+                continue;
+            }
+            double dist = machinePos.distSqr(pos);
+            if (dist < bestDist || (dist == bestDist && machinePosLong < bestPosLong)) {
+                best = machine;
+                bestDist = dist;
+                bestPosLong = machinePosLong;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * 冰箱双库存物理视图（OtcStorage 读写面消费——V4.1 fridgeInventories 直迁）：未加载
+     * （F-7977 isLoaded 纯查询闸）/BE 缺位/类型不符/反射漂移返回 null（调用方 degraded
+     * 处理，禁静默装空账；物理动作调用方恒立于冰箱旁〔区块已载〕，null 面主要为陈旧
+     * ref 远读）；BE 在位即返回 [upper(27), lower(54)] 引用（调用方写后须 fridge.setChanged()
+     * ——事件钩子入账）。
+     */
+    @Nullable
+    public static List<NonNullList<ItemStack>> fridgeInventories(ServerLevel level, BlockPos pos) {
+        if (!level.isLoaded(pos)) {
+            return null; // F-7977：未加载纯查询拒
+        }
+        if (!(level.getBlockEntity(pos) instanceof RefrigeratorBlockEntity fridge)) {
+            return null;
+        }
+        try {
+            Field upper = fridgeUpper;
+            Field lower = fridgeLower;
+            if (upper == null || lower == null) {
+                upper = RefrigeratorBlockEntity.class.getDeclaredField("upperInventory");
+                upper.setAccessible(true);
+                lower = RefrigeratorBlockEntity.class.getDeclaredField("lowerInventory");
+                lower.setAccessible(true);
+                fridgeUpper = upper;
+                fridgeLower = lower;
+            }
+            List<NonNullList<ItemStack>> invs = new ArrayList<>(2);
+            invs.add((NonNullList<ItemStack>) upper.get(fridge));
+            invs.add((NonNullList<ItemStack>) lower.get(fridge));
+            return invs;
+        } catch (Throwable t) {
+            String key = RuntimeState.shopKey(level.dimension().location().toString(), pos.asLong()) + "|fridge-drift";
+            if (RuntimeState.get().shouldLog(key, level.getGameTime(), 1200)) {
+                LOGGER.warn("[mrb] 冰箱双库存反射漂移（OTC 私有字段 upperInventory/lowerInventory 不可读），"
+                        + "该冰箱物理读写跳过 dim={} pos={}", level.dimension().location(), pos.toShortString(), t);
+            }
+            return null;
+        }
+    }
+}

@@ -1,7 +1,9 @@
 package com.icewolf.maidrestaurant.business.adapter.ledger;
 
 import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.ForkOrderProcessor;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcPairing;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcStorage;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModAttachments;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.icewolf.maidrestaurant.business.domain.ledger.ShopLedger;
@@ -157,18 +159,39 @@ public final class LedgerReconciler {
      * 单条目发现+纠偏：重读现实快照入账（applyItemSnapshot 差值口径）或清不再受管条目。
      * 返回本点是否改账（F-7973 聚合标脏）。
      *
-     * <p>shortcut: OTC 业务面分支（otc.* kind 条目的 kind 感知快照）随 WP4 OtcStorage
-     * kinds 回植——WP3 在册条目只可能来自通用容器生产者（WP3 无事件面生产者，本面实际
-     * live-inert，WP4 激活）；handler==null 的条目按「不再受管」清账。</p>
+     * <p>WP4 OTC 业务面分支回植（shortcut 兑现）：otc.* kind 条目走 OtcStorage.kind 感知
+     * 快照（BE 种类面/双架状态面），次半=不再受管（F-7980 自愈路径）；通用容器分支照旧
+     * （handler==null=不再受管清账）。</p>
      */
     private static boolean reconcileEntry(ServerLevel level, BlockPos p, ShopLedger ledger,
                                           RuntimeState.CircleState circle) {
         BlockState state = level.getBlockState(p);
         BlockEntity be = level.getBlockEntity(p);
+        OtcStorage.ShopBlockKind kind = OtcStorage.kindOf(state.getBlock());
+        if (kind != null) {
+            if (OtcStorage.isUpperHalf(state, kind)) {
+                // F-7980：次半位=不再受管（UPPER 无 BE 不会入册——防御臂，误入条目自愈）
+                circle.found++;
+                circle.corrected++;
+                return ledger.removeItemContainer(p.asLong());
+            }
+            Map<String, Integer> counts = OtcStorage.snapshot(level, p, state, be, kind);
+            if (counts == null) {
+                // 快照失败=本点降级（不入账不误记不删——F-7979 桥内 WARN 已响，下圈重试）
+                circle.degradedBlocks++;
+                return false;
+            }
+            if (ledger.applyItemSnapshot(p.asLong(), kind.ledgerKey(), counts)) {
+                circle.found++;
+                circle.corrected++;
+                return true;
+            }
+            return false;
+        }
         IItemHandler handler = be == null ? null
                 : Capabilities.ItemHandler.BLOCK.getCapability(level, p, state, be, null);
         if (handler == null) {
-            // 通用容器判定失败=不再受管（含 WP4 前 OTC 业务方块误入条目的自愈路径）
+            // 通用容器判定失败=不再受管（OTC 业务方块已在上方 kind 分支处置）
             circle.found++;
             // 移除条目=实际改写账本（R1[7]：items.remove+setChanged 链在案——与 corrected 定义对齐）
             circle.corrected++;
@@ -186,7 +209,9 @@ public final class LedgerReconciler {
     /**
      * 圈末结算：整圈累计报告（判据⑧；tracked=账本在册数与实扫切片数分列）+失败圈连续
      * 告警（F-7998 圈级口径：本圈含位置级/读取级异常→连续失败圈 +1 跨圈持久，净圈清零）
-     * +圈末巡检职接缝（WP4 预制处理器落位接入本点——三职单点纪律，禁另开 tick 钩）。
+     * +圈末巡检职（WP4 接缝兑现——机制 6「600t 圈末单一产单点」：ForkOrderProcessor.
+     * precookAudit 调入，三职单点纪律禁另开 tick 钩；巡检异常 per-circle 隔离=本圈跳过
+     * 下圈重试，禁沿 tickShop 链上抛）。
      */
     private static void finishCircle(ServerLevel level, OrderMachineBlockEntity machine, ShopLedger ledger,
                                      RuntimeState.CircleState circle, String shopKey) {
@@ -204,9 +229,30 @@ public final class LedgerReconciler {
         } else {
             RuntimeState.get().circleClean(shopKey);
         }
-        // WP4 接缝：圈末巡检职（预制缺口单产单，机制 2/6——账房端口 inspect/gap）随 WP4
-        // PrecookTargets/ForkOrderProcessor 落位接入本点（禁另开 tick 钩——门内明注）。
+        runPrecookAudit(level, machine, ledger, shopKey);
         RuntimeState.get().dropCircle(shopKey);
+    }
+
+    /**
+     * 圈末巡检职接入（WP4；V4.1 runPrecookAudit 异常隔离形态直迁——输入构造/巡检面
+     * Throwable 节流 ERROR 本圈跳过，600t 后重试；核心=校对面 heartbeat 对象的反查
+     * （tickShop 由核心 tick 驱动，corePos 在调用链闭包内——此处按配对位单源反查）。
+     */
+    private static void runPrecookAudit(ServerLevel level, OrderMachineBlockEntity machine,
+                                        ShopLedger ledger, String shopKey) {
+        try {
+            if (!(level.getBlockEntity(machine.getBlockPos().below()) instanceof
+                    com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity core)
+                    || core.getRestaurant() == null) {
+                return;
+            }
+            ForkOrderProcessor.precookAudit(level, core, machine, ledger, level.getGameTime());
+        } catch (Throwable t) {
+            // 错误必须响：巡检异常=圈级异常（毒块同族）——节流 ERROR 后本圈跳过（下圈重试）
+            if (RuntimeState.get().shouldLog(shopKey + "|precook-audit-throw", level.getGameTime(), 1200)) {
+                LOGGER.error("[mrb] 预制巡检异常（本圈跳过，600t 后重试）：shop={}", shopKey, t);
+            }
+        }
     }
 
     /**

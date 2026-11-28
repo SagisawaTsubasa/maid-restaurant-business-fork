@@ -144,6 +144,16 @@ public final class RuntimeState {
         }
     }
 
+    /**
+     * 同维在册机位集（活视图——表 3 同维枚举读面；OtcFaces.nearestPairedMachine 店归属
+     * 解析消费，V4.1 machinePositionsIn 直迁形）：无序不拷贝调用方自管；在载性/BE 在位/
+     * 配对态校验归调用方（isLoaded 纯查询闸 F-7977 同族）。
+     */
+    public java.util.List<Long> machinePositionsIn(String dimension) {
+        Map<Long, Integer> machines = machinesByDim.get(dimension);
+        return machines == null ? java.util.List.of() : new java.util.ArrayList<>(machines.keySet());
+    }
+
     /** 店机定位结果（维度+posLong+machineId 纯数据）。 */
     public record MachineRef(String dimension, long posLong, int machineId) {
     }

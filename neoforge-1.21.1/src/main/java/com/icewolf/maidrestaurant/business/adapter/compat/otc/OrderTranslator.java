@@ -1,0 +1,269 @@
+package com.icewolf.maidrestaurant.business.adapter.compat.otc;
+
+import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
+import cn.breezeth.ordertocook.block.entity.TakeoutBoxBlockEntity;
+import cn.breezeth.ordertocook.item.OrderItem;
+import cn.breezeth.ordertocook.util.DataCompat;
+import com.icewolf.maidrestaurant.business.domain.RuntimeState;
+import com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity;
+import com.mastermarisa.maid_restaurant.core.request.CookingRequestBus;
+import com.mastermarisa.maid_restaurant.core.request.ServingRequestBus;
+import com.mastermarisa.maid_restaurant.data.restaurant.RestaurantKey;
+import com.icewolf.maidrestaurant.business.domain.OrderPaperPort;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import com.mastermarisa.maid_restaurant.uitls.ItemData;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * 翻译器（结构树 v3 OrderTranslator ★新写——机制 2 重推形态：「翻译=构造前置自家类型的
+ * 配对纸」，实证=V5.0机制2重推-特殊订单纸.md 问五；配方树五步翻译随重推并入
+ * ForkOrderProcessor，本类只承载「OTC 纸入执行位→配对纸入核心槽」的捕获与撤纸面）。
+ *
+ * <p><b>捕获三路</b>（机制 2，时点=订单纸进入执行位之时——用户裁）：①女仆放纸=WP6 接单
+ * 行为任务放纸成功后直呼 {@link #captureAtCounter}（V4.1 putOrderIntoSlot0 先例——自家
+ * 动作点零侦测）；②玩家放纸=GUI setItem→BE setChanged→入口 1 通用钩判在册操作台槽 0
+ * 带单纸（OTC 台无 IItemHandler capability 无漏斗旁路，ImplementedInventory 纯 Container
+ * 实证）→同口 {@link #captureAtCounter}；③挂单夹={@link #captureAtClip}（WP7 挂单夹
+ * storeOne 自家动作点直呼——V4.1 OrderClipBlockEntity.storeOne 先例）。夹→台搬运按
+ * orderId 幂等不重建（在纸=仅刷新执行位字段）。</p>
+ *
+ * <p><b>撤纸锚</b>（机制 2 生命周期联动，用户裁「打包/装盘完成=先毁 fork 侧再走 OTC 销毁」）：
+ * {@link #withdrawForEvent} 挂 PACKED/COMPLETED/EXPIRED——OTC 原生时序天然满足先毁 fork 侧
+ * （PACKED emit 在清纸槽前，TakeoutBoxBlockEntity.java:182→:185/:336→:339 实证）；撤纸=
+ * 核心槽内同 orderId 配对纸摘除+双 Bus cancel 在途（幂等：纸不在/请求不在=零动作）。
+ * 配对解除/拆机清理链=机制 1（WP2 迁移语义+本类为载体，触发源=配对职迁移与 BE 销毁点，
+ * 深清理腿随 WP5/WP6 载体扩展）。</p>
+ */
+public final class OrderTranslator {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("mrb/OrderTranslator");
+
+    private static final long WARN_INTERVAL_TICKS = 1200L;
+
+    private OrderTranslator() {
+    }
+
+    // ============ 捕获三路（①③=公开动作点，②=入口 1 钩判调）============
+
+    /**
+     * 操作台捕获（路①女仆放纸直呼=路②玩家放纸钩判共用单源）：读操作台槽 0 OTC 纸→定位
+     * 配对核心→构造/刷新配对纸入核心空槽。返回本口是否产生了核心侧变化（纸新入/字段刷新）。
+     */
+    public static boolean captureAtCounter(ServerLevel level, BlockPos counterPos) {
+        return captureExec(level, level.getBlockEntity(counterPos) instanceof TakeoutBoxBlockEntity counter
+                ? counter.getItems().get(0) : ItemStack.EMPTY, counterPos.asLong(), false);
+    }
+
+    /** 挂单夹捕获（路③；WP7 OrderClipBlockEntity.storeOne 直呼——纸=夹上 OTC 纸栈）。 */
+    public static boolean captureAtClip(ServerLevel level, ItemStack otcPaper, BlockPos clipPos) {
+        return captureExec(level, otcPaper, clipPos.asLong(), true);
+    }
+
+    /**
+     * 捕获执行位单源（三路合流）：无纸/非 OTC 纸=零动作；定位链=纸面 order_machine.* 字段
+     * （1.3.6 双入口都补写：机线取纸 OrderMachineScreenHandler:171-174/walk-in 接待
+     * OrderToCookMod:333-341 实证）→机位反查核心（OtcPairing.pairingPos 逆=below 单源）；
+     * 纸面字段缺失/跨维=OtcFaces.nearestPairedMachine 兜底（施工定⑪ counter→machine→core
+     * 定位链）。未配对店=纯前置店零动作（全桥总开关语义）。
+     */
+    private static boolean captureExec(ServerLevel level, ItemStack otcPaper, long execPosLong,
+                                       boolean toFridge) {
+        if (otcPaper.isEmpty() || !(otcPaper.getItem() instanceof OrderItem)) {
+            return false;
+        }
+        CompoundTag nbt = DataCompat.copy(otcPaper);
+        String orderId = nbt == null ? "" : nbt.getString("OrderId");
+        if (orderId.isEmpty()) {
+            debugThrottled(level, execPosLong, "capture-no-id",
+                    "执行位 OTC 纸无 OrderId（非正式单面），捕获跳过：exec={}", execPosLong);
+            return false;
+        }
+        Map<String, Integer> foods = readFoodList(nbt);
+        if (foods.isEmpty()) {
+            debugThrottled(level, execPosLong, "capture-no-foods",
+                    "执行位 OTC 纸 FoodList 为空，捕获跳过：exec={} orderId={}", execPosLong, orderId);
+            return false;
+        }
+        RestaurantCoreBlockEntity core = resolveCore(level, otcPaper, execPosLong);
+        if (core == null || core.getRestaurant() == null) {
+            return false; // 未配对/核心缺位=纯前置店语义（resolveCore 内观测面已留）
+        }
+        // 幂等键=orderId：核心槽内已有同键配对纸→仅刷新执行位字段（夹→台搬运不重建）
+        var inventory = core.getInventory();
+        for (int i = 0; i < inventory.getSlots(); i++) {
+            ItemStack paper = inventory.getStackInSlot(i);
+            if (!(paper.getItem() instanceof ForkOrderPaper)) {
+                continue;
+            }
+            String existing = ForkOrderPaper.orderIdOf(paper);
+            if (!orderId.equals(existing)) {
+                continue;
+            }
+            ForkOrderPaper.PaperSpec spec = ForkOrderPaper.readSpec(paper);
+            if (spec != null && spec.hasExec() && spec.execPosLong() == execPosLong && spec.toFridge() == toFridge) {
+                return false; // 同执行位同键=完全幂等（捕获路②在女仆动作点后双触发时的零动作臂）
+            }
+            CompoundTag tag = ItemData.get(paper);
+            tag.putLong(ForkOrderPaper.TAG_EXEC, execPosLong);
+            if (toFridge) {
+                tag.putBoolean(ForkOrderPaper.TAG_TO_FRIDGE, true);
+            } else {
+                tag.remove(ForkOrderPaper.TAG_TO_FRIDGE);
+            }
+            ItemData.save(paper, tag);
+            core.setChanged();
+            LOGGER.info("[mrb] 配对纸执行位刷新（夹→台搬运幂等不重建）：orderId={} exec={} toFridge={}",
+                    orderId, execPosLong, toFridge);
+            return true;
+        }
+        ItemStack paper = ForkOrderPaper.createForOtc(orderId, foods, execPosLong,
+                core.getBlockPos().asLong(), toFridge);
+        boolean inserted = ForkOrderProcessor.insertPaper(level, core, paper, "otc-capture");
+        if (inserted) {
+            LOGGER.info("[mrb] OTC 单捕获建配对纸：orderId={} foods={} exec={} toFridge={}",
+                    orderId, foods, execPosLong, toFridge);
+        }
+        return inserted;
+    }
+
+    // ============ 撤纸锚（PACKED/COMPLETED/EXPIRED）============
+
+    /**
+     * 生命周期撤纸（LedgerEventRouter 三锚调入）：machineId→店机（OtcFaces 单源）→核心→
+     * 同 orderId 配对纸摘除+双 Bus cancel 在途。幂等（纸不在=只 cancel；请求不在=零动作）。
+     * machineId≤0/机不可达=节流 WARN 滞留在案（纸常驻由 EXPIRED/核销/配对解除兜底）。
+     */
+    public static void withdrawForEvent(ServerLevel level, int machineId, String orderId) {
+        if (orderId == null || orderId.isEmpty()) {
+            return;
+        }
+        OtcFaces.MachineResolve resolved = OtcFaces.resolveMachine(level.getServer(), level, machineId);
+        if (resolved.machine() == null) {
+            warnThrottled(level, 0L, "withdraw-machine-unresolved",
+                    "撤纸目标机不可达（瞬态重投队列只覆盖账本动作面，撤纸留核心常驻待后续锚兜底）：orderId={} machineId={}",
+                    orderId, machineId);
+            return;
+        }
+        withdrawForMachine(level, resolved.machine(), orderId);
+    }
+
+    /** 撤纸执行面（已知店机形态；配对解除清理链复用入口）。 */
+    public static boolean withdrawForMachine(ServerLevel level, OrderMachineBlockEntity machine,
+                                             String orderId) {
+        if (!(level.getBlockEntity(OtcPairing.pairingPos(machine.getBlockPos()).below())
+                instanceof RestaurantCoreBlockEntity core)) {
+            return false;
+        }
+        RestaurantKey restaurant = core.getRestaurant();
+        if (restaurant == null) {
+            return false;
+        }
+        boolean removed = false;
+        var inventory = core.getInventory();
+        for (int i = 0; i < inventory.getSlots(); i++) {
+            ItemStack paper = inventory.getStackInSlot(i);
+            if (!(paper.getItem() instanceof ForkOrderPaper)) {
+                continue;
+            }
+            if (orderId.equals(ForkOrderPaper.orderIdOf(paper))) {
+                inventory.setStackInSlot(i, ItemStack.EMPTY);
+                removed = true;
+            }
+        }
+        if (removed) {
+            core.setChanged();
+        }
+        boolean cancelled = false;
+        var source = OrderPaperPort.requestSource(orderId);
+        cancelled |= CookingRequestBus.getInstance(level).cancel(restaurant, source);
+        cancelled |= ServingRequestBus.getInstance(level).cancel(restaurant, source);
+        if (removed || cancelled) {
+            LOGGER.info("[mrb] 配对纸撤除（先毁 fork 侧再走 OTC 销毁）：orderId={} paperRemoved={} cancelled={}",
+                    orderId, removed, cancelled);
+        }
+        return removed || cancelled;
+    }
+
+    // ============ 内部面 ============
+
+    /** 定位链（施工定⑪）：纸面机字段直查（同维闸）→失败回退最近配对机（归属过渡裁决复用）。 */
+    @Nullable
+    private static RestaurantCoreBlockEntity resolveCore(ServerLevel level, ItemStack otcPaper, long execPosLong) {
+        CompoundTag nbt = DataCompat.copy(otcPaper);
+        OrderMachineBlockEntity machine = null;
+        if (nbt != null && nbt.contains("order_machine.dimension")
+                && nbt.contains("order_machine.pos_long", CompoundTag.TAG_ANY_NUMERIC)) {
+            String paperDim = nbt.getString("order_machine.dimension");
+            if (paperDim.equals(level.dimension().location().toString())) {
+                BlockPos machinePos = BlockPos.of(nbt.getLong("order_machine.pos_long"));
+                if (level.isLoaded(machinePos)
+                        && level.getBlockEntity(machinePos) instanceof OrderMachineBlockEntity m) {
+                    machine = m;
+                }
+            } else {
+                debugThrottled(level, execPosLong, "capture-cross-dim",
+                        "执行位纸面机维与执行位维不符（跨维捕获面），回退最近配对机：exec={} paperDim={}",
+                        execPosLong, paperDim);
+            }
+        }
+        if (machine == null) {
+            machine = OtcFaces.nearestPairedMachine(level, BlockPos.of(execPosLong));
+            if (machine == null) {
+                debugThrottled(level, execPosLong, "capture-no-machine",
+                        "执行位无在册配对机（纯前置店或机未自报），捕获跳过：exec={}", execPosLong);
+                return null;
+            }
+        }
+        if (!(level.getBlockEntity(OtcPairing.pairingPos(machine.getBlockPos()).below())
+                instanceof RestaurantCoreBlockEntity core)) {
+            debugThrottled(level, execPosLong, "capture-no-core",
+                    "店机正下方无餐厅核心（配对拓扑不成立），捕获跳过：exec={}", execPosLong);
+            return null;
+        }
+        if (!core.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED)) {
+            return null; // 未配对=纯前置店零动作（全桥总开关；观测面=配对职迁移日志，此处不另响）
+        }
+        return core;
+    }
+
+    /** OTC FoodList 同构读面（OrderItem tooltip :69-99 同构键面：物品注册键→份数）。 */
+    private static Map<String, Integer> readFoodList(@Nullable CompoundTag nbt) {
+        Map<String, Integer> foods = new LinkedHashMap<>();
+        if (nbt == null || !nbt.contains("FoodList", CompoundTag.TAG_COMPOUND)) {
+            return foods;
+        }
+        CompoundTag list = nbt.getCompound("FoodList");
+        for (String key : list.getAllKeys()) {
+            if (list.contains(key, CompoundTag.TAG_ANY_NUMERIC)) {
+                int count = list.getInt(key);
+                if (count > 0) {
+                    foods.put(key, count);
+                }
+            }
+        }
+        return foods;
+    }
+
+    private static String throttleKey(ServerLevel level, long posLong, String cause) {
+        return RuntimeState.shopKey(level.dimension().location().toString(), posLong) + "|translate|" + cause;
+    }
+
+    private static void debugThrottled(ServerLevel level, long posLong, String cause, String format, Object... args) {
+        if (RuntimeState.get().shouldLog(throttleKey(level, posLong, cause), level.getGameTime(), WARN_INTERVAL_TICKS)) {
+            LOGGER.debug("[mrb] " + format, args);
+        }
+    }
+
+    private static void warnThrottled(ServerLevel level, long posLong, String cause, String format, Object... args) {
+        if (RuntimeState.get().shouldLog(throttleKey(level, posLong, cause), level.getGameTime(), WARN_INTERVAL_TICKS)) {
+            LOGGER.warn("[mrb] " + format, args);
+        }
+    }
+}

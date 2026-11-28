@@ -1,0 +1,152 @@
+package com.icewolf.maidrestaurant.business.adapter.compat.otc;
+
+import com.icewolf.maidrestaurant.business.MaidRestaurantBusiness;
+import com.mastermarisa.maid_restaurant.item.SpecialOrderItem;
+import com.mastermarisa.maid_restaurant.uitls.ItemData;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+
+/**
+ * 配对纸（结构树 v3「ForkOrderPaper 配对纸（SpecialOrderItem 子类·注册物品；NBT=orderId+菜+
+ * 份数·fork 直插核心槽）」★WP4 落位；机制 2 重推形态——「翻译=构造前置自家类型的配对纸，
+ * 1 OTC 纸=1 配对纸，整单多菜同纸」，实证=V5.0机制2重推-特殊订单纸.md 问一/问三）。
+ *
+ * <p>NBT 载体=前置 {@code ItemData}（DataComponents.CUSTOM_DATA，ItemData.java:12-27 实证），
+ * 键面单源=本类常量：{@code fork_order_id}=幂等键（OTC orderId 串或预制自生成 UUID 串）；
+ * {@code fork_foods}=菜→份数（OTC FoodList 同构键面：物品注册键→int，OrderItem tooltip
+ * 读取 :69-99 同构）；{@code fork_exec}=执行位 posLong（OTC 捕获纸=操作台/挂单夹坐标；
+ * 预制纸无此键=识别面）；{@code fork_core}=配对核心 posLong（process 重入寻址+让位检查
+ * 扫描面）；{@code fork_to_fridge}=targets=冰箱（挂夹/预制纸 true，缺省 false=操作台）。
+ * 配对纸不入玩家手（SlotItemHandlerGuardMixin 双拦 + fork 自插核心槽），纸常驻幂等
+ * （核心 serverTick process 返回 true 仅 setChanged 不删单，RestaurantCoreBlockEntity
+ * :54-56 实证）。</p>
+ *
+ * <p>getOrderType 单源=处理器 ID（SpecialOrderRegistry 查找键——RestaurantCoreBlockEntity
+ * :51-52 实证 orderType==processor ID 路由）。</p>
+ */
+public class ForkOrderPaper extends SpecialOrderItem {
+
+    /** 处理器注册 ID（=getOrderType 单源；OtcSetup 组合根 SpecialOrderRegistry.register 键）。 */
+    public static final ResourceLocation ORDER_TYPE =
+            ResourceLocation.fromNamespaceAndPath(MaidRestaurantBusiness.MOD_ID, "fork_order");
+
+    /** NBT 键面单源（R18 键面纪律——读写两端禁另写字面量）。 */
+    public static final String TAG_ORDER_ID = "fork_order_id";
+    public static final String TAG_FOODS = "fork_foods";
+    public static final String TAG_EXEC = "fork_exec";
+    public static final String TAG_CORE = "fork_core";
+    public static final String TAG_TO_FRIDGE = "fork_to_fridge";
+
+    public ForkOrderPaper(Item.Properties properties) {
+        super(properties);
+    }
+
+    @Override
+    public ResourceLocation getOrderType() {
+        return ORDER_TYPE;
+    }
+
+    /** 纸面规格（解析结果纯数据；foods 保序=请求入池序确定）。 */
+    public record PaperSpec(String orderId, Map<String, Integer> foods, long execPosLong,
+                            boolean hasExec, long corePosLong, boolean toFridge) {
+
+        /** 预制纸识别面（无执行位=自产快照单——垫底让位判据的「OTC 配对纸」识别互补面）。 */
+        public boolean isPrecook() {
+            return !this.hasExec;
+        }
+    }
+
+    /**
+     * 纸面解析（缺键/错型返回 null——调用方节流 WARN 禁静默装空单；foods 条目错型跳过留
+     * DEBUG——脏键面不炸整单解析）。幂等键/核心坐标两键缺一即无效（process 重入寻址前提）。
+     */
+    public static PaperSpec readSpec(ItemStack stack) {
+        CompoundTag tag = ItemData.peek(stack);
+        if (!tag.contains(TAG_ORDER_ID, CompoundTag.TAG_STRING)) {
+            return null;
+        }
+        String orderId = tag.getString(TAG_ORDER_ID);
+        if (orderId.isEmpty() || !tag.contains(TAG_CORE, CompoundTag.TAG_ANY_NUMERIC)) {
+            return null;
+        }
+        Map<String, Integer> foods = new LinkedHashMap<>();
+        if (tag.contains(TAG_FOODS, CompoundTag.TAG_COMPOUND)) {
+            CompoundTag list = tag.getCompound(TAG_FOODS);
+            for (String key : list.getAllKeys()) {
+                if (list.contains(key, CompoundTag.TAG_ANY_NUMERIC)) {
+                    int count = list.getInt(key);
+                    if (count > 0) {
+                        foods.put(key, count);
+                    }
+                }
+            }
+        }
+        boolean hasExec = tag.contains(TAG_EXEC, CompoundTag.TAG_ANY_NUMERIC);
+        return new PaperSpec(orderId, foods, hasExec ? tag.getLong(TAG_EXEC) : 0L,
+                hasExec, tag.getLong(TAG_CORE), tag.getBoolean(TAG_TO_FRIDGE));
+    }
+
+    /**
+     * OTC 捕获纸构造（OrderTranslator 三捕获路消费）：整单多菜同纸；exec=执行位（操作台/
+     * 挂单夹），toFridge=挂夹单 true；core=配对核心（捕获时点已定位——process 重入寻址）。
+     */
+    public static ItemStack createForOtc(String orderId, Map<String, Integer> foods,
+                                         long execPosLong, long corePosLong, boolean toFridge) {
+        return build(orderId, foods, execPosLong, corePosLong, toFridge);
+    }
+
+    /** 预制快照纸构造（圈末巡检产单；无 exec 键=预制识别面；id=自生成 UUID 幂等键）。 */
+    public static ItemStack createForPrecook(UUID orderId, Map<String, Integer> snapshotFoods,
+                                             long corePosLong) {
+        return build(orderId.toString(), snapshotFoods, null, corePosLong, true);
+    }
+
+    private static ItemStack build(String orderId, Map<String, Integer> foods,
+                                   Long execPosLong, long corePosLong, boolean toFridge) {
+        ItemStack stack = new ItemStack(
+                com.icewolf.maidrestaurant.business.adapter.registry.ModItems.FORK_ORDER_PAPER.get());
+        CompoundTag tag = ItemData.get(stack);
+        tag.putString(TAG_ORDER_ID, orderId);
+        CompoundTag foodTag = new CompoundTag();
+        foods.forEach(foodTag::putInt);
+        tag.put(TAG_FOODS, foodTag);
+        if (execPosLong != null) {
+            tag.putLong(TAG_EXEC, execPosLong);
+        }
+        tag.putLong(TAG_CORE, corePosLong);
+        if (toFridge) {
+            tag.putBoolean(TAG_TO_FRIDGE, true);
+        }
+        ItemData.save(stack, tag);
+        return stack;
+    }
+
+    /** 纸面幂等键读取（撤纸/让位扫描消费；缺键返回 null——调用方跳过该栈）。 */
+    public static String orderIdOf(ItemStack stack) {
+        CompoundTag tag = ItemData.peek(stack);
+        return tag.contains(TAG_ORDER_ID, CompoundTag.TAG_STRING) ? tag.getString(TAG_ORDER_ID) : null;
+    }
+
+    /** 纸面菜品键读取（预制核销面按菜寻纸消费；无 foods 节=空表）。 */
+    public static Map<String, Integer> foodsOf(ItemStack stack) {
+        CompoundTag tag = ItemData.peek(stack);
+        Map<String, Integer> foods = new LinkedHashMap<>();
+        if (tag.contains(TAG_FOODS, CompoundTag.TAG_COMPOUND)) {
+            CompoundTag list = tag.getCompound(TAG_FOODS);
+            for (String key : list.getAllKeys()) {
+                if (list.contains(key, CompoundTag.TAG_ANY_NUMERIC)) {
+                    int count = list.getInt(key);
+                    if (count > 0) {
+                        foods.put(key, count);
+                    }
+                }
+            }
+        }
+        return foods;
+    }
+}
