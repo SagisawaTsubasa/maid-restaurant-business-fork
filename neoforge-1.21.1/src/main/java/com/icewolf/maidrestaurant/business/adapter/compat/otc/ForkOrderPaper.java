@@ -10,6 +10,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 配对纸（结构树 v3「ForkOrderPaper 配对纸（SpecialOrderItem 子类·注册物品；NBT=orderId+菜+
@@ -30,6 +32,8 @@ import net.minecraft.world.item.ItemStack;
  * :51-52 实证 orderType==processor ID 路由）。</p>
  */
 public class ForkOrderPaper extends SpecialOrderItem {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("mrb/ForkOrderPaper");
 
     /** 处理器注册 ID（=getOrderType 单源；OtcSetup 组合根 SpecialOrderRegistry.register 键）。 */
     public static final ResourceLocation ORDER_TYPE =
@@ -92,7 +96,11 @@ public class ForkOrderPaper extends SpecialOrderItem {
                     int count = list.getInt(key);
                     if (count > 0) {
                         foods.put(key, count);
+                    } else {
+                        LOGGER.debug("[mrb] 配对纸 foods 条目非正值跳过：orderId={} key={} count={}", orderId, key, count);
                     }
+                } else {
+                    LOGGER.debug("[mrb] 配对纸 foods 条目错型跳过（非 TAG_INT，禁截断装正常）：orderId={} key={}", orderId, key);
                 }
             }
         }
@@ -154,7 +162,11 @@ public class ForkOrderPaper extends SpecialOrderItem {
                     int count = list.getInt(key);
                     if (count > 0) {
                         foods.put(key, count);
+                    } else {
+                        LOGGER.debug("[mrb] 配对纸 foods 条目非正值跳过：key={} count={}", key, count);
                     }
+                } else {
+                    LOGGER.debug("[mrb] 配对纸 foods 条目错型跳过（非 TAG_INT，禁截断装正常）：key={}", key);
                 }
             }
         }

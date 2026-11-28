@@ -251,7 +251,7 @@ public final class LedgerReconciler {
     private static void runPrecookAudit(ServerLevel level, OrderMachineBlockEntity machine,
                                         ShopLedger ledger, String shopKey) {
         try {
-            if (!(level.getBlockEntity(machine.getBlockPos().below()) instanceof
+            if (!(level.getBlockEntity(OtcPairing.corePosOf(machine.getBlockPos())) instanceof
                     com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity core)
                     || core.getRestaurant() == null) {
                 return;

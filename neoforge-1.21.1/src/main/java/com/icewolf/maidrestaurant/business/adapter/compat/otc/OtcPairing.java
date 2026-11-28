@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory;
  * （9b71981，wiki ★WP2 已验形态）在 v5.0-neo 净基线树重落位；宿主挂点=mixin 注入（见
  * adapter/mixin/RestaurantCoreTickMixin）。
  *
- * <p>判据单源（R18）：配对位（{@link #pairingPos}）、识别（instanceof
+ * <p>判据单源（R18）：配对位（{@link #pairingPos}）与逆算对称腿（{@link #corePosOf}）、识别（instanceof
  * OrderMachineBlockEntity，OTC 1.3.6 反编译 :68 public class）、owner 比对
  * （{@link #ownerMatches}）全收本类。owner 读取通道=OTC 公开 API
  * {@code snapshotStats().owner()}（反编译 :987 + RestaurantStats record :1152-1166 实证
@@ -62,6 +62,15 @@ public final class OtcPairing {
     /** 配对位单源（R18 键面）：打单机=RestaurantCore 正上方一格。public=WP3 校对面跨包消费（LedgerReconciler 配对位取点同源，禁复制 above 键面）。 */
     public static BlockPos pairingPos(BlockPos corePos) {
         return corePos.above();
+    }
+
+    /**
+     * 配对位逆算单源（machine→core；R18 键面对称腿，R3-fix 主题 I）：核心=打单机正下方一格。
+     * 消费面=OrderTranslator 捕获/撤纸、OtcFaces 归属校对、LedgerReconciler 巡检反查——
+     * 禁在消费点再展开 below/above/pairingPos 组合（负向禁形钉=SelfCheckV5Wp4 钉PAIRING-NOCOMPOSE）。
+     */
+    public static BlockPos corePosOf(BlockPos machinePos) {
+        return machinePos.below();
     }
 
     /**

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.ToIntFunction;
+import net.minecraft.core.BlockPos;
 
 /**
  * V5neo-WP4 OTC 桥件面判别钉自检（src/test plain main；gradle {@code selfCheckV5Wp4} 任务跑；
@@ -27,11 +28,14 @@ import java.util.function.ToIntFunction;
  * captureAtClip 入口行+Router 捕获接线行+幂等刷新臂）、撤纸锚（PACKED 独立臂+COMPLETED/
  * EXPIRED 兜底臂随动作单源+静默臂 WARN+摘纸循环+双 Bus cancel）、圈末巡检接缝（Reconciler
  * 接线行+audit 核销双 cancel+产单行+圈楔死弃圈守卫）、读写分流（冰箱全开三闸/操作台禁取
- * 禁报/纸专槽拒收/槽 1..12/priority 6）、kinds 七键+七组 return 配对、入口 1/2（kind null
+ * 禁报/纸专槽拒收/槽 1..12/priority 6）、kinds 七键+七组 if↔return 相邻对（互换防，R3-fix
+ * 主题 L 重建——原计数形态对互换零区分力见 F-8221）+每 return 恰 1 处计数（替换/重复防）、
+ * 配对几何（corePosOf 逆算恒等式+translator 两改引行+faces/reconciler 收编行+四生产文件
+ * 禁形 NOCOMPOSE，R3-fix 主题 I）、撤纸空 id 防御闸（R3-fix 主题 J）、入口 1/2（kind null
  * 早退/counter 臂/双架短路/店归属解析/次半早退/recordBusiness 接线）、注册面（ForkOrderPaper
  * 物品行/PRECOOK_TARGETS 行/OtcSetup 双 enqueueWork+mod bus 自动推断〔21.1.251〕）、纸面
- * NBT 键五常量+readSpec 幂等键校验+foods 精确判型、账本读面（positionsOfKind/countOfKind
- * 双层声明+counts 精确判型）。不可静态钉面（残余，防线=runServer 集成门/真机清单）：生产面
+ * NBT 键五常量+readSpec 幂等键校验+foods 精确判型+foods 跳过 DEBUG 观测腿（R3-fix 主题 K）、
+ * 账本读面（positionsOfKind/countOfKind 双层声明+counts 精确判型）。不可静态钉面（残余，防线=runServer 集成门/真机清单）：生产面
  * mixin apply（SlotItemHandler 映射）、GUI 放/拿/换三动作与 creative 行为（施工定⑫真机）、
  * 捕获①③动作点（WP6/WP7）、配方树真世界配方面（RecipeCacheBuilder 依赖数据包）、预制巡检
  * 端到端、撤纸真机时序（PACKED 先于清纸槽）、让位行为面与毒纸注入（需 BE/宿主）。</p>
@@ -64,8 +68,23 @@ import java.util.function.ToIntFunction;
  * dropCircle=钉RECON-DROPCIRCLE 计数格 +1；M25 注释化/翻转四连（GUARD mayPlace 行注释化+
  * SETUP 注册行注释化+count/extract 双闸条件翻转）=四源钉 +4；M26 补钉四连（删 recordBusiness
  * 接线行+删 request.source 行+captureAtCounter false→true+snapshotMiss 臂改 null）=四源钉 +4；
- * M27 MAX_N 16→15+KINDS return 行互换=钉PRECOOK-MAXN+钉KINDS-RETURN +2。终态累积 Wp4
- * RED=40（Wp3 恒 1 自 M10 起）。</p>
+ * M27 MAX_N 16→15+KINDS return 替换（ORDER_MACHINE→COUNTERTOP）=钉PRECOOK-MAXN+钉KINDS-RETURN
+ * 计数腿 +2，终态累积 Wp4 RED=40（Wp3 恒 1 自 M10 起）。〔R3-fix 勘误 F-8221：本段原记「KINDS
+ * return 行互换」有误——R2 验真 harness 源码实证=替换型，真互换在旧计数钉下恒绿；历史 +2/40
+ * 数值=旧单检口径的原样记录不改写，钉KINDS-RETURN 已重建为相邻对+计数双腿（见下段）。</p>
+ *
+ * <p>R3-fix 新增变异账面（M28..M37，主题 I/J/K/L 钉面）：M28 translator 撤纸链条件行改回
+ * pairingPos().below() 错形=钉COREPOS-SITES+钉PAIRING-NOCOMPOSE-TR +2；M29 捕获链条件行同改=
+ * 同两钉已红增量零（先红保持，RED=43）；M30 corePosOf 返回改 above=钉COREPOS-INV +1；M31
+ * Reconciler 改回 raw below=钉COREPOS-AUDIT+钉PAIRING-NOCOMPOSE-RECON +2；M32 OtcFaces 同改=
+ * 钉COREPOS-FACES+钉PAIRING-NOCOMPOSE-FACES +2；M33 ForkOrderProcessor 注入 pairingPos(machine
+ * 字面=钉PAIRING-NOCOMPOSE-PROC +1；M34 withdraw-no-id 守卫 if(false)=钉WITHDRAW-NOID-GUARD
+ * 计数 2→1 +1；M35 删 foodsOf 错型 DEBUG 行=钉PAPER-FOODS-DEBUG +1（累积终态 51）。M36/M37=
+ * <b>对照轮</b>（副本全量重置后单变异实跑，非累积阶梯）：M36 真·互换（SHELF↔PLATE_SHELF
+ * return 行对调）=钉KINDS-RETURN-PAIR 红、计数腿恒绿（RED=1——R20 命名变异「行互换」自此可红
+ * 的区分力直接证明）；M37 替换型重跑（M27 的 KINDS 元组原样）=相邻对+计数双腿红（RED=2，
+ * 订正后账面与实现自洽的对照）。钉KINDS-RETURN 拆双腿后 M27 替换变异连带相邻对腿：累积账面
+ * M27=41（MAXN+COUNT+PAIR 各 +1；历史 40=旧单检口径不改写，错账修账面留痕）。</p>
  *
  * <p>用法：gradlew selfCheckV5Wp4；args[0]=src/main/java 根（红拍副本树传副本根，缺参=
  * 接线钉记红）；args[1]=maid_restaurant_business.mixins.json 路径。</p>
@@ -114,12 +133,32 @@ public final class SelfCheckV5Wp4 {
         return n;
     }
 
+    /**
+     * 相邻对断言（R3-fix 主题 L）：if 行的下一非空行恰为 return 行（trim 整行等值——F-9048
+     * 整行口径延伸）。countLines 位置无关故对 return 行互换零区分力（F-8221），本助手补齐
+     * 相邻维；if 行按首现一处判定（kindOf 七组 if 行各恰 1 处由钉KINDS 计数面保）。
+     */
+    private static boolean hasAdjacentPair(String src, String ifLine, String returnLine) {
+        String[] lines = src.lines().toArray(String[]::new);
+        for (int i = 0; i < lines.length - 1; i++) {
+            if (lines[i].trim().equals(ifLine)) {
+                for (int j = i + 1; j < lines.length; j++) {
+                    if (!lines[j].trim().isEmpty()) {
+                        return lines[j].trim().equals(returnLine);
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
     public static void main(String[] args) throws Exception {
         Path srcRoot = args.length > 0 ? Path.of(args[0]) : null;
         Path mixinsJson = args.length > 1 ? Path.of(args[1]) : null;
 
         pinPortBehavior();
         pinPrecookTargets();
+        pinPairingCorePos();
         pinOtcFaces(srcRoot);
         pinStorage(srcRoot);
         pinPaperAndProcessor(srcRoot);
@@ -194,6 +233,13 @@ public final class SelfCheckV5Wp4 {
         check("钉PRECOOK 直迁件自检失守（读写/NBT 往返/坏档三型+数值但非 int 截断面任一红）", violations.isEmpty());
     }
 
+    /** 配对几何行为钉（R3-fix 主题 I——headless 纯数学直调；先例=Wp2 钉P2 pairingPos 直调形态）。 */
+    private static void pinPairingCorePos() {
+        check("钉COREPOS-INV 配对位逆算恒等式失守（主题 I——corePosOf(pairingPos(x))==x+直接值断言）",
+                OtcPairing.corePosOf(OtcPairing.pairingPos(new BlockPos(1, 2, 3))).equals(new BlockPos(1, 2, 3))
+                        && OtcPairing.corePosOf(new BlockPos(1, 3, 3)).equals(new BlockPos(1, 2, 3)));
+    }
+
     // ============ ②桥件源钉（文本面）============
 
     private static String readOrNull(Path p) {
@@ -237,6 +283,10 @@ public final class SelfCheckV5Wp4 {
         check("钉OtcFaces-RADIUS 归属卫生界缺失/漂移（主题 B——16 格过渡裁决非店界，越界不选）",
                 countLines(faces, "private static final int ATTRIBUTION_RADIUS_SQR = 16 * 16;") == 1
                         && countLines(faces, "if (dist > ATTRIBUTION_RADIUS_SQR) {") == 1);
+        check("钉COREPOS-FACES 归属校对反查改引失守（主题 I 同族收编——machine→core=corePosOf 单源）",
+                hasExactLine(faces, "if (!(level.getBlockEntity(OtcPairing.corePosOf(machinePos)) instanceof RestaurantCoreBlockEntity core)"));
+        check("钉PAIRING-NOCOMPOSE-FACES 配对几何散写禁形失守（.below()/.above()/pairingPos(machine 字面——几何只住 OtcPairing）",
+                !faces.contains(".below()") && !faces.contains(".above()") && !faces.contains("pairingPos(machine"));
     }
 
     private static void pinStorage(Path srcRoot) throws IOException {
@@ -275,7 +325,15 @@ public final class SelfCheckV5Wp4 {
                         && hasExactLine(storage, "if (block == ModBlocks.SHELF.get()) {")
                         && hasExactLine(storage, "if (block == ModBlocks.PLATE_SHELF.get()) {")
                         && hasExactLine(storage, "if (block == ModBlocks.FOOD_PLATE_DISPLAY.get()) {"));
-        check("钉KINDS-RETURN 七组 if↔return 配对面缺失（枚举互换防——每 return 恰 1 处）",
+        check("钉KINDS-RETURN-PAIR 七组 if↔return 相邻对失守（互换防——R3-fix 主题 L 重建，原计数形态对互换零区分力见 F-8221）",
+                hasAdjacentPair(storage, "if (block == ModBlocks.ORDER_MACHINE.get()) {", "return ShopBlockKind.ORDER_MACHINE;")
+                        && hasAdjacentPair(storage, "if (block == ModBlocks.COUNTERTOP.get()) {", "return ShopBlockKind.COUNTERTOP;")
+                        && hasAdjacentPair(storage, "if (block == ModBlocks.REFRIGERATOR.get()) {", "return ShopBlockKind.REFRIGERATOR;")
+                        && hasAdjacentPair(storage, "if (block == ModBlocks.DISHWASHER.get()) {", "return ShopBlockKind.DISHWASHER;")
+                        && hasAdjacentPair(storage, "if (block == ModBlocks.SHELF.get()) {", "return ShopBlockKind.SHELF;")
+                        && hasAdjacentPair(storage, "if (block == ModBlocks.PLATE_SHELF.get()) {", "return ShopBlockKind.PLATE_SHELF;")
+                        && hasAdjacentPair(storage, "if (block == ModBlocks.FOOD_PLATE_DISPLAY.get()) {", "return ShopBlockKind.FOOD_PLATE;"));
+        check("钉KINDS-RETURN-COUNT 每 return 恰 1 处失守（替换/重复防——与相邻对腿互补，各守各宣称的变异形态）",
                 countLines(storage, "return ShopBlockKind.ORDER_MACHINE;") == 1
                         && countLines(storage, "return ShopBlockKind.COUNTERTOP;") == 1
                         && countLines(storage, "return ShopBlockKind.REFRIGERATOR;") == 1
@@ -315,6 +373,11 @@ public final class SelfCheckV5Wp4 {
                 countLines(paper, "return this.hasExec && !this.toFridge;") == 1);
         check("钉PAPER-FOODS-TAGINT foods 判型精度失守（主题 E——精确 TAG_INT 禁数值非 int 截断装正常）",
                 countLines(paper, "if (list.contains(key, CompoundTag.TAG_INT)) {") == 2);
+        check("钉PAPER-FOODS-DEBUG foods 跳过观测腿缺失（主题 K——错型/非正值 DEBUG 留痕四处，宣称成真）",
+                hasExactLine(paper, "LOGGER.debug(\"[mrb] 配对纸 foods 条目错型跳过（非 TAG_INT，禁截断装正常）：orderId={} key={}\", orderId, key);")
+                        && hasExactLine(paper, "LOGGER.debug(\"[mrb] 配对纸 foods 条目非正值跳过：orderId={} key={} count={}\", orderId, key, count);")
+                        && hasExactLine(paper, "LOGGER.debug(\"[mrb] 配对纸 foods 条目错型跳过（非 TAG_INT，禁截断装正常）：key={}\", key);")
+                        && hasExactLine(paper, "LOGGER.debug(\"[mrb] 配对纸 foods 条目非正值跳过：key={} count={}\", key, count);"));
         check("钉PAPER-CAPTURE-TRUTH PaperSpec 三态真值表失守（操作台 true/挂夹 false/预制 false）",
                 new ForkOrderPaper.PaperSpec("t", Map.of(), 1L, true, 2L, false).isCounterCapture()
                         && !new ForkOrderPaper.PaperSpec("t", Map.of(), 1L, true, 2L, true).isCounterCapture()
@@ -354,6 +417,12 @@ public final class SelfCheckV5Wp4 {
                 hasExactLine(reconciler, "RuntimeState.get().dropCircle(shopKey);")
                         && countLines(reconciler, "RuntimeState.get().dropCircle(shopKey);") == 2
                         && countLines(reconciler, "} catch (Throwable circleFailure) {") == 1);
+        check("钉COREPOS-AUDIT 巡检反查改引失守（主题 I 同族收编——Reconciler machine→core=corePosOf 单源）",
+                hasExactLine(reconciler, "if (!(level.getBlockEntity(OtcPairing.corePosOf(machine.getBlockPos())) instanceof"));
+        check("钉PAIRING-NOCOMPOSE-RECON 配对几何散写禁形失守（LedgerReconciler——几何只住 OtcPairing）",
+                !reconciler.contains(".below()") && !reconciler.contains(".above()") && !reconciler.contains("pairingPos(machine"));
+        check("钉PAIRING-NOCOMPOSE-PROC 配对几何散写禁形失守（ForkOrderProcessor——几何只住 OtcPairing）",
+                !processor.contains(".below()") && !processor.contains(".above()") && !processor.contains("pairingPos(machine"));
     }
 
     private static void pinTranslator(Path srcRoot) throws IOException {
@@ -388,6 +457,12 @@ public final class SelfCheckV5Wp4 {
         check("钉WITHDRAW-双 Bus cancel 行缺失（撤纸在途）",
                 hasExactLine(translator, "cancelled |= CookingRequestBus.getInstance(level).cancel(restaurant, source);")
                         && hasExactLine(translator, "cancelled |= ServingRequestBus.getInstance(level).cancel(restaurant, source);"));
+        check("钉COREPOS-SITES 机位反查核心改引失守（主题 I——捕获/撤纸两条件行同文恰 2 处）",
+                countLines(translator, "if (!(level.getBlockEntity(OtcPairing.corePosOf(machine.getBlockPos()))") == 2);
+        check("钉PAIRING-NOCOMPOSE-TR 配对几何散写禁形失守（OrderTranslator——旧「pairingPos 逆=below」组合惯例禁形）",
+                !translator.contains(".below()") && !translator.contains(".above()") && !translator.contains("pairingPos(machine"));
+        check("钉WITHDRAW-NOID-GUARD 空 id 防御闸缺失（主题 J——withdrawForEvent 既有闸+withdrawForMachine 原语闸同文恰 2 处）",
+                countLines(translator, "if (orderId == null || orderId.isEmpty()) {") == 2);
     }
 
     private static void pinEntry12(Path srcRoot) throws IOException {

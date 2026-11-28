@@ -166,7 +166,7 @@ public final class OtcFaces {
                 RuntimeState.get().removeMachine(dimension, machinePosLong);
                 continue;
             }
-            if (!(level.getBlockEntity(machinePos.below()) instanceof RestaurantCoreBlockEntity core)
+            if (!(level.getBlockEntity(OtcPairing.corePosOf(machinePos)) instanceof RestaurantCoreBlockEntity core)
                     || !core.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED)) {
                 continue;
             }

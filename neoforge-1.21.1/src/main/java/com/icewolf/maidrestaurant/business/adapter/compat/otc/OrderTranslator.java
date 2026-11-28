@@ -35,7 +35,9 @@ import org.slf4j.LoggerFactory;
  * orderId 幂等不重建（在纸=仅刷新执行位字段）。</p>
  *
  * <p><b>撤纸锚</b>（机制 2 生命周期联动，用户裁「打包/装盘完成=先毁 fork 侧再走 OTC 销毁」）：
- * {@link #withdrawForEvent} 挂 PACKED/COMPLETED/EXPIRED——OTC 原生时序天然满足先毁 fork 侧
+ * {@link #withdrawForEvent} 挂 PACKED（Router 主锚直调）；COMPLETED/EXPIRED 撤纸随动作单源=
+ * applyOrderAction→Router 两臂内联 {@link #withdrawForMachine}（R3-fix 主题 J 文书腿）——
+ * OTC 原生时序天然满足先毁 fork 侧
  * （PACKED emit 在清纸槽前，TakeoutBoxBlockEntity.java:182→:185/:336→:339 实证）；撤纸=
  * 核心槽内同 orderId 配对纸摘除+双 Bus cancel 在途（幂等：纸不在/请求不在=零动作）。
  * 配对解除/拆机清理链=机制 1（WP2 迁移语义+本类为载体，触发源=配对职迁移与 BE 销毁点，
@@ -69,7 +71,7 @@ public final class OrderTranslator {
     /**
      * 捕获执行位单源（三路合流）：无纸/非 OTC 纸=零动作；定位链=纸面 order_machine.* 字段
      * （1.3.6 双入口都补写：机线取纸 OrderMachineScreenHandler:171-174/walk-in 接待
-     * OrderToCookMod:333-341 实证）→机位反查核心（OtcPairing.pairingPos 逆=below 单源）；
+     * OrderToCookMod:333-341 实证）→机位反查核心=OtcPairing.corePosOf 单源（对称腿，R3-fix 主题 I）；
      * 纸面字段缺失/跨维=OtcFaces.nearestPairedMachine 兜底（施工定⑪ counter→machine→core
      * 定位链）。未配对店=纯前置店零动作（全桥总开关语义）。
      */
@@ -133,10 +135,10 @@ public final class OrderTranslator {
         return inserted;
     }
 
-    // ============ 撤纸锚（PACKED/COMPLETED/EXPIRED）============
+    // ============ 撤纸锚（PACKED=withdrawForEvent；COMPLETED/EXPIRED=动作单源内联 withdrawForMachine）============
 
     /**
-     * 生命周期撤纸（LedgerEventRouter 三锚调入）：machineId→店机（OtcFaces 单源）→核心→
+     * 生命周期撤纸（LedgerEventRouter PACKED 主锚调入）：machineId→店机（OtcFaces 单源）→核心→
      * 同 orderId 配对纸摘除+双 Bus cancel 在途。幂等（纸不在=只 cancel；请求不在=零动作）。
      * machineId≤0/机不可达=节流 WARN 滞留在案（纸常驻由 EXPIRED/核销/配对解除兜底）。
      */
@@ -154,10 +156,18 @@ public final class OrderTranslator {
         withdrawForMachine(level, resolved.machine(), orderId);
     }
 
-    /** 撤纸执行面（已知店机形态；配对解除清理链复用入口）。 */
+    /**
+     * 撤纸执行面（已知店机形态；配对解除清理链复用入口）。空 id 防御闸在位（R3-fix 主题 J；
+     * requestSource 对空键大声抛的前置闸——Router 动作单源两臂绕过 withdrawForEvent 入口闸）。
+     */
     public static boolean withdrawForMachine(ServerLevel level, OrderMachineBlockEntity machine,
                                              String orderId) {
-        if (!(level.getBlockEntity(OtcPairing.pairingPos(machine.getBlockPos()).below())
+        if (orderId == null || orderId.isEmpty()) {
+            debugThrottled(level, machine.getBlockPos().asLong(), "withdraw-no-id",
+                    "撤纸 orderId 空（上游漂移防御面），本臂零动作：machineId={}", machine.getMachineId());
+            return false;
+        }
+        if (!(level.getBlockEntity(OtcPairing.corePosOf(machine.getBlockPos()))
                 instanceof RestaurantCoreBlockEntity core)) {
             // 错误必须响（R2-fix 主题 C 随批腿：静默 return false 违 withdrawForEvent「撤纸失败要响」口径）
             warnThrottled(level, machine.getBlockPos().asLong(), "withdraw-silent",
@@ -228,7 +238,7 @@ public final class OrderTranslator {
                 return null;
             }
         }
-        if (!(level.getBlockEntity(OtcPairing.pairingPos(machine.getBlockPos()).below())
+        if (!(level.getBlockEntity(OtcPairing.corePosOf(machine.getBlockPos()))
                 instanceof RestaurantCoreBlockEntity core)) {
             debugThrottled(level, execPosLong, "capture-no-core",
                     "店机正下方无餐厅核心（配对拓扑不成立），捕获跳过：exec={}", execPosLong);
