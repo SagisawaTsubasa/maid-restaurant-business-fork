@@ -1,3 +1,12 @@
 {
-  "item.maid_restaurant_business.fork_order_paper": "配对纸"
+  "item.maid_restaurant_business.fork_order_paper": "配对纸",
+  "gui.maid_restaurant_business.collect_bar": "收取：可领 %s",
+  "gui.maid_restaurant_business.collect_bar_loading": "收取：查询中...",
+  "message.business.order.placed": "下单成功，共消费 %1$s 元，请等待出餐",
+  "message.business.order.not_enough_money": "余额不足，本次需 %1$s 元",
+  "message.business.order.machine_full": "打单机订单槽已满",
+  "message.business.order.package_invalid": "订单已过期或已处理",
+  "message.business.order.price_fail": "无法计算价格，下单失败",
+  "message.business.order.unpacked": "收货成功，餐费已入店账：%1$s",
+  "message.business.order.refunded": "订单已处理，退还 %1$s 元"
 }

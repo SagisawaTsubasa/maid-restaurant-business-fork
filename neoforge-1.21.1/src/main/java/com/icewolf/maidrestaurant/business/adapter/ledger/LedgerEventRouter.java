@@ -128,6 +128,10 @@ public final class LedgerEventRouter {
             // 先毁 fork 侧再走 OTC 销毁（用户裁 2026-11-26）：撤配对纸+cancel 在途——OTC
             // 原生时序天然满足（PACKED emit 在清纸槽前，TakeoutBoxBlockEntity.java:182→:185）
             OrderTranslator.withdrawForEvent(event.world(), order.machineId(), order.orderId());
+            // WP5 铃单付费线接线：打包完成→托管 entry 订单期→已打包（拆包门 canUnpack 的
+            // 状态前提；原生单无 entry=幂等零动作）。machineId 解析失败臂不补 markPacked=
+            // 条目留 ORDER 态由超时扫描全退兜底（响面在 withdrawForEvent 节流 WARN）
+            PlayerOrderPayment.get(event.world().getServer()).markPacked(order.orderId());
             return;
         }
         if (event.type() != OrderLifecycleApi.Type.COMPLETED && event.type() != OrderLifecycleApi.Type.EXPIRED) {

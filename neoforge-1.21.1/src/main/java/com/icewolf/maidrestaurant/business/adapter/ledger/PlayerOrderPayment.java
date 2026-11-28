@@ -150,7 +150,14 @@ public final class PlayerOrderPayment extends SavedData {
         if (!CoinUtils.tryConsumeWithChange(buyer, amount)) {
             return false;
         }
-        ledger.escrowEarnings(orderId, amount);
+        if (!ledger.escrowEarnings(orderId, amount)) {
+            // F-9090 对称收口（R26 多腿修复：挂账腿返回值捕获）——put-once 拒=店账已有同单
+            // 挂账行；买家扣款已发生，原路退回（币守恒 R13）+不建托管 entry+WARN 留痕（响面）
+            CoinUtils.giveCoins(buyer, amount);
+            LOGGER.warn("[mrb] escrowOrder 挂账腿拒收回退（put-once 同单已有挂账行，买家扣款已退）：orderId={} amount={}",
+                    orderId, amount);
+            return false;
+        }
         machine.setChanged();
         String machineDim = machine.getLevel() != null
                 ? machine.getLevel().dimension().location().toString()
@@ -186,6 +193,17 @@ public final class PlayerOrderPayment extends SavedData {
     public boolean canUnpack(String orderId, long nowGameTime) {
         Entry e = entries.get(orderId);
         return e != null && e.state == STATE_PACKED && nowGameTime < e.expiryTick;
+    }
+
+    /**
+     * 铃单袋活动识别门（WP5 接线面：袋增补 TakeoutBoxBlockEntityMixin/拆包拦截
+     * TakeoutBagItemMixin 的「是否铃单袋」服务端权威判据——客户端识别另有袋面标记
+     * BellOrderRedirect.TAG_BELL_PACKAGE，服务端判定恒以本门为准）：托管 entry 在册且处
+     * 活动两态（ORDER/PACKED）。SETTLED/pending/已删=false（settle 拆包后标记袋残留=防误拆面）。
+     */
+    public boolean hasActiveOrder(String orderId) {
+        Entry e = entries.get(orderId);
+        return e != null && (e.state == STATE_ORDER || e.state == STATE_PACKED);
     }
 
     /**

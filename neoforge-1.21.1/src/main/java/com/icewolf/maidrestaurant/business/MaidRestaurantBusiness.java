@@ -47,6 +47,8 @@ public final class MaidRestaurantBusiness {
         ModBlockEntities.BLOCK_ENTITIES.register(modEventBus);
         ModCreativeTabs.CREATIVE_TABS.register(modEventBus);
         ModAttachments.ATTACHMENT_TYPES.register(modEventBus);
+        // V5 WP5：收款栏网络面注册（RegisterPayloadHandlersEvent——三载荷握手 wire v12）
+        modEventBus.addListener(com.icewolf.maidrestaurant.business.adapter.network.CollectNetwork::register);
         // V5 WP1：开 OTC 总闸（注册五件之后——组合根序；OTC 为 neoforge.mods.toml
         // type=required 依赖，缺席即构造期 IllegalStateException 大声失败崩=响，
         // 禁半桥静默启动）

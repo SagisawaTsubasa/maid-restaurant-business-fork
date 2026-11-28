@@ -1,3 +1,12 @@
 {
-  "item.maid_restaurant_business.fork_order_paper": "Fork Order Paper"
+  "item.maid_restaurant_business.fork_order_paper": "Fork Order Paper",
+  "gui.maid_restaurant_business.collect_bar": "Collect: %s",
+  "gui.maid_restaurant_business.collect_bar_loading": "Collect: ...",
+  "message.business.order.placed": "Order placed for %1$s coins, please wait",
+  "message.business.order.not_enough_money": "Not enough coins, this order costs %1$s",
+  "message.business.order.machine_full": "The order machine has no free order slots",
+  "message.business.order.package_invalid": "This order has expired or was already processed",
+  "message.business.order.price_fail": "Cannot calculate the price, order failed",
+  "message.business.order.unpacked": "Package received, shop credited: %1$s",
+  "message.business.order.refunded": "Order processed, refunded %1$s coins"
 }

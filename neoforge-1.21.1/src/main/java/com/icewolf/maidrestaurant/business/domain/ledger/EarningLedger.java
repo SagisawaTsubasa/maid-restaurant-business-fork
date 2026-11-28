@@ -107,12 +107,21 @@ final class EarningLedger implements INBTSerializable<CompoundTag> {
         return earnedTotal - collectedTotal;
     }
 
-    /** 挂账入账（金额必须为正）。 */
+    /**
+     * 挂账入账（金额必须为正）。put-once（F-9090 对拍收口——forge aae6ae5 同型：同单已有
+     * 挂账行=重复写入拒+WARN 返 false，调用侧 escrowOrder 捕获后回退买家扣款，防「买家已
+     * 扣款而店账无挂账行」的悬空态；旧 merge 累加形态=静默叠账面）。
+     */
     boolean escrow(String orderId, long amount) {
         if (orderId == null || orderId.isEmpty() || amount <= 0) {
             return false;
         }
-        escrow.merge(orderId, amount, Long::sum);
+        if (escrow.containsKey(orderId)) {
+            LOGGER.warn("[mrb] 挂账重复写入拒（put-once，同单已有挂账行）：orderId={} 已挂={}",
+                    orderId, escrow.get(orderId));
+            return false;
+        }
+        escrow.put(orderId, amount);
         return true;
     }
 

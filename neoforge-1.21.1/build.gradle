@@ -159,6 +159,21 @@ tasks.register('selfCheckV5Wp4', JavaExec) {
 }
 check.dependsOn 'selfCheckV5Wp4'
 
+// V5.0（WP5）：结算面判别钉自检（同 selfCheckV5Wp4 形态；钉面见 SelfCheckV5Wp5 类注释）。
+// 红拍纪律=R23 副本制（变异改临时副本，源文件与构建产物零接触，证据落 gates 日志）。
+tasks.register('selfCheckV5Wp5', JavaExec) {
+    dependsOn 'compileTestJava'
+    classpath = sourceSets.test.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'com.icewolf.maidrestaurant.business.adapter.ledger.SelfCheckV5Wp5'
+    args "$rootDir/src/main/java",
+         "$rootDir/src/main/resources/maid_restaurant_business.mixins.json",
+         "$rootDir/src/main/resources/assets/maid_restaurant_business/lang"
+    inputs.dir "$rootDir/src/main/java"
+    inputs.file "$rootDir/src/main/resources/maid_restaurant_business.mixins.json"
+    inputs.dir "$rootDir/src/main/resources/assets/maid_restaurant_business/lang"
+}
+check.dependsOn 'selfCheckV5Wp5'
+
 tasks.named('test') {
     enabled = false
 }

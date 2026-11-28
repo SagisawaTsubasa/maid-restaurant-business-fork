@@ -4,7 +4,14 @@
   "mixins": [
     "RestaurantCoreTickMixin",
     "BlockEntitySetChangedMixin",
-    "SlotItemHandlerGuardMixin"
+    "SlotItemHandlerGuardMixin",
+    "BellMenuItemMixin",
+    "TakeoutBagItemMixin",
+    "TakeoutBoxBlockEntityMixin"
+  ],
+  "client": [
+    "OrderMachineScreenMixin",
+    "ScreenWidgetInvoker"
   ],
   "injectors": {
     "defaultRequire": 1
