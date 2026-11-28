@@ -19,10 +19,10 @@ import org.slf4j.LoggerFactory;
  * 写入口径单一：事件接入（变动即记）与 600t 校对（纠偏）统一走 {@link #applySnapshot}，
  * 调用方=ShopLedger 门面（领域外禁直取本类——包私有）。</p>
  *
- * <p>V5 现状（WP3）：本批消费方=600t 校对纠偏面+selfCheck（事件面 OTC 业务方块分类
- * 随 WP4 OtcStorage kinds 落位激活）；「有货吗/缺什么」读面（V4.1 positionsOfKind/
- * countOfKind）随消费者批回植——预制存量读面=WP4 预制处理器、盘位/纸位读面=WP6 洗碗/
- * 补货线（V4.1 判据④：不预建无人读的查询方法）。</p>
+ * <p>V5 现状（WP4 回植后现时态）：读面（countOfKind/positionsOfKind）已回植，消费方=
+ * 预制处理器（satisfiedOf/deliveryTargets/precookAudit）与送达面；写面=事件接入（变动
+ * 即记）与 600t 校对（纠偏）统一走 {@link #applySnapshot}；盘位/纸位读面消费随 WP6
+ * 洗碗/补货线批增量回植（V4.1 判据④：不预建无人读的查询方法）。</p>
  */
 final class ItemLedger implements INBTSerializable<CompoundTag> {
 
@@ -126,8 +126,9 @@ final class ItemLedger implements INBTSerializable<CompoundTag> {
                 counts = entry.getCompound("counts");
                 Map<String, Integer> map = new LinkedHashMap<>();
                 for (String item : counts.getAllKeys()) {
-                    if (!counts.contains(item, Tag.TAG_ANY_NUMERIC)) {
-                        LOGGER.error("[mrb] 物品账计数键类型不符跳过 key={} item={}（期望数值，实为 {}）：读取会静默装零，F-7990 留痕",
+                    // 精确判型（R2-fix 主题 E 同族/F-8211：数值非 int 截断计数静默入账=自家数据面围栏精度）
+                    if (!counts.contains(item, Tag.TAG_INT)) {
+                        LOGGER.error("[mrb] 物品账计数键类型不符跳过 key={} item={}（期望 int，数值但非 int 属截断装正常面，实为 {}）：读取会静默装零，F-7990 留痕",
                                 key, item, counts.get(item));
                         continue;
                     }

@@ -145,9 +145,9 @@ public final class RuntimeState {
     }
 
     /**
-     * 同维在册机位集（活视图——表 3 同维枚举读面；OtcFaces.nearestPairedMachine 店归属
-     * 解析消费，V4.1 machinePositionsIn 直迁形）：无序不拷贝调用方自管；在载性/BE 在位/
-     * 配对态校验归调用方（isLoaded 纯查询闸 F-7977 同族）。
+     * 同维在册机位集（表 3 同维枚举读面；OtcFaces.nearestPairedMachine 店归属
+     * 解析消费，V4.1 machinePositionsIn 直迁形）：返回拷贝快照（调用方免防御拷贝，迭代
+     * 安全）；在载性/BE 在位/配对态校验归调用方（isLoaded 纯查询闸 F-7977 同族）。
      */
     public java.util.List<Long> machinePositionsIn(String dimension) {
         Map<Long, Integer> machines = machinesByDim.get(dimension);

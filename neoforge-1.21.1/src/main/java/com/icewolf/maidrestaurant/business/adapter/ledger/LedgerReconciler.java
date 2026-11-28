@@ -104,7 +104,17 @@ public final class LedgerReconciler {
             circle.beat++; // F-7995：拍推进与扫描配对（R18）——扫描残余异常不得卡圈（圈停摆=600t 永久）
         }
         if (circle.beat >= BEATS_PER_CIRCLE) {
-            finishCircle(level, machine, ledger, circle, shopKey);
+            try {
+                finishCircle(level, machine, ledger, circle, shopKey);
+            } catch (Throwable circleFailure) {
+                // F-8213 圈楔死不变量守卫（主题 F）：finishCircle 失败强制弃圈——beat 不跨拍
+                // 滞留 ≥BEATS_PER_CIRCLE（弃圈最坏损失本圈巡检/报告，下圈重来；不弃=beat≥20
+                // 永久滞留 sliceBounds IOOBE 循环，校对停摆+每拍 ERROR 噪音）
+                RuntimeState.get().dropCircle(shopKey);
+                if (RuntimeState.get().shouldLog(shopKey + "|circle-finish-throw", level.getGameTime(), 1200)) {
+                    LOGGER.error("[mrb] 圈末结算异常强制弃圈（下圈重来，beat 不变量兜底）：shop={}", shopKey, circleFailure);
+                }
+            }
         }
     }
 
@@ -246,7 +256,7 @@ public final class LedgerReconciler {
                     || core.getRestaurant() == null) {
                 return;
             }
-            ForkOrderProcessor.precookAudit(level, core, machine, ledger, level.getGameTime());
+            ForkOrderProcessor.precookAudit(level, core, machine, ledger);
         } catch (Throwable t) {
             // 错误必须响：巡检异常=圈级异常（毒块同族）——节流 ERROR 后本圈跳过（下圈重试）
             if (RuntimeState.get().shouldLog(shopKey + "|precook-audit-throw", level.getGameTime(), 1200)) {

@@ -59,6 +59,15 @@ public class ForkOrderPaper extends SpecialOrderItem {
         public boolean isPrecook() {
             return !this.hasExec;
         }
+
+        /**
+         * 操作台捕获纸判据（R2-fix 主题 A 单源——「OTC 捕获 vs 预制」×「操作台 vs 冰箱」
+         * 两态组合的唯一定义点：hasExec∧!toFridge=执行位操作台读数臂；其余态=账本冰箱
+         * 存量臂。消费面=satisfiedOf/deliveryTargets，禁在消费点再展开组合式）。
+         */
+        public boolean isCounterCapture() {
+            return this.hasExec && !this.toFridge;
+        }
     }
 
     /**
@@ -78,7 +87,8 @@ public class ForkOrderPaper extends SpecialOrderItem {
         if (tag.contains(TAG_FOODS, CompoundTag.TAG_COMPOUND)) {
             CompoundTag list = tag.getCompound(TAG_FOODS);
             for (String key : list.getAllKeys()) {
-                if (list.contains(key, CompoundTag.TAG_ANY_NUMERIC)) {
+                // 精确判型（F-7990/F-8211 数值非 int=错型跳过留 DEBUG 禁截断装正常）
+                if (list.contains(key, CompoundTag.TAG_INT)) {
                     int count = list.getInt(key);
                     if (count > 0) {
                         foods.put(key, count);
@@ -139,7 +149,8 @@ public class ForkOrderPaper extends SpecialOrderItem {
         if (tag.contains(TAG_FOODS, CompoundTag.TAG_COMPOUND)) {
             CompoundTag list = tag.getCompound(TAG_FOODS);
             for (String key : list.getAllKeys()) {
-                if (list.contains(key, CompoundTag.TAG_ANY_NUMERIC)) {
+                // 精确判型（F-7990/F-8211 数值非 int=错型跳过留 DEBUG 禁截断装正常）
+                if (list.contains(key, CompoundTag.TAG_INT)) {
                     int count = list.getInt(key);
                     if (count > 0) {
                         foods.put(key, count);

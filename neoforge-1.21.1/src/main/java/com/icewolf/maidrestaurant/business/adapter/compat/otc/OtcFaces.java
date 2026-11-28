@@ -40,6 +40,13 @@ public final class OtcFaces {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("mrb/OtcFaces");
 
+    /**
+     * 归属卫生界平方值（主题 B/R2-fix 代裁 R=16：V4.1 DEFAULT_SHOP_RADIUS 历史默认复用
+     * ——语义连续；非店界回归【GlobalConfig.shopRadius 退役拍板不动】）。
+     * shortcut: 16 格过渡卫生界非店界, WP6 zone 落地时由 zone 归属取代
+     */
+    private static final int ATTRIBUTION_RADIUS_SQR = 16 * 16;
+
     /** 冰箱双库存反射字段缓存（单点探针——漂移 WARN 节流后返回 null 禁静默装空账）。 */
     private static volatile Field fridgeUpper;
     private static volatile Field fridgeLower;
@@ -140,7 +147,8 @@ public final class OtcFaces {
      * 位置→最近配对店机（入口 1/2 业务方块账面归属；施工定项过渡裁决——zone 多女仆并集
      * 语义【施工定】未落，本裁决=同维在册机中「打单机正下方核心 otc_paired=true」者取
      * 欧氏最近，平局取小 posLong；配对职每 20t 翻新 otc_paired，未配对店不入账=全桥总
-     * 开关语义）。无配对机返回 null（范围过滤非吞错）；BE 取回失败=陈旧自报就地删
+     * 开关语义）。归属卫生界（F-8209，V4.1 迁移丢半径补回）：16 格内取最近，超界=无归属
+     * 返回 null（zone 落地前过渡裁决——非店界）；BE 取回失败=陈旧自报就地删
      * （tick 心跳回填自愈）。isLoaded 纯查询闸（F-7977）。
      */
     @Nullable
@@ -163,6 +171,9 @@ public final class OtcFaces {
                 continue;
             }
             double dist = machinePos.distSqr(pos);
+            if (dist > ATTRIBUTION_RADIUS_SQR) {
+                continue; // 超界不选（归属卫生界——zone 过渡裁决非店界，主题 B）
+            }
             if (dist < bestDist || (dist == bestDist && machinePosLong < bestPosLong)) {
                 best = machine;
                 bestDist = dist;

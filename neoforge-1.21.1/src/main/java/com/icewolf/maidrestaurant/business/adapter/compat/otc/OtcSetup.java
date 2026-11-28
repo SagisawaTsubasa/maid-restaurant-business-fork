@@ -17,7 +17,9 @@ import org.slf4j.LoggerFactory;
  * CapabilityRegistry 已就绪）。注册面隔离=OtcCompat 消费批承诺兑现（Enabled/Failed 三句式
  * 日志；OTC mandatory 无 Skipping 分支）；enqueueWork 串行域=注册表并发前提（主线程天然
  * 串行）。重复注册防御：同 JVM 二次 FMLCommonSetup 不发生（每 JVM 一次）；同 id 重复注册
- * 前置侧 LinkedHashMap.put 覆盖——本类一次性调用面无此路径。
+ * 前置侧 LinkedHashMap.put 覆盖——本类一次性调用面无此路径。总线归属：NeoForge 21.1 按
+ * IModBusEvent 自动推断（FMLCommonSetupEvent 归 mod bus，@EventBusSubscriber modid-only
+ * 形态正确）——F-8206 销案注记，SelfCheckV5Wp4 钉SETUP-注解行同口径（R2-fix 主题 H⑤）。
  */
 @EventBusSubscriber(modid = MaidRestaurantBusiness.MOD_ID)
 public final class OtcSetup {

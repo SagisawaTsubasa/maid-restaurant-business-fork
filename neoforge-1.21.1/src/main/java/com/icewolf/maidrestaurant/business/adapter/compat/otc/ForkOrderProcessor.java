@@ -2,6 +2,7 @@ package com.icewolf.maidrestaurant.business.adapter.compat.otc;
 
 import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
 import cn.breezeth.ordertocook.block.entity.TakeoutBoxBlockEntity;
+import com.icewolf.maidrestaurant.business.adapter.ledger.LedgerEventRouter;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModAttachments;
 import com.icewolf.maidrestaurant.business.domain.OrderPaperPort;
 import com.icewolf.maidrestaurant.business.domain.PrecookTargets;
@@ -52,7 +53,8 @@ import org.slf4j.LoggerFactory;
  * 「已满足」口径（施工定⑩）：操作台捕获纸=读执行位台内槽 1..12 计数（TakeoutBoxBlockEntity
  * .getItems 公开 :480-482；槽 0=纸不计）；挂夹单与预制纸=读账本冰箱存量（ShopLedger.
  * countOfKind——判定只准读账本，跨冰箱聚合；已知边界：挂夹与预制纸同菜并存时存量互复计
- * =低频欠产边，过期/核销兜底自愈，登记不修）。</p>
+ * =低频欠产边，过期/核销兜底自愈，登记不修）。两态判据单源={@link ForkOrderPaper.PaperSpec
+ * #isCounterCapture()}（R2-fix 主题 A——satisfiedOf/deliveryTargets 同源引用）。</p>
  *
  * <p>圈末巡检职（机制 6：600t 圈末单一产单点——LedgerReconciler.finishCircle 接缝调入
  * {@link #precookAudit}，禁另开 tick 钩）：每菜 N−存量−在途 缺口快照产预制纸入核心空槽
@@ -81,6 +83,10 @@ public class ForkOrderProcessor implements ISpecialOrder {
 
     @Override
     public boolean process(ServerLevel level, RestaurantKey restaurant, ItemStack stack) {
+        // 前置早退留护栏外（非 fork 纸/spec 解析失败臂自身 WARN+false 安全面；entryGuard
+        // 节流键需 corePosLong——主题 D：F-7974 第 4 宿主回调消费点收口，前置宿主
+        // RestaurantCoreBlockEntity.serverTick 全链无 try/catch，毒纸从崩服级降为
+        // 节流 ERROR+本拍跳过，600t 校对兜底）
         if (!(stack.getItem() instanceof ForkOrderPaper)) {
             return false;
         }
@@ -90,6 +96,15 @@ public class ForkOrderProcessor implements ISpecialOrder {
                     "配对纸面解析失败（缺幂等键/核心坐标，跳过本轮）");
             return false;
         }
+        boolean[] ok = new boolean[1];
+        LedgerEventRouter.entryGuard("fork-process", level, spec.corePosLong(),
+                () -> ok[0] = processInner(level, restaurant, stack, spec));
+        return ok[0];
+    }
+
+    /** process 核心（护栏内面：core/店机寻址+让位检查+缺口算式+一菜一请求入池）。 */
+    private boolean processInner(ServerLevel level, RestaurantKey restaurant, ItemStack stack,
+                                 ForkOrderPaper.PaperSpec spec) {
         if (!(level.getBlockEntity(BlockPos.of(spec.corePosLong())) instanceof RestaurantCoreBlockEntity core)) {
             warnThrottled(level, throttleKey(level, spec.corePosLong(), "core-gone"),
                     "配对纸核心不在位（机制 1 清理链 WP5/WP6 收口前兜底跳过）：orderId={}", spec.orderId());
@@ -143,7 +158,7 @@ public class ForkOrderProcessor implements ISpecialOrder {
 
     /** 圈末巡检产单（机制 6；LedgerReconciler.finishCircle 接缝调入——三职单点纪律）。 */
     public static void precookAudit(ServerLevel level, RestaurantCoreBlockEntity core,
-                                    OrderMachineBlockEntity machine, ShopLedger ledger, long now) {
+                                    OrderMachineBlockEntity machine, ShopLedger ledger) {
         PrecookTargets targets = machine.getData(ModAttachments.PRECOOK_TARGETS);
         if (targets.size() == 0 || core.getRestaurant() == null) {
             return;
@@ -197,7 +212,13 @@ public class ForkOrderProcessor implements ISpecialOrder {
         }
     }
 
-    /** 配对纸入核心空槽（产单/捕获共用；无空槽=节流 WARN 滞留核心外——垫底语义 OTC 先行）。 */
+    /**
+     * 配对纸入核心空槽（产单/捕获共用）。垫底语义 OTC 先行（R2-fix 主题 A 选型 (b) 淘汰
+     * 让位）：OTC 捕获纸（非预制）无空槽时让位一张预制纸原位插入——预制纸=可再生态
+     * （precookAudit 每圈按 PRECOOK_TARGETS 重建，并发度 1 闸防重复），被让位纸缺口下圈
+     * 自动补产；OTC 纸=事件衍生态（捕获点不重演）优先级高。预制纸无空槽=节流 WARN 滞留
+     * 核心外（原行为不变）。
+     */
     static boolean insertPaper(ServerLevel level, RestaurantCoreBlockEntity core, ItemStack paper,
                                String dishForLog) {
         var inventory = core.getInventory();
@@ -206,6 +227,24 @@ public class ForkOrderProcessor implements ISpecialOrder {
                 inventory.setStackInSlot(i, paper); // onContentsChanged→core.setChanged（前置匿名 handler :27-29）
                 LOGGER.info("[mrb] 配对纸入核心槽 {}（{}）：orderId={} foods={}", i,
                         dishForLog, ForkOrderPaper.orderIdOf(paper), ForkOrderPaper.foodsOf(paper).keySet());
+                return true;
+            }
+        }
+        // 让位臂（主题 A）：OTC 捕获纸无空槽→找一张预制纸原位替换
+        ForkOrderPaper.PaperSpec incoming = ForkOrderPaper.readSpec(paper);
+        if (incoming != null && !incoming.isPrecook()) {
+            for (int i = 0; i < inventory.getSlots(); i++) {
+                ItemStack current = inventory.getStackInSlot(i);
+                if (!(current.getItem() instanceof ForkOrderPaper)) {
+                    continue;
+                }
+                ForkOrderPaper.PaperSpec held = ForkOrderPaper.readSpec(current);
+                if (held == null || !held.isPrecook()) {
+                    continue;
+                }
+                inventory.setStackInSlot(i, paper); // 原位替换（onContentsChanged→core.setChanged）
+                LOGGER.info("[mrb] OTC 捕获纸让位预制纸入核心槽 {}：dish={} orderId={} 让位预制 orderId={}",
+                        i, dishForLog, incoming.orderId(), held.orderId());
                 return true;
             }
         }
@@ -237,11 +276,12 @@ public class ForkOrderProcessor implements ISpecialOrder {
     /**
      * 「已满足」读数（施工定⑩三臂）：操作台捕获纸=执行位台内槽 1..12 计数（槽 0=纸不计）；
      * 挂夹/预制纸=账本冰箱存量（countOfKind 跨冰箱聚合）；执行位缺位/类型不符=0（600t
-     * 校对与捕获路径自愈）。
+     * 校对与捕获路径自愈）。分态判据=PaperSpec.isCounterCapture 单源（R2-fix 主题 A：
+     * 原实现漏 toFridge 臂——挂夹单误落操作台读数恒 0，F-8207 清偿）。
      */
     private static int satisfiedOf(ServerLevel level, ForkOrderPaper.PaperSpec spec, String foodId,
                                    ShopLedger ledger) {
-        if (!spec.hasExec()) {
+        if (!spec.isCounterCapture()) {
             return ledger.countOfKind(OtcStorage.ShopBlockKind.REFRIGERATOR.ledgerKey(), foodId);
         }
         if (!(level.getBlockEntity(BlockPos.of(spec.execPosLong())) instanceof TakeoutBoxBlockEntity counter)) {
@@ -264,7 +304,7 @@ public class ForkOrderProcessor implements ISpecialOrder {
     private static List<ServingRequest.Target> deliveryTargets(ServerLevel level, ForkOrderPaper.PaperSpec spec,
                                                                ShopLedger ledger) {
         List<ServingRequest.Target> targets = new ArrayList<>();
-        if (spec.hasExec() && !spec.toFridge()) {
+        if (spec.isCounterCapture()) {
             targets.add(new ServingRequest.Target(BlockPos.of(spec.execPosLong()), 0));
             return targets;
         }

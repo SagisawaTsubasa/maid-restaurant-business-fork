@@ -74,9 +74,9 @@ public final class PrecookTargets implements INBTSerializable<CompoundTag> {
     }
 
     /**
-     * 反序列化（F-7990 判型围栏口径）：节错型=按空表计并 ERROR 留痕；条目值非数值=
-     * ERROR 跳过；值域外（&lt;0 或 &gt;{@value #MAX_N}）=ERROR 跳过（禁静默裁剪装正常）。
-     * 坏档不炸不丢表，全部可观测。
+     * 反序列化（F-7990 判型围栏口径）：节错型=按空表计并 ERROR 留痕；条目值非精确 int
+     * （含数值但非 int 的截断装正常面——F-8211）=ERROR 跳过；值域外（&lt;0 或 &gt;
+     * {@value #MAX_N}）=ERROR 跳过（禁静默裁剪装正常）。坏档不炸不丢表，全部可观测。
      */
     @Override
     public void deserializeNBT(HolderLookup.Provider provider, CompoundTag nbt) {
@@ -90,8 +90,10 @@ public final class PrecookTargets implements INBTSerializable<CompoundTag> {
             return; // 无键=空表（新档常态）
         }
         for (String key : map.getAllKeys()) {
-            if (!map.contains(key, Tag.TAG_ANY_NUMERIC)) {
-                LOGGER.error("[mrb] 预制 N 表条目类型不符跳过 dish={}（期望数值，实为 {}）：F-7990 留痕",
+            // 精确判型（R2-fix 主题 E/F-8211：数值但非 int 经 getInt 静默截断装正常——
+            // DoubleTag(3.9)→3、LongTag(2^32+3)→3，截断值落值域内静默入表=自家数据面围栏精度）
+            if (!map.contains(key, Tag.TAG_INT)) {
+                LOGGER.error("[mrb] 预制 N 表条目类型不符跳过 dish={}（期望 int，数值但非 int 属截断装正常面，实为 {}）：F-7990 留痕",
                         key, map.get(key));
                 continue;
             }
@@ -154,6 +156,16 @@ public final class PrecookTargets implements INBTSerializable<CompoundTag> {
         bad.deserializeNBT(null, badRoot3);
         if (bad.size() != 0) {
             violations.add("precook:值域外未跳过");
+        }
+        // 数值但非 int 截断装正常面（F-8211 判型精度）：DoubleTag/LongTag 均不入表
+        CompoundTag truncItems = new CompoundTag();
+        truncItems.putDouble("minecraft:apple", 3.9D);
+        truncItems.putLong("minecraft:bread", (long) Integer.MAX_VALUE + 3L);
+        CompoundTag badRoot4 = new CompoundTag();
+        badRoot4.put(TAG_TARGETS, truncItems);
+        bad.deserializeNBT(null, badRoot4);
+        if (bad.size() != 0) {
+            violations.add("precook:数值但非 int 静默截断入表（判型精度失守）");
         }
         return violations;
     }

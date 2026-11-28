@@ -44,17 +44,17 @@ import org.slf4j.LoggerFactory;
  * </ol>
  * 只翻译不决策：事件→领域门面，不藏生意判断；跨存档清理挂本类 ServerStarted/Stopped。
  *
- * <p>订单事件店解析（machineId→打单机 BE）：V4.1 OtcBridge.machineById 逻辑内联
- * （候选集维度优先 F-7975/同维冲突弃事件防错店/isLoaded 纯查询闸 F-7977/身份漂移
- * 简形），自报源=RuntimeState 表 3（配对机器心跳回填，LedgerReconciler）。R1-fix B1：
+ * <p>订单事件店解析（machineId→打单机 BE）：解析面=OtcFaces.resolveMachine 单源（六出口
+ * 上报——候选集维度优先 F-7975/同维冲突弃事件防错店/isLoaded 纯查询闸 F-7977/身份漂移
+ * 简形全在桥面），本类只保留 retryable 臂入队=B1 账本策略单点（R18 对拍点兑现）；
+ * 自报源=RuntimeState 表 3（配对机器心跳回填，LedgerReconciler）。R1-fix B1：
  * 解析瞬态失败出口①④⑤⑥（候选空/区块未载或维度缺失/BE 不在位/身份漂移）=「入队+
  * return null」挂起待补（禁静默弃事件——弃即店家收益静默归零/客位属性无界滞留）；
  * 永久性歧义不入队（同维多候选=弃事件防错店是数据完整性决策，重投会死循环；维度键
  * 解析失败=持久损坏，心跳回填同串再败）。重投消费={@link #drainPendingOrderActions}
  * （LedgerReconciler.tickShop 心跳自报后调入），重放与活路径共用 {@link #applyOrderAction}
- * 动作执行单源（R18 禁复制动作逻辑）。WP4 OtcFaces 迁移已落位：解析面=OtcFaces 单源
- * （六出口 WARN/节流/身份校验收桥），本类只留 retryable 臂入队=B1 账本策略单点（R18
- * 对拍点兑现）。</p>
+ * 动作执行单源（R18 禁复制动作逻辑；R2-fix 主题 C：COMPLETED/EXPIRED 撤纸兜底随动作
+ * 单源=重放臂同享）。</p>
  */
 @EventBusSubscriber(modid = MaidRestaurantBusiness.MOD_ID)
 public final class LedgerEventRouter {
@@ -144,8 +144,6 @@ public final class LedgerEventRouter {
             return;
         }
         applyOrderAction(machine, kind, order.orderId(), null, event.world().getGameTime());
-        // 撤纸兜底（机制 2 清理锚：COMPLETED/EXPIRED——PACKED 主锚在上方独立臂）
-        OrderTranslator.withdrawForMachine(event.world(), machine, order.orderId());
     }
 
     /**
@@ -154,6 +152,9 @@ public final class LedgerEventRouter {
      * （F-7988 双结算节流 WARN+setChanged 条件面随动作单源）；ORDER_EXPIRED=属性/客位
      * 随单清账。幂等性由既有账面闸保证（settle 先查 settled=F-7987 判序/arrive 幂等
      * put/depart 幂等 remove）——重放安全，重复 emit 不另建去重结构（非必要不增加）。
+     * 撤纸兜底随动作单源（R2-fix 主题 C）：COMPLETED/EXPIRED 臂内联 withdrawForMachine
+     * （原活路径 Router 直呼行删除防双调；drain 重放由此补齐撤纸第二副作用——PACKED
+     * 时点纸已被撤=幂等零动作，瞬态失败臂活路径从未撤纸=补齐而非重复）。
      */
     private static void applyOrderAction(OrderMachineBlockEntity machine, RuntimeState.PendingOrderActionKind kind,
                                          String orderId, String customerName, long nowGameTime) {
@@ -181,6 +182,8 @@ public final class LedgerEventRouter {
                     // F-7985：DOUBLE 且 cleaned=清账已发生，补标脏防区块卸载不落盘的复活型脏数据
                     machine.setChanged();
                 }
+                // 撤纸兜底随动作单源（COMPLETED 臂——重放臂同享，主题 C）
+                OrderTranslator.withdrawForMachine((ServerLevel) machine.getLevel(), machine, orderId);
             }
             case ORDER_EXPIRED -> {
                 // 属性/客位随单清账；玩家单买家退款权威=PlayerOrderPayment 托管台账超时扫描
@@ -188,14 +191,17 @@ public final class LedgerEventRouter {
                 if (ledger.onOrderExpired(orderId)) {
                     machine.setChanged();
                 }
+                // 撤纸兜底随动作单源（EXPIRED 臂——重放臂同享，主题 C）
+                OrderTranslator.withdrawForMachine((ServerLevel) machine.getLevel(), machine, orderId);
             }
         }
     }
 
     /**
      * 待补订单动作重投消费（R1-fix B1 drain 点=店机心跳自报之后，LedgerReconciler.tickShop
-     * 调入——机器在载即时在册即消费）：匹配记录经 {@link #applyOrderAction} 单源重放，
-     * 成功后出队。R2-fix A 归属唯一门（F-7975 多维同 id 真实存在）：machineId 相等且——
+     * 调入——机器在载即时在册即消费）：匹配记录经 {@link #applyOrderAction} 单源重放
+     * （R2-fix 主题 C：重放含撤纸——COMPLETED/EXPIRED 的 withdrawForMachine 随动作单源
+     * 同享，配对纸摘除不再只属活路径），成功后出队。R2-fix A 归属唯一门（F-7975 多维同 id 真实存在）：machineId 相等且——
      * 记录维已知→本机维相同且同维候选唯一；记录维 null（出口①目标机未知）→该 id 全局
      * 候选唯一——才消费；归属歧义记录留队（宁丢不误写，滞留至容量淘汰 WARN 在位），dim
      * 不匹配的记录留给其目标机器自己的心跳消费。R3-fix 归属证据力降级（R21 宣称面）：

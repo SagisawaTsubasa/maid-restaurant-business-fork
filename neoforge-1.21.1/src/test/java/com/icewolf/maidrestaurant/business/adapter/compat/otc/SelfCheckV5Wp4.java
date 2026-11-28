@@ -20,19 +20,21 @@ import java.util.function.ToIntFunction;
  * <p>防护面（R21 如实声明）：①端口行为面（headless 直调）=<b>缺口算式 gap 三态+超满足/
  * 超在途钳正</b>（OrderPaperPort.gap——账房端口表裁决单点）、<b>垫底让位判据四格真值表</b>
  * （precookYields）、<b>幂等键 UUID 派生确定性</b>（requestSource——UUID 直解/nameUUIDFromBytes
- * 双臂+空参大声抛）、PrecookTargets 自检（读写/NBT 往返/坏档三型——直迁件自带钉面）；
- * ②桥件源钉（文本面）=OtcFaces 六出口形态（①dim-null retryable 恰 1/④⑤⑥已知维
- * retryable 恰 3/②③永久恰 2+isLoaded 闸+身份漂移臂）、双拦 mixin（mayPlace/mayPickup
- * 双守卫+双 setReturnValue+json 双条目声明）、捕获三路（captureAtCounter/captureAtClip
- * 入口行+Router 捕获接线行+幂等刷新臂）、撤纸锚（PACKED 独立臂+COMPLETED/EXPIRED 兜底臂
- * +摘纸循环+双 Bus cancel）、圈末巡检接缝（Reconciler 接线行+audit 核销双 cancel+产单行）、
- * 读写分流（冰箱全开三闸/操作台禁取禁报/纸专槽拒收/槽 1..12/priority 6）、kinds 七键、
- * 入口 1/2（kind null 早退/counter 臂/双架短路/店归属解析/次半早退）、注册面（ForkOrderPaper
- * 物品行/PRECOOK_TARGETS 行/OtcSetup 双 enqueueWork+Bus.MOD）、纸面 NBT 键五常量+readSpec
- * 幂等键校验、账本读面（positionsOfKind/countOfKind 双层声明）。不可静态钉面（残余，防线
- * =runServer 集成门/真机清单）：生产面 mixin apply（SlotItemHandler 映射）、GUI 放/拿/换
- * 三动作与 creative 行为（施工定⑫真机）、捕获①③动作点（WP6/WP7）、配方树真世界配方面
- * （RecipeCacheBuilder 依赖数据包）、预制巡检端到端、撤纸真机时序（PACKED 先于清纸槽）。</p>
+ * 双臂+空参大声抛）、PrecookTargets 自检（读写/NBT 往返/坏档三型+数值但非 int 截断面
+ * ——直迁件自带钉面）；②桥件源钉（文本面）=OtcFaces 六出口形态（①dim-null retryable 恰 1/
+ * ④⑤⑥已知维 retryable 恰 3/②③永久恰 2+isLoaded 闸+身份漂移臂+归属卫生界）、双拦 mixin
+ * （mayPlace/mayPickup 双守卫+双 setReturnValue+json 双条目声明）、捕获三路（captureAtCounter/
+ * captureAtClip 入口行+Router 捕获接线行+幂等刷新臂）、撤纸锚（PACKED 独立臂+COMPLETED/
+ * EXPIRED 兜底臂随动作单源+静默臂 WARN+摘纸循环+双 Bus cancel）、圈末巡检接缝（Reconciler
+ * 接线行+audit 核销双 cancel+产单行+圈楔死弃圈守卫）、读写分流（冰箱全开三闸/操作台禁取
+ * 禁报/纸专槽拒收/槽 1..12/priority 6）、kinds 七键+七组 return 配对、入口 1/2（kind null
+ * 早退/counter 臂/双架短路/店归属解析/次半早退/recordBusiness 接线）、注册面（ForkOrderPaper
+ * 物品行/PRECOOK_TARGETS 行/OtcSetup 双 enqueueWork+mod bus 自动推断〔21.1.251〕）、纸面
+ * NBT 键五常量+readSpec 幂等键校验+foods 精确判型、账本读面（positionsOfKind/countOfKind
+ * 双层声明+counts 精确判型）。不可静态钉面（残余，防线=runServer 集成门/真机清单）：生产面
+ * mixin apply（SlotItemHandler 映射）、GUI 放/拿/换三动作与 creative 行为（施工定⑫真机）、
+ * 捕获①③动作点（WP6/WP7）、配方树真世界配方面（RecipeCacheBuilder 依赖数据包）、预制巡检
+ * 端到端、撤纸真机时序（PACKED 先于清纸槽）、让位行为面与毒纸注入（需 BE/宿主）。</p>
  *
  * <p>红变异逐钉命名（WP4 红拍 harness M1..M16 实跑定版账面；2026-11-28 红拍 16 轮全绿=归钉精确）：
  * M1 gap 正门 if(g&gt;0)→if(true)=钉PORT-gap 两格（超满足+超在途）+2；M2 gap 算式减→加=正缺口格 +1；
@@ -48,6 +50,22 @@ import java.util.function.ToIntFunction;
  * g&gt;0 正门联合排除，单一变异不可红=R23 判别力不达标）随批摘除；两轮实证校正留痕（错账修账面
  * 不修钉）：钉PORT-gap 用例断言初版误写 apple=2（在途=0 应为 3）；钉AUDIT-接缝初版只锚内层
  * 调用行（外层 seam 行删除不红）改双锚。</p>
+ *
+ * <p>R2-fix 新增变异账面（M17..M27，同日红拍续谱；主题 A~H+随批钉面）：M17 纸面判据三连
+ * （isCounterCapture 判据体改 hasExec+satisfiedOf 回退 !hasExec+deliveryTargets 回退组合式）
+ * =钉PAPER-CAPTURE 源钉+真值表+钉PROC-CAPTURE+钉PROC-TARGETS +4；M18 insertPaper 删让位臂=
+ * 钉PROC-INSERT-YIELD +1；M19 OtcFaces 删归属卫生界块=钉OtcFaces-RADIUS +1；M20 Router 删
+ * COMPLETED 撤纸臂=钉WITHDRAW-COMPLETED/EXPIRED 计数格 +1；M21 OrderTranslator 删 core 缺位臂
+ * WARN=钉WITHDRAW-SILENT 计数格 +1；M22 process 改直调（摘 entryGuard 包裹）=钉PROC-GUARD +1；
+ * M23 判型三连（PrecookTargets/ItemLedger/ForkOrderPaper readSpec TAG_INT→TAG_ANY_NUMERIC）=
+ * 钉LEDGER-TAGINT+钉PAPER-FOODS-TAGINT +2（钉PRECOOK 截断用例并入 M6 起已红的聚合检查
+ * =增量零——实证校正留痕：截断路径红证=首跑 joml 缺类栈轨迹证明 DoubleTag.getAsInt 经
+ * deserializeNBT 执行+钉PRECOOK 聚合红在位；错账修账面不修钉）；M24 Reconciler 删 catch 内
+ * dropCircle=钉RECON-DROPCIRCLE 计数格 +1；M25 注释化/翻转四连（GUARD mayPlace 行注释化+
+ * SETUP 注册行注释化+count/extract 双闸条件翻转）=四源钉 +4；M26 补钉四连（删 recordBusiness
+ * 接线行+删 request.source 行+captureAtCounter false→true+snapshotMiss 臂改 null）=四源钉 +4；
+ * M27 MAX_N 16→15+KINDS return 行互换=钉PRECOOK-MAXN+钉KINDS-RETURN +2。终态累积 Wp4
+ * RED=40（Wp3 恒 1 自 M10 起）。</p>
  *
  * <p>用法：gradlew selfCheckV5Wp4；args[0]=src/main/java 根（红拍副本树传副本根，缺参=
  * 接线钉记红）；args[1]=maid_restaurant_business.mixins.json 路径。</p>
@@ -77,18 +95,21 @@ public final class SelfCheckV5Wp4 {
         }
     }
 
-    /** 源文件整行包含断言。 */
+    /**
+     * 源文件整行等值断言（trim 后任一行完全相等——防注释骗过 contains 口径，F-9048；
+     * R2-fix 主题 G：自 Wp2 :230-238 口径回退修复，碎片段锚一律改整行）。
+     */
     private static boolean hasExactLine(String src, String line) {
-        return src.contains(line);
+        return src.lines().map(String::trim).anyMatch(line::equals);
     }
 
-    /** 源文件整行计数断言。 */
+    /** 源文件整行计数断言（trim 后整行相等计数——同 F-9048 口径）。 */
     private static int countLines(String src, String line) {
         int n = 0;
-        int idx = 0;
-        while ((idx = src.indexOf(line, idx)) >= 0) {
-            n++;
-            idx += line.length();
+        for (String s : src.lines().toArray(String[]::new)) {
+            if (s.trim().equals(line)) {
+                n++;
+            }
         }
         return n;
     }
@@ -109,7 +130,8 @@ public final class SelfCheckV5Wp4 {
         pinLedgerReadFaces(srcRoot);
 
         RESIDUALS.add("生产面 mixin apply/GUI 放拿换三动作+creative（施工定⑫）/捕获①③动作点（WP6/WP7）/"
-                + "配方树真世界配方面/预制巡检端到端/撤纸真机时序：headless 不可静态证——"
+                + "配方树真世界配方面/预制巡检端到端/撤纸真机时序/让位行为面与毒纸注入（需 BE 与宿主）/"
+                + "卫生界 16 格真机校准：headless 不可静态证——"
                 + "防线=runServer 集成门与真机清单（WP8）");
 
         if (VIOLATIONS.isEmpty()) {
@@ -169,7 +191,7 @@ public final class SelfCheckV5Wp4 {
 
     private static void pinPrecookTargets() {
         List<String> violations = PrecookTargets.selfCheck();
-        check("钉PRECOOK 直迁件自检失守（读写/NBT 往返/坏档三型任一红）", violations.isEmpty());
+        check("钉PRECOOK 直迁件自检失守（读写/NBT 往返/坏档三型+数值但非 int 截断面任一红）", violations.isEmpty());
     }
 
     // ============ ②桥件源钉（文本面）============
@@ -209,9 +231,12 @@ public final class SelfCheckV5Wp4 {
         check("钉OtcFaces-冰箱反射单点探针缺失（upperInventory 私有字段名漂移）",
                 hasExactLine(faces, "upper = RefrigeratorBlockEntity.class.getDeclaredField(\"upperInventory\");"));
         check("钉OtcFaces-店归属配对判据缺失（otc_paired 闸）",
-                hasExactLine(faces, "!core.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED)"));
+                hasExactLine(faces, "|| !core.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED)) {"));
         check("钉OtcFaces-最近配对机平局取小 posLong 失守",
                 hasExactLine(faces, "if (dist < bestDist || (dist == bestDist && machinePosLong < bestPosLong)) {"));
+        check("钉OtcFaces-RADIUS 归属卫生界缺失/漂移（主题 B——16 格过渡裁决非店界，越界不选）",
+                countLines(faces, "private static final int ATTRIBUTION_RADIUS_SQR = 16 * 16;") == 1
+                        && countLines(faces, "if (dist > ATTRIBUTION_RADIUS_SQR) {") == 1);
     }
 
     private static void pinStorage(Path srcRoot) throws IOException {
@@ -224,12 +249,16 @@ public final class SelfCheckV5Wp4 {
             return;
         }
         check("钉STORAGE-register 双面注册行缺失（otc_fridge+otc_counter）",
-                hasExactLine(storage, "new FaceStorage(Face.REFRIGERATOR)")
-                        && hasExactLine(storage, "new FaceStorage(Face.COUNTERTOP)"));
+                hasExactLine(storage, "new FaceStorage(Face.REFRIGERATOR));")
+                        && hasExactLine(storage, "new FaceStorage(Face.COUNTERTOP));"));
         check("钉STORAGE-count 操作台不报告臂缺失（禁取存储不进 source 候选——静默蒸发链防线）",
                 hasExactLine(storage, "return 0; // 操作台不报告可服务菜品 count（禁取存储不进前置 source 候选——防静默蒸发链）"));
+        check("钉STORAGE-COUNT-GATE count 闸条件行缺失（操作台/非服维度恒 0——翻转即入前台候选面）",
+                hasExactLine(storage, "if (face != Face.REFRIGERATOR || !(level instanceof ServerLevel serverLevel)) {"));
         check("钉STORAGE-extract 操作台禁取臂缺失",
                 hasExactLine(storage, "return List.of(); // 操作台禁取（分流矩阵）；amount<=0 空集"));
+        check("钉STORAGE-EXTRACT-GATE extract 闸条件行缺失（操作台/amount<=0 空集）",
+                hasExactLine(storage, "if (face != Face.REFRIGERATOR || amount <= 0) {"));
         check("钉STORAGE-insert 纸专槽拒收臂缺失（OTC ORDER 纸永不入存储面）",
                 hasExactLine(storage, "if (stack.is(cn.breezeth.ordertocook.registry.ModItems.ORDER.get())) {"));
         check("钉STORAGE-insert 冰箱食物闸缺失（OTC isAllowedFoodStorage 判据）",
@@ -246,9 +275,19 @@ public final class SelfCheckV5Wp4 {
                         && hasExactLine(storage, "if (block == ModBlocks.SHELF.get()) {")
                         && hasExactLine(storage, "if (block == ModBlocks.PLATE_SHELF.get()) {")
                         && hasExactLine(storage, "if (block == ModBlocks.FOOD_PLATE_DISPLAY.get()) {"));
+        check("钉KINDS-RETURN 七组 if↔return 配对面缺失（枚举互换防——每 return 恰 1 处）",
+                countLines(storage, "return ShopBlockKind.ORDER_MACHINE;") == 1
+                        && countLines(storage, "return ShopBlockKind.COUNTERTOP;") == 1
+                        && countLines(storage, "return ShopBlockKind.REFRIGERATOR;") == 1
+                        && countLines(storage, "return ShopBlockKind.DISHWASHER;") == 1
+                        && countLines(storage, "return ShopBlockKind.SHELF;") == 1
+                        && countLines(storage, "return ShopBlockKind.PLATE_SHELF;") == 1
+                        && countLines(storage, "return ShopBlockKind.FOOD_PLATE;") == 1);
         check("钉KINDS-ledgerKey 单源方法缺失", hasExactLine(storage, "public String ledgerKey() {"));
         check("钉KINDS-次半判定缺失（F-7980 冰箱 UPPER 半）",
                 hasExactLine(storage, "&& state.getValue(RefrigeratorBlock.HALF) == DoubleBlockHalf.UPPER;"));
+        check("钉STORAGE-snapshotMiss BE 缺位/类型不符快照失败臂缺失（F-7979 节流 WARN 面）",
+                hasExactLine(storage, "? stackCounts(machine.getItems()) : snapshotMiss(level, pos, kind, be);"));
     }
 
     private static void pinPaperAndProcessor(Path srcRoot) throws IOException {
@@ -272,10 +311,31 @@ public final class SelfCheckV5Wp4 {
                 hasExactLine(paper, "if (!tag.contains(TAG_ORDER_ID, CompoundTag.TAG_STRING)) {"));
         check("钉PAPER-NBT 预制纸无 exec 构造臂缺失",
                 hasExactLine(paper, "return build(orderId.toString(), snapshotFoods, null, corePosLong, true);"));
+        check("钉PAPER-CAPTURE isCounterCapture 判据单源失守（主题 A——操作台捕获纸=hasExec∧!toFridge）",
+                countLines(paper, "return this.hasExec && !this.toFridge;") == 1);
+        check("钉PAPER-FOODS-TAGINT foods 判型精度失守（主题 E——精确 TAG_INT 禁数值非 int 截断装正常）",
+                countLines(paper, "if (list.contains(key, CompoundTag.TAG_INT)) {") == 2);
+        check("钉PAPER-CAPTURE-TRUTH PaperSpec 三态真值表失守（操作台 true/挂夹 false/预制 false）",
+                new ForkOrderPaper.PaperSpec("t", Map.of(), 1L, true, 2L, false).isCounterCapture()
+                        && !new ForkOrderPaper.PaperSpec("t", Map.of(), 1L, true, 2L, true).isCounterCapture()
+                        && !new ForkOrderPaper.PaperSpec("t", Map.of(), 0L, false, 2L, true).isCounterCapture());
         check("钉PROC-yield 垫底让位接线缺失（端口判据未入 process）",
                 hasExactLine(processor, "if (OrderPaperPort.precookYields(spec.isPrecook(), hasUnresolvedOtcPaper(core))) {"));
         check("钉PROC-gap 缺口算式接线缺失（端口单点未接）",
                 hasExactLine(processor, "Map<String, Integer> gaps = OrderPaperPort.gap(spec.foods(),"));
+        check("钉PROC-CAPTURE satisfiedOf 判据行失守（挂夹单走冰箱存量臂=isCounterCapture 单源）",
+                countLines(processor, "if (!spec.isCounterCapture()) {") == 1);
+        check("钉PROC-TARGETS deliveryTargets 判据行失守（操作台单 target 臂=同源判据）",
+                countLines(processor, "if (spec.isCounterCapture()) {") == 1);
+        check("钉PROC-INSERT-YIELD OTC 纸让位臂缺失（主题 A 垫底语义兑现——无空槽让位预制纸原位插入+WARN 臂）",
+                countLines(processor, "if (incoming != null && !incoming.isPrecook()) {") == 1
+                        && countLines(processor, "LOGGER.info(\"[mrb] OTC 捕获纸让位预制纸入核心槽 {}：dish={} orderId={} 让位预制 orderId={}\",") == 1
+                        && countLines(processor, "LOGGER.warn(\"[mrb] 核心槽满配对纸滞留（OTC 单优先占用语义）：dish={} orderId={}\",") == 1);
+        check("钉PROC-GUARD process 宿主回调护栏缺失（主题 D=F-7974 第 4 消费点——解析早退留外+entryGuard 包 processInner）",
+                countLines(processor, "LedgerEventRouter.entryGuard(\"fork-process\", level, spec.corePosLong(),") == 1
+                        && countLines(processor, "private boolean processInner(ServerLevel level, RestaurantKey restaurant, ItemStack stack,") == 1);
+        check("钉PROC-SOURCE request.source 幂等键接线行缺失（在途匹配重入前提）",
+                hasExactLine(processor, "request.source = OrderPaperPort.requestSource(spec.orderId());"));
         check("钉PROC-一菜一请求入池行缺失（BellMenuItem 先例接线）",
                 hasExactLine(processor, "CookingRequestBus.getInstance(level).enqueue(restaurant, request);"));
         check("钉PROC-getID 注册键单源失守（getOrderType==processor ID）",
@@ -287,9 +347,13 @@ public final class SelfCheckV5Wp4 {
                 hasExactLine(processor, "ItemStack paper = ForkOrderPaper.createForPrecook(UUID.randomUUID(), snapshot,"));
         check("钉AUDIT-接缝接线行缺失（finishCircle→runPrecookAudit→precookAudit——禁另开 tick 钩的兑现行）",
                 hasExactLine(reconciler, "runPrecookAudit(level, machine, ledger, shopKey);")
-                        && hasExactLine(reconciler, "ForkOrderProcessor.precookAudit(level, core, machine, ledger, level.getGameTime());"));
+                        && hasExactLine(reconciler, "ForkOrderProcessor.precookAudit(level, core, machine, ledger);"));
         check("钉AUDIT-异常隔离缺失（巡检 Throwable 节流 ERROR 本圈跳过）",
-                hasExactLine(reconciler, "预制巡检异常（本圈跳过，600t 后重试）"));
+                hasExactLine(reconciler, "LOGGER.error(\"[mrb] 预制巡检异常（本圈跳过，600t 后重试）：shop={}\", shopKey, t);"));
+        check("钉RECON-DROPCIRCLE 圈楔死不变量守卫缺失（主题 F——finishCircle 失败强制弃圈 beat 不滞留）",
+                hasExactLine(reconciler, "RuntimeState.get().dropCircle(shopKey);")
+                        && countLines(reconciler, "RuntimeState.get().dropCircle(shopKey);") == 2
+                        && countLines(reconciler, "} catch (Throwable circleFailure) {") == 1);
     }
 
     private static void pinTranslator(Path srcRoot) throws IOException {
@@ -308,13 +372,17 @@ public final class SelfCheckV5Wp4 {
         check("钉CAPTURE-路③挂夹入口行缺失（WP7 storeOne 动作点）",
                 hasExactLine(translator, "public static boolean captureAtClip(ServerLevel level, ItemStack otcPaper, BlockPos clipPos) {"));
         check("钉CAPTURE-幂等刷新臂缺失（夹→台搬运 orderId 不重建=仅刷新执行位）",
-                hasExactLine(translator, "配对纸执行位刷新（夹→台搬运幂等不重建）"));
+                hasExactLine(translator, "LOGGER.info(\"[mrb] 配对纸执行位刷新（夹→台搬运幂等不重建）：orderId={} exec={} toFridge={}\","));
+        check("钉CAPTURE-FALSE-ARG captureAtCounter toFridge 实参行缺失（操作台路 toFridge=false）",
+                hasExactLine(translator, "? counter.getItems().get(0) : ItemStack.EMPTY, counterPos.asLong(), false);"));
         check("钉CAPTURE-Router 捕获路②接线行缺失（入口 1 钩内 counter 臂）",
                 hasExactLine(router, "() -> OrderTranslator.captureAtCounter(level, pos));"));
         check("钉WITHDRAW-PACKED 主锚臂缺失（先毁 fork 侧再走 OTC 销毁）",
                 hasExactLine(router, "OrderTranslator.withdrawForEvent(event.world(), order.machineId(), order.orderId());"));
-        check("钉WITHDRAW-COMPLETED/EXPIRED 兜底臂缺失",
-                hasExactLine(router, "OrderTranslator.withdrawForMachine(event.world(), machine, order.orderId());"));
+        check("钉WITHDRAW-COMPLETED/EXPIRED 兜底臂缺失（主题 C——撤纸随动作单源，两臂各恰 1 处）",
+                countLines(router, "OrderTranslator.withdrawForMachine((ServerLevel) machine.getLevel(), machine, orderId);") == 2);
+        check("钉WITHDRAW-SILENT 撤纸静默臂 WARN 缺失（错误必须响——core 缺位/店未开零动作臂节流 WARN 恰 2 处）",
+                countLines(translator, "warnThrottled(level, machine.getBlockPos().asLong(), \"withdraw-silent\",") == 2);
         check("钉WITHDRAW-摘纸循环行缺失（同 orderId 核心槽摘除）",
                 countLines(translator, "inventory.setStackInSlot(i, ItemStack.EMPTY);") == 1);
         check("钉WITHDRAW-双 Bus cancel 行缺失（撤纸在途）",
@@ -338,6 +406,8 @@ public final class SelfCheckV5Wp4 {
                 hasExactLine(router, "if (kind == null) {"));
         check("钉ENTRY1-counter 捕获臂缺失",
                 hasExactLine(router, "if (kind == OtcStorage.ShopBlockKind.COUNTERTOP) {"));
+        check("钉ENTRY1-recordBusiness 调用行缺失（入口 1 记账面接线）",
+                hasExactLine(router, "recordBusiness(level, pos, be.getBlockState(), be, kind);"));
         check("钉ENTRY2-双架短路缺失（包装架/餐盘架 only）",
                 hasExactLine(router, "if (kind != OtcStorage.ShopBlockKind.SHELF && kind != OtcStorage.ShopBlockKind.PLATE_SHELF) {"));
         check("钉ENTRY12-店归属解析行缺失（nearestPairedMachine 过渡裁决）",
@@ -397,6 +467,8 @@ public final class SelfCheckV5Wp4 {
                 hasExactLine(attachments, "ATTACHMENT_TYPES.register(\"precook_targets\","));
         check("钉REG-表 3 同维枚举读面缺失（machinePositionsIn——店归属解析数据源）",
                 hasExactLine(runtime, "public java.util.List<Long> machinePositionsIn(String dimension) {"));
+        check("钉PRECOOK-MAXN 硬值失守（0.3 PreCookUnits int(0-16) 口径——破测试与被测共用常量自证）",
+                PrecookTargets.MAX_N == 16);
     }
 
     private static void pinLedgerReadFaces(Path srcRoot) throws IOException {
@@ -415,5 +487,7 @@ public final class SelfCheckV5Wp4 {
         check("钉LEDGER-READ countOfKind 双层声明缺失（内账+门面——判定只准读账本）",
                 hasExactLine(itemLedger, "int countOfKind(String kind, String itemKey) {")
                         && hasExactLine(shopLedger, "public int countOfKind(String kind, String itemKey) {"));
+        check("钉LEDGER-TAGINT counts 判型精度失守（主题 E 同族——精确 TAG_INT 禁截断计数入账）",
+                countLines(itemLedger, "if (!counts.contains(item, Tag.TAG_INT)) {") == 1);
     }
 }

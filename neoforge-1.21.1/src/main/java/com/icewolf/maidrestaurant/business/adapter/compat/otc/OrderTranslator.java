@@ -159,10 +159,17 @@ public final class OrderTranslator {
                                              String orderId) {
         if (!(level.getBlockEntity(OtcPairing.pairingPos(machine.getBlockPos()).below())
                 instanceof RestaurantCoreBlockEntity core)) {
+            // 错误必须响（R2-fix 主题 C 随批腿：静默 return false 违 withdrawForEvent「撤纸失败要响」口径）
+            warnThrottled(level, machine.getBlockPos().asLong(), "withdraw-silent",
+                    "撤纸目标核心不在位（配对拓扑不成立），本臂零动作：machineId={} pos={}",
+                    machine.getMachineId(), machine.getBlockPos().toShortString());
             return false;
         }
         RestaurantKey restaurant = core.getRestaurant();
         if (restaurant == null) {
+            warnThrottled(level, machine.getBlockPos().asLong(), "withdraw-silent",
+                    "撤纸目标店未开业（restaurant==null），本臂零动作：machineId={} pos={}",
+                    machine.getMachineId(), machine.getBlockPos().toShortString());
             return false;
         }
         boolean removed = false;

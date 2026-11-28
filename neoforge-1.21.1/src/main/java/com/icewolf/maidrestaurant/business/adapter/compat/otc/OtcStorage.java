@@ -53,9 +53,6 @@ public final class OtcStorage {
     /** 快照失败节流间隔（判据⑥键族同款）。 */
     private static final long SNAPSHOT_WARN_INTERVAL_TICKS = 1200L;
 
-    /** 送达 targets 上限（RestockOrderProcessor MAX_TARGETS=16 同款）。 */
-    private static final int MAX_TARGETS = 16;
-
     /**
      * OTC 业务方块种类（账本物品键口径的 kind 串=枚举名小写加 otc. 前缀；V4.1 七种直迁，
      * kind 串单源=本枚举唯一构造点）。
