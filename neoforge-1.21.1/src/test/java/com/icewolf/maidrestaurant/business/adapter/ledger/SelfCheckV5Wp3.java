@@ -21,7 +21,12 @@ import net.minecraft.nbt.CompoundTag;
  * +钉B-接线出口①行锚同步 dim=null；钉B1 扩 ≤0 拒收+单点出队身份断言；钉E 精确判型
  * 五用例独立方法〔防 M23 死置异常中断连坐〕；钉Q7 补 throttleAt/reconcileFailCircles
  * 两表声明钉〔五表宣称配五表断言〕；新源钉钉B-隔离×2/钉D-拆臂/钉E6 settle 守卫；
- * 红变异 M25..M33 续号）。
+ * 红变异 M25..M33 续号）。R3-fix（2026-11-28）：五主题随批钉面——钉B-隔离行序/计数判别
+ * 强化（drain 四锚 for<try<catch<remove+scanExpired while<try<catch+两 catch 计数
+ * ——try 位置漂移即红）+新源钉钉B-归属观测（null 记录消费 WARN 锚）+钉B2 label/绿行
+ * 措辞降级（唯一候选非归属证明——判据矩阵零改动）+钉E tip 降级用例（拒收清单收缩守面）
+ * +钉D-拆臂 refund-pos-gone 扩断言+RESIDUALS 竞争窗残余声明；红变异 M34/M34b/M35/M36/
+ * M37 续号）。
  *
  * <p>防护面如实声明（R21；R1-fix 刷新；R2-fix 再刷新）：本钉覆盖 ①账本行为面=<b>正向+
  * 负向两调全链</b>（ShopLedger.selfCheck 正向不变量+selfCheckNegativeProbes 负向注入
@@ -35,8 +40,8 @@ import net.minecraft.nbt.CompoundTag;
  * 钉B2 扫描判定核状态×now 矩阵+drain 匹配矩阵、钉E 托管两 SavedData 装载围栏行为、
  * 钉A1/A2/D/C1/C2/B-接线/G 源钉；⑧R2-fix 新钉面：钉B1 ≤0 拒收行为钉+出队身份断言
  * （R2[8] 只断 size 病灶清偿）、钉B2 drain 归属唯一门六断言矩阵（判据改型钉随批重写
- * ——A×F 合窗）、钉E 精确判型五用例（[4] 跨型截断病灶）、钉B-隔离 drain/scanExpired
- * 两 catch 源钉（[7] 毒记录隔离）、钉D-拆臂维度终结臂源钉（[5]）、钉E6 settle pending
+ * ——A×F 合窗）、钉E 精确判型五用例（[4] 跨型截断病灶）、钉B-隔离 drain 行序/scanExpired
+ * 计数源钉（[7] 毒记录隔离+R3-fix try 位置判别）、钉D-拆臂维度终结臂源钉（[5]）、钉E6 settle pending
  * 守卫源钉（[6] 零调用方=接线前布防，勿当死码删）、钉Q7 两表声明钉（[3]）。不可静态钉
  * 面（残余，防线=runServer 集成门/真机清单/WP4+ 接缝钉）：生产形态 mixin apply、生命
  * 周期端到端、附件存档往返、托管台账超时退款真机、待补队列重投端到端、退款 pending
@@ -52,7 +57,10 @@ import net.minecraft.nbt.CompoundTag;
  * corrected++（钉G）；R2-fix 新变异（M25..M33）=drain 判据恒真化（钉B2 矩阵）/两表声明
  * static 化（钉Q7）/单点出队改队首删除（钉B1 身份）/删 ≤0 拒收守卫（钉B1）/围栏回退
  * TAG_ANY_NUMERIC 族（钉E 精确判型）/摘 drain 逐条隔离（钉B-隔离）/摘 scanExpired 逐条
- * 隔离（钉B-隔离）/维度拆臂并回单臂（钉D-拆臂）/删 settle 守卫（钉E6）。</p>
+ * 隔离（钉B-隔离）/维度拆臂并回单臂（钉D-拆臂）/删 settle 守卫（钉E6）；R3-fix 新变异
+ * （M34..M37）=drain try 外提包整循环（钉B-隔离行序）/scanExpired 两 try 并回圈外单包裹
+ * （钉B-隔离计数）/tip 降级臂改回拒收（钉E tip 用例）/删 pos==0 终结臂（钉D-拆臂扩）/
+ * 删 null 记录消费 WARN 行（钉B-归属观测）。</p>
  *
  * <p>用法：gradlew selfCheckV5Wp3；args[0]=src/main/java 根（红拍副本树传副本根，缺参
  * =接线钉记红）。</p>
@@ -118,6 +126,9 @@ public final class SelfCheckV5Wp3 {
                 + "钉D-拆臂源钉守接线，防线=真机清单；null 歧义记录滞留至容量淘汰=设计内行为（宁丢不误写，"
                 + "淘汰 WARN 可见）；毒记录无 age-out（动作执行异常=never 类，留队重试+节流 ERROR 有界，"
                 + "挂台账注记）；settle pending 守卫=零调用方接线前布防（WP5 接线审查补行为面，勿当死码删）");
+        RESIDUALS.add("R3-fix 残余：null 记录竞争窗误领取=判断书-R3 选档 A 在案的设计内残余（唯一候选非"
+                + "归属证明——真目标机未在册而异维同 id 机先醒即误领取并删记录：真店失重放/GUEST_ARRIVE 幽灵客位）；"
+                + "观测面=drain-null-owner 消费节流 WARN（R4 复验点），复评挂点=WP4 OtcFaces 归属迁移或 WARN 实测高频再裁 per-kind 门");
 
         if (!VIOLATIONS.isEmpty()) {
             System.out.println("SelfCheckV5Wp3 RED: " + VIOLATIONS.size() + " 项违规");
@@ -132,14 +143,14 @@ public final class SelfCheckV5Wp3 {
         System.out.println("SelfCheckV5Wp3 GREEN: 钉Q1 账本行为面（正向+负向两调全链——生产面=正向 only，R22 合规） / "
                 + "钉Q2 shouldWarn 四形态+三把门行（F-8185） / 钉Q3 校对职数学+RuntimeState 行为 / "
                 + "钉B1 待补动作队列行为（入队/容量淘汰最老/≤0 拒收/出队身份/整清——R14 结构排除+R2-fix A 守卫） / "
-                + "钉B2 扫描判定核矩阵+drain 归属唯一门矩阵（pending 不落 expiry 臂/已知维→同维唯一/null→全局唯一=跨维禁误写他店账） / "
+                + "钉B2 扫描判定核矩阵+drain 归属唯一门矩阵（pending 不落 expiry 臂/已知维→同维唯一/null→全局唯一〔唯一候选非归属证明，竞争窗残余=消费 WARN 观测〕） / "
                 + "钉Q4 校对职接线面（mixin onCoreTick+拍常量+pairingPos 公开单源+自报+相位门） / "
                 + "钉Q5 生命周期订阅面（register+listener id+守卫+整清两处计数+entryGuard+CANCELLED WARN） / "
                 + "钉Q6 附件与配置接线（shop_ledger+附件管线+流水开关） / "
                 + "钉Q7 托管台账 SavedData 名单源+RuntimeState 五表在册全断言（R2-fix F 补齐两表声明钉） / "
-                + "钉E 托管两 SavedData 装载围栏行为（坏档拒收+降级链+B2/E 合法集耦合+R2-fix C 精确判型五用例） / "
+                + "钉E 托管两 SavedData 装载围栏行为（坏档拒收+降级链+B2/E 合法集耦合+R2-fix C 精确判型五用例+R3-fix tip 降级用例） / "
                 + "钉A1/A2/D/C1/C2/B-接线/G 计数源钉（R1-fix 守卫面） / "
-                + "钉B-隔离/钉D-拆臂/钉E6 settle 守卫源钉（R2-fix 守卫面）");
+                + "钉B-隔离行序计数/钉B-归属观测/钉D-拆臂 pos==0 臂/钉E6 settle 守卫源钉（R2-fix+R3-fix 守卫面）");
         for (String r : RESIDUALS) {
             System.out.println("  [residual] " + r);
         }
@@ -326,7 +337,7 @@ public final class SelfCheckV5Wp3 {
                     PlayerOrderPayment.nextAction(newEntry(PlayerOrderPayment.STATE_ORDER, 100L), 100L) == PlayerOrderPayment.ACTION_EXPIRE_REFUND
                             && PlayerOrderPayment.nextAction(newEntry(PlayerOrderPayment.STATE_PACKED, 100L), 200L) == PlayerOrderPayment.ACTION_EXPIRE_REFUND);
             check("钉B2 drain 归属唯一门矩阵失守（B1 钱面正确性硬判据 R2-fix A：machineId 相等且"
-                            + "〔已知维→同维唯一；null→全局唯一〕——跨维禁误写他店账）",
+                            + "〔已知维→同维唯一；null→全局唯一〕——唯一候选非归属证明，竞争窗残余=消费 WARN 观测〔R3-fix 措辞降级，断言本体零改动〕）",
                     LedgerEventRouter.matchesDrain("minecraft:overworld", "minecraft:overworld", 7, 7, 1, 1)
                             && !LedgerEventRouter.matchesDrain("minecraft:the_nether", "minecraft:overworld", 7, 7, 1, 0)
                             && !LedgerEventRouter.matchesDrain("minecraft:overworld", "minecraft:overworld", 7, 8, 1, 1)
@@ -544,8 +555,9 @@ public final class SelfCheckV5Wp3 {
      * 钉E 扩用例（R2-fix C 精确判型行为钉；独立方法=与 R1-fix 围栏钉块异常隔离——M23
      * 死置使旧块坏档 put 面中断时本块照跑，归钉精确）：跨型病灶四断言（DoubleTag amount/
      * state 拒收、LongTag amount 长整截断拒收、DoubleTag machinePos 降级载入<b>计 0 值
-     * 断言</b>〔静默截断改值与整条误拒均红〕）+PlayerRefunds DoubleTag 值拒收。变异锚=
-     * M29 围栏回退 TAG_ANY_NUMERIC 族（先红后绿）。
+     * 断言</b>〔静默截断改值与整条误拒均红〕）+PlayerRefunds DoubleTag 值拒收；R3-fix 补
+     * tip 降级用例（StringTag tip 应载入且计 0——整条误拒吞退款路径与静默改值均红，
+     * M35=降级臂改回拒收即红）。
      */
     private static void pinEscrowFencePreciseTyping() {
         try {
@@ -590,6 +602,22 @@ public final class SelfCheckV5Wp3 {
             CompoundTag posSaved = posRound.getCompound("entries").getCompound("k");
             check("钉E DoubleTag machinePos 应降级载入且计 0（静默截断改值或整条误拒均红——R2-fix C 降级链）",
                     posRound.getCompound("entries").getAllKeys().size() == 1 && posSaved.getLong("machinePos") == 0L);
+            CompoundTag tipEntry = new CompoundTag();
+            tipEntry.putInt("amount", 10);
+            tipEntry.putString("tip", "bad");
+            tipEntry.putInt("state", PlayerOrderPayment.STATE_ORDER);
+            tipEntry.putUUID("buyer", PIN_BUYER);
+            tipEntry.putLong("expiry", 100L);
+            CompoundTag tipEntries = new CompoundTag();
+            tipEntries.put("k", tipEntry);
+            CompoundTag tipRoot = new CompoundTag();
+            tipRoot.put("entries", tipEntries);
+            PlayerOrderPayment tipLoaded = PlayerOrderPayment.load(tipRoot, null);
+            CompoundTag tipRound = new CompoundTag();
+            tipLoaded.save(tipRound, null);
+            CompoundTag tipSaved = tipRound.getCompound("entries").getCompound("k");
+            check("钉E StringTag tip 应降级载入且计 0（整条误拒吞退款路径或静默改值均红——R3-fix 终裁）",
+                    tipRound.getCompound("entries").getAllKeys().size() == 1 && tipSaved.getInt("tip") == 0);
             check("钉E 退款台账 DoubleTag 值精确判型拒收失守（浮点截断改值面——R2-fix C）",
                     refundsEntryRejected(p -> p.putDouble(TEST_BUYER_KEY, 100.9D)));
         } catch (Throwable t) {
@@ -729,22 +757,38 @@ public final class SelfCheckV5Wp3 {
         Path paymentSrc = srcRoot.resolve(PAYMENT_REL);
         Path routerSrc = srcRoot.resolve(ROUTER_REL);
 
-        // —— 钉B-隔离（R2-fix B 源钉×2）：drain/scanExpired 两循环业务动作逐条 catch 包裹
-        // （[7] 毒记录中止整拍/600t 停摆病灶——摘除包裹即红）——
+        // —— 钉B-隔离（R2-fix B 源钉×2；R3-fix 主题五行序/计数判别强化——存在性子串钉
+        // 不辨 try 位置〔try 外提包整循环假绿=R3[5]〕，行序断言取代 containsFragment）——
         List<String> drainBody = methodBody(routerSrc,
                 "public static void drainPendingOrderActions(OrderMachineBlockEntity machine, long nowGameTime) {");
         if (drainBody == null) {
             VIOLATIONS.add("钉B-隔离 drainPendingOrderActions 方法体定位失败（签名漂移）");
         } else {
-            check("钉B-隔离 drain 循环逐条隔离缺失（单条毒记录中止整拍/600t 停摆——R2-fix B 复发）",
-                    containsFragment(drainBody, "catch (Throwable"));
+            int drainForIdx = indexOfFragment(drainBody, "for (RuntimeState.PendingOrderAction record");
+            int drainTryIdx = indexOfFragment(drainBody, "try {");
+            int drainCatchIdx = indexOfFragment(drainBody, "catch (Throwable");
+            int drainRemoveIdx = indexOfFragment(drainBody, "removePendingOrderAction(record);");
+            check("钉B-隔离 drain 循环逐条隔离缺失或 try/remove 位置漂移（for<try<catch<remove 行序——"
+                            + "单条毒记录中止整拍/整循环重试〔try 外提包循环〕/remove 挪进 try 均红——R2-fix B 复发+R3-fix M34）",
+                    drainForIdx >= 0 && drainTryIdx >= 0 && drainCatchIdx >= 0 && drainRemoveIdx >= 0
+                            && drainForIdx < drainTryIdx && drainTryIdx < drainCatchIdx && drainCatchIdx < drainRemoveIdx);
+            // 钉B-归属观测（R3-fix 主题一源钉）：null 记录消费节流 WARN 节流键字面量单点锚
+            // （竞争窗误领取观测面在位；M37=删 WARN 行→红）
+            check("钉B-归属观测 drain null 记录消费 WARN 缺失（竞争窗误领取零观测——R3-fix 主题一）",
+                    containsFragment(drainBody, "|drain-null-owner"));
         }
         List<String> scanBody = methodBody(paymentSrc, "private static void scanExpired(MinecraftServer server) {");
         if (scanBody == null) {
             VIOLATIONS.add("钉B-隔离 scanExpired 方法体定位失败（签名漂移）");
         } else {
-            check("钉B-隔离 scanExpired 循环逐条隔离缺失（单条毒记录中止整拍——R2-fix B 复发）",
-                    containsFragment(scanBody, "catch (Throwable"));
+            int scanWhileIdx = indexOfFragment(scanBody, "while (it.hasNext())");
+            int scanTryIdx = indexOfFragment(scanBody, "try {");
+            int scanCatchIdx = indexOfFragment(scanBody, "catch (Throwable");
+            check("钉B-隔离 scanExpired 循环逐条隔离缺失或 try 位置漂移（while<try<catch 次序+全文件两 catch 计数——"
+                            + "并回圈外单包裹〔count=1〕/两 try 外提〔首 catch 次序破〕均红——R2-fix B 复发+R3-fix M34b）",
+                    scanWhileIdx >= 0 && scanTryIdx >= 0 && scanCatchIdx >= 0
+                            && scanWhileIdx < scanTryIdx && scanTryIdx < scanCatchIdx
+                            && hasExactLineCount(paymentSrc, "} catch (Throwable poison) {", 2));
         }
 
         // —— 钉D-拆臂（R2-fix D 源钉）：creditLedgerOnRefund 维度不在册独立终结臂
@@ -756,10 +800,11 @@ public final class SelfCheckV5Wp3 {
         } else {
             int machineGoneIdx = indexOfFragment(creditBody, "return CREDIT_MACHINE_GONE");
             int unreachableIdx = indexOfFragment(creditBody, "return CREDIT_UNREACHABLE");
-            check("钉D-拆臂 维度不在册终结臂缺失/并回（shopLevel==null 独立臂或 refund-dim-gone 消失或"
-                            + " MACHINE_GONE 先于 UNREACHABLE 失守——永久损坏走瞬态重试复发）",
+            check("钉D-拆臂 维度不在册终结臂/pos==0 哨兵臂缺失或并回（shopLevel==null 独立臂或 refund-dim-gone/"
+                            + " refund-pos-gone 消失或 MACHINE_GONE 先于 UNREACHABLE 失守——永久损坏走瞬态重试/原点未载永续 pending 复发——R3-fix 主题三扩）",
                     containsFragment(creditBody, "if (shopLevel == null) {")
                             && containsFragment(creditBody, "refund-dim-gone")
+                            && containsFragment(creditBody, "refund-pos-gone")
                             && machineGoneIdx >= 0 && unreachableIdx >= 0 && machineGoneIdx < unreachableIdx);
         }
 

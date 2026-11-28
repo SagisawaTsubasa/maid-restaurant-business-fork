@@ -100,7 +100,7 @@ public final class PlayerOrderPayment extends SavedData {
     // 店账联动结果种（creditLedgerOnRefund 返回值——B2 终结两臂与 pending 转移的判定源）
     /** 联动成真（调用方删条目）。 */
     static final int CREDIT_OK = 0;
-    /** 机器亡故或维度不在册（R2-fix D 语义扩展：账随载体亡 R9#11——载体=机器或维度，店账侧无残留可清——调用方删条目+WARN）。 */
+    /** 机器亡故或维度不在册（R2-fix D 语义扩展：账随载体亡 R9#11——载体=机器或维度，店账侧无残留可清——调用方删条目+WARN）；R3-fix 扩：pos==0 哨兵臂（machinePos=0 坏档降级/键缺失且原点区块未载=降级终结链前提不成立）同归本态。 */
     static final int CREDIT_MACHINE_GONE = 1;
     /** 区块未载（BE 未亡、挂账附件仍在——转 pending 待补）。 */
     static final int CREDIT_UNREACHABLE = 2;
@@ -265,7 +265,11 @@ public final class PlayerOrderPayment extends SavedData {
      * R9#11）。返回 {@link #CREDIT_OK}/{@link #CREDIT_MACHINE_GONE}/{@link #CREDIT_UNREACHABLE}
      * 三态；WARN 臂各自节流留痕（文案按场景分臂——R2-fix D 拆两臂：维度不在册=永久
      * 终结（MACHINE_GONE），区块未载=瞬态转 pending（UNREACHABLE）——R1[2] 订正口径
-     * 延续：「挂账随打单机 BE 失亡」仅在载体亡故臂成立）。
+     * 延续：「挂账随打单机 BE 失亡」仅在载体亡故臂成立）。R3-fix 补 pos==0 哨兵臂
+     * （dim 臂后、UNREACHABLE 臂前）：machinePos=0〔坏档降级/键缺失〕且原点区块未载
+     * →MACHINE_GONE——pos==0 臂/BE 不在位臂无条件终结，不依赖原点区块已载；边界声明：
+     * 机器真实位于原点且其区块未载时本臂提前终结挂账联动——病态可忽略且与坏档降级在
+     * pos==0 上不可区分。
      */
     private static int creditLedgerOnRefund(MinecraftServer server, String orderId, Entry e, boolean full, int shopPart) {
         ServerLevel shopLevel = levelByDim(server, e.machineDim);
@@ -279,6 +283,18 @@ public final class PlayerOrderPayment extends SavedData {
             if (RuntimeState.get().shouldLog(key, server.overworld().getGameTime(), 1200)) {
                 LOGGER.warn("[mrb] 退款店账维度不在册（维度消失/machineDim 坏串——账随载体亡 R9#11，条目终结不重试）：orderId={} dim={} posLong={}",
                         orderId, e.machineDim, e.machinePos);
+            }
+            return CREDIT_MACHINE_GONE;
+        }
+        if (e.machinePos == 0L && !shopLevel.isLoaded(machinePos)) {
+            // R3-fix 主题三终结臂：pos==0=坏档降级/键缺失哨兵（createOrder 写入面恒真实
+            // pos，0L 仅当机器真实位于世界原点=病态可忽略）——原点区块未载时旧闭环经
+            // UNREACHABLE 永续 pending，本臂两分支皆终结（待确认项被修法消掉）；复用
+            // MACHINE_GONE 不新增常量（消费面 doRefund/retryPendingCredit 对常量同义）
+            String key = RuntimeState.shopKey(e.machineDim, e.machinePos) + "|refund-pos-gone";
+            if (RuntimeState.get().shouldLog(key, server.overworld().getGameTime(), 1200)) {
+                LOGGER.warn("[mrb] 退款店账 machinePos=0（坏档降级/键缺失）且世界原点区块未载——降级终结链前提不成立，条目终结（买家退款已先行）：orderId={} dim={}",
+                        orderId, e.machineDim);
             }
             return CREDIT_MACHINE_GONE;
         }
@@ -437,19 +453,21 @@ public final class PlayerOrderPayment extends SavedData {
     /**
      * 装载（R1-fix 主题 E F-7990 口径与四账同源；R2-fix C 精确判型收紧——写入面恒强型
      * =零误杀自家写入，跨型截断=静默改值病灶【LongTag amount 5e9→getInt 截成正数过
-     * 围栏/DoubleTag 100.9→100、state 0.9→0 过围栏】，任何非精确型=外部改档/损坏信号，
-     * 拒收/降级留痕不装默认；package-private static=同包行为钉直调，SelfCheckV5Wp3 钉E）。
-     * 拒收面=amount/state 非精确 TAG_INT、tip 在档非精确 TAG_INT（键缺失=0 旧档
-     * parity 不拒收——与 machinePos/expiry 缺键 parity 同判据，展示面缺省无害；红拍
-     * 实证裁决：判断书 §5.3 字面与 §5.4 既有用例兼容宣称不一致，取兼容解）、amount≤0、
+     * 围栏/DoubleTag 100.9→100、state 0.9→0 过围栏】，资金语义必需字段非精确型=外部
+     * 改档/损坏信号，拒收/降级留痕不装默认；R3-fix 终裁：拒收清单只留资金语义必需字段
+     * amount/state/buyer——tip 纯展示零资金消费者，在档非精确改降级计 0+WARN
+     * 〔buyerName 同款；拒收反吞退款路径=验真回归实证〕；package-private static=同包
+     * 行为钉直调，SelfCheckV5Wp3 钉E）。拒收面=amount/state 非精确 TAG_INT、amount≤0、
      * buyer 无 UUID、state∉{ORDER,
      * PACKED,两 pending}（合法集与 B2 pending 态强耦合同步）——整条拒收+ERROR 留痕；
-     * 降级面（不拒收条目）：machinePos/expiry 非精确 TAG_LONG→ERROR+按 0（降级链保持
-     * R1-fix E 既定：expiry=0→立即过期走退款腿，amount 已验真&gt;0 买家拿到退款；
-     * machinePos=0→B2 联动重试命中错误 BE→机器亡故臂终结——坏档损失可观测闭环），
-     * 键缺失=0 不留痕（现状 parity）；machineDim 非串→ERROR+空串降级（经主题 D 维度
-     * 终结臂闭环：买家退款照常+条目终结，拒收条目反吞退款故降级）；buyerName 非串→
-     * WARN+空串（纯展示面）。longOrZero 本体不动（四账共用面），玩家面精度就地内联。
+     * 降级面（不拒收条目）：tip 非精确 TAG_INT→WARN+计 0（缺键=0 无留痕 parity 不变
+     * ——R3-fix 终裁修订：拒收只留资金面，展示面一律降级）；machinePos/expiry 非精确
+     * TAG_LONG→ERROR+按 0（降级链保持 R1-fix E 既定：expiry=0→立即过期走退款腿，
+     * amount 已验真&gt;0 买家拿到退款；machinePos=0→pos==0 哨兵臂/BE 不在位臂无条件
+     * 终结——不依赖原点区块已载，R3-fix 代码终结臂），键缺失=0 不留痕（现状 parity）；
+     * machineDim 非串→ERROR+空串降级（经主题 D 维度终结臂闭环：买家退款照常+条目
+     * 终结，拒收条目反吞退款故降级）；buyerName 非串→WARN+空串（纯展示面）。longOrZero
+     * 本体不动（四账共用面），玩家面精度就地内联。
      */
     static PlayerOrderPayment load(CompoundTag tag, HolderLookup.Provider provider) {
         PlayerOrderPayment data = new PlayerOrderPayment();
@@ -461,17 +479,16 @@ public final class PlayerOrderPayment extends SavedData {
             boolean stateBad = !e.contains("state", Tag.TAG_INT)
                     || !(e.getInt("state") == STATE_ORDER || e.getInt("state") == STATE_PACKED
                     || e.getInt("state") == STATE_REFUND_FULL_PENDING || e.getInt("state") == STATE_REFUND_HALF_PENDING);
-            boolean tipBad = e.contains("tip") && !e.contains("tip", Tag.TAG_INT);
-            if (amountBad || buyerBad || stateBad || tipBad) {
-                LOGGER.error("[mrb] 托管台账坏档条目拒收（F-7990 口径+R2-fix C 精确判型：不装默认，整条跳过）：orderId={} amount={} tip={} buyerOk={} state={}",
-                        orderId, e.get("amount"), e.get("tip"), e.hasUUID("buyer"), e.get("state"));
+            if (amountBad || buyerBad || stateBad) {
+                LOGGER.error("[mrb] 托管台账坏档条目拒收（F-7990 口径+R2-fix C 精确判型：不装默认，整条跳过）：orderId={} amount={} buyerOk={} state={}",
+                        orderId, e.get("amount"), e.hasUUID("buyer"), e.get("state"));
                 continue;
             }
             long machinePos = 0L;
             if (e.contains("machinePos", Tag.TAG_LONG)) {
                 machinePos = e.getLong("machinePos");
             } else if (e.contains("machinePos")) {
-                LOGGER.error("[mrb] 托管台账 machinePos 非精确 LONG 降级计 0（联动重试命中错误 BE→机器亡故臂终结）：orderId={} raw={}",
+                LOGGER.error("[mrb] 托管台账 machinePos 非精确 LONG 降级计 0（pos=0 终结臂无条件可达）：orderId={} raw={}",
                         orderId, e.get("machinePos"));
             }
             long expiry = 0L;
@@ -495,9 +512,16 @@ public final class PlayerOrderPayment extends SavedData {
                 LOGGER.warn("[mrb] 托管台账 buyerName 非串降级空串（纯展示面，不拒收条目防吞退款）：orderId={} raw={}",
                         orderId, e.get("buyerName"));
             }
+            int tip = 0;
+            if (e.contains("tip", Tag.TAG_INT)) {
+                tip = e.getInt("tip");
+            } else if (e.contains("tip")) {
+                LOGGER.warn("[mrb] 托管台账 tip 非精确 INT 降级计 0（纯展示字段零资金消费者，拒收反吞退款路径——R3-fix 终裁修订）：orderId={} raw={}",
+                        orderId, e.get("tip"));
+            }
             data.entries.put(orderId, new Entry(
                     e.getInt("amount"),
-                    e.getInt("tip"),
+                    tip,
                     e.getUUID("buyer"),
                     buyerName,
                     machinePos,

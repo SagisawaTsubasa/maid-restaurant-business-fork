@@ -71,9 +71,10 @@ public final class RuntimeState {
      * BE 暂缺/身份漂移）时订单事件腿的店账动作挂起待补（禁静默放弃，响性留痕）。
      * LedgerEventRouter resolveMachine 瞬态失败出口入队；LedgerReconciler tickShop
      * 心跳自报后 drain（drain 匹配=「machineId 相等且（记录维已知→本机维相同且同维
-     * 唯一；记录维 null=目标机未知→该 id 全局唯一）」——同 id 跨维禁误写他店账、归属
-     * 歧义留队，匹配单点在 Router.matchesDrain，重放经 applyOrderAction 动作执行单源，
-     * R2-fix A 归属唯一门）。有界=容量 {@link #PENDING_ACTION_MAX} 淘汰最老+WARN
+     * 唯一；记录维 null=目标机未知→该 id 全局唯一）」——归属歧义留队=禁误写；null
+     * 记录全局唯一=必要非充分证据非归属证明，竞争窗残余=消费 WARN 观测（R3-fix 降级，
+     * 非「已禁误写」宣称——R21），匹配单点在 Router.matchesDrain，重放经
+     * applyOrderAction 动作执行单源，R2-fix A 归属唯一门）。有界=容量 {@link #PENDING_ACTION_MAX} 淘汰最老+WARN
      * （EarningLedger FLOW_MAX=1024 同款先例）；清理配对（R14）=clearRuntimeState 换
      * 实例自动整清，零新增清理点。
      *
@@ -186,9 +187,11 @@ public final class RuntimeState {
      * 枚举，OTC Type→本种映射在 Router 入口做，账房禁碰 OTC 依赖）。dim=目标机器维度，
      * 两态归属（R2-fix A）：已知=候选自身维度（④⑤⑥），drain 对已知记录要求「记录维
      * =本机维且同维候选唯一」；<b>null=目标机未知（出口①——候选集空时事件维≠目标维
-     * 的伪归因已废）</b>，drain 对 null 记录要求「该 id 全局唯一」，归属歧义记录留队至
-     * 容量淘汰（WARN 在位，宁丢不误写——同 id 跨维禁误写他店账，F-7975 per-level 分配
-     * 多维同 id 真实存在）。
+     * 的伪归因已废）</b>，drain 对 null 记录要求「该 id 全局唯一」=唯一候选=必要非充分
+     * 归属证据（非归属证明——真目标机未在册而异维同 id 机先醒的竞争窗内会误领取并删
+     * 记录，R3-fix 降级，观测面=drain-null-owner 消费 WARN，复评挂点 WP4 OtcFaces 归属
+     * 迁移），归属歧义记录留队至容量淘汰（WARN 在位，宁丢不误写=禁误写语义不变，
+     * F-7975 per-level 分配多维同 id 真实存在）。
      */
     public record PendingOrderAction(int machineId, String dim, PendingOrderActionKind kind,
                                      String orderId, String customerName) {

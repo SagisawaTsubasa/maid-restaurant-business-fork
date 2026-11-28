@@ -6,7 +6,9 @@ import com.icewolf.maidrestaurant.business.MaidRestaurantBusiness;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModAttachments;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.icewolf.maidrestaurant.business.domain.ledger.ShopLedger;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
@@ -184,29 +186,48 @@ public final class LedgerEventRouter {
     /**
      * 待补订单动作重投消费（R1-fix B1 drain 点=店机心跳自报之后，LedgerReconciler.tickShop
      * 调入——机器在载即时在册即消费）：匹配记录经 {@link #applyOrderAction} 单源重放，
-     * 成功后出队。R2-fix A 归属唯一门（钱面正确性硬判据，F-7975 多维同 id 真实存在）：
-     * machineId 相等且——记录维已知→本机维相同且同维候选唯一；记录维 null（出口①目标机
-     * 未知）→该 id 全局唯一（候选总数==1=唯一在册的同 id 机就是本机）——才消费；归属歧义
-     * 记录留队（宁丢不误写，滞留至容量淘汰 WARN 在位），dim 不匹配的记录留给其目标机器
-     * 自己的心跳消费。R2-fix B 逐条隔离：单条重放异常毒记录留队待下拍重试（单条重试而非
-     * 整循环重试——节流 ERROR 留痕，1200t），异常不再逸出 tickShop。
+     * 成功后出队。R2-fix A 归属唯一门（F-7975 多维同 id 真实存在）：machineId 相等且——
+     * 记录维已知→本机维相同且同维候选唯一；记录维 null（出口①目标机未知）→该 id 全局
+     * 候选唯一——才消费；归属歧义记录留队（宁丢不误写，滞留至容量淘汰 WARN 在位），dim
+     * 不匹配的记录留给其目标机器自己的心跳消费。R3-fix 归属证据力降级（R21 宣称面）：
+     * null 记录「候选总数==1」=唯一候选=<b>必要非充分归属证据，非目标归属证明</b>——
+     * 真目标机未在册而异维同 id 机先醒的竞争窗内会误领取并删记录（残余在案：真店失重放/
+     * GUEST_ARRIVE 幽灵客位；观测面=消费时 drain-null-owner 节流 WARN；复评挂点 WP4
+     * OtcFaces 归属迁移），歧义留队禁误写语义不变。R2-fix B 逐条隔离：单条重放异常毒记录
+     * 留队待下拍重试（单条重试而非整循环重试——节流 ERROR 留痕，1200t），异常不再逸出
+     * tickShop。计数面 R3-fix：候选按 id 惰性 memo（复用 machinesWithId 单源，每 distinct
+     * id 一次全表枚举——逐记录直调的 O(队列×机器) 病灶除根，判据语义零变化）。
      */
     public static void drainPendingOrderActions(OrderMachineBlockEntity machine, long nowGameTime) {
         String shopDim = machine.getLevel() != null
                 ? machine.getLevel().dimension().location().toString()
                 : "";
         int shopMachineId = machine.getMachineId();
+        Map<Integer, int[]> countsById = new HashMap<>(); // R3-fix：按 id 惰性 memo（方法局部——非字段非 static；drain 期间 machines 表不变=等价前提）
         for (RuntimeState.PendingOrderAction record : RuntimeState.get().pendingOrderActionsSnapshot()) {
-            List<RuntimeState.MachineRef> candidatesForId = RuntimeState.get().machinesWithId(record.machineId());
-            int sameDimCandidates = 0;
-            for (RuntimeState.MachineRef candidate : candidatesForId) {
-                if (candidate.dimension().equals(shopDim)) {
-                    sameDimCandidates++;
+            int[] counts = countsById.computeIfAbsent(record.machineId(), id -> {
+                List<RuntimeState.MachineRef> cs = RuntimeState.get().machinesWithId(id);
+                int sameDim = 0;
+                for (RuntimeState.MachineRef candidate : cs) {
+                    if (candidate.dimension().equals(shopDim)) {
+                        sameDim++;
+                    }
                 }
-            }
+                return new int[]{cs.size(), sameDim};
+            });
             if (!matchesDrain(record.dim(), shopDim, record.machineId(), shopMachineId,
-                    candidatesForId.size(), sameDimCandidates)) {
+                    counts[0], counts[1])) {
                 continue;
+            }
+            if (record.dim() == null) {
+                // R3-fix 主题一：null 记录消费节流 WARN（全局唯一=唯一候选非目标归属证明——
+                // 竞争窗误领取取证面；节流键去 orderId 防 throttleAt 无淘汰面线性增长，
+                // F-7988 节流键判先例；插在 try 外=毒记录异常时领取事实已留痕）
+                String key = RuntimeState.shopKey(shopDim, machine.getBlockPos().asLong()) + "|drain-null-owner";
+                if (RuntimeState.get().shouldLog(key, nowGameTime, 1200)) {
+                    LOGGER.warn("[mrb] 待补订单动作 null 记录消费（全局唯一=唯一候选，非目标归属证明——竞争窗误领取观测）：kind={} orderId={} machineId={} 消费机 dim={}",
+                            record.kind(), record.orderId(), record.machineId(), shopDim);
+                }
             }
             try {
                 applyOrderAction(machine, record.kind(), record.orderId(), record.customerName(), nowGameTime);
@@ -226,9 +247,10 @@ public final class LedgerEventRouter {
 
     /**
      * 重投消费匹配（B1 钱面正确性硬判据的单点实现——headless 行为钉钉B2 矩阵消费；
-     * R2-fix A 归属唯一门）：已知维=同维且同维候选唯一；null=全局候选唯一（该 id 只此
-     * 一台在册=唯一在册的同 id 机就是本机）。两计数由 drain 每记录经 machinesWithId 实测
-     * 传入——纯函数保钉面直调（R1-fix 拍板形态延续）。
+     * R2-fix A 归属唯一门）：已知维=同维且同维候选唯一；null=全局候选唯一——唯一候选=
+     * 必要非充分归属证据，非目标归属证明（竞争窗残余见 drain javadoc，观测面=消费
+     * WARN；R3-fix 降级）。两计数由 drain 按 id memo 经 machinesWithId 单源实测传入
+     * ——纯函数保钉面直调（R1-fix 拍板形态延续）。
      */
     static boolean matchesDrain(String recordDim, String shopDim, int recordMachineId, int shopMachineId,
                                 int candidatesForId, int sameDimCandidates) {
