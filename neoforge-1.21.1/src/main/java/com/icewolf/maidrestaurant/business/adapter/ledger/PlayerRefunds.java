@@ -95,12 +95,14 @@ public final class PlayerRefunds extends SavedData {
         }
     }
 
-    // ===== 持久化（V4.1 键面原样；R1-fix 主题 E 装载围栏）=====
+    // ===== 持久化（V4.1 键面原样；R1-fix 主题 E 装载围栏+R2-fix C 精确判型）=====
 
     /**
-     * 装载（R1-fix 主题 E：F-7990 口径与四账同源——坏档整条拒收留痕不装默认；
-     * package-private static=同包行为钉直调，SelfCheckV5Wp3 钉E）。拒收面=键非合法
-     * UUID / 值非数值或 ≤0（拒优于降级：负值静默半退/零 UUID 滞留即本条病灶）。
+     * 装载（R1-fix 主题 E F-7990 口径与四账同源；R2-fix C 精确判型：值语义=int 累计，
+     * 写入面恒 putInt 强型=零误杀，浮点跨型（DoubleTag 100.9→getInt 截 100）=静默改值
+     * 病灶，非精确 TAG_INT 一律拒收留痕不装默认；package-private static=同包行为钉直调，
+     * SelfCheckV5Wp3 钉E）。拒收面=键非合法 UUID / 值非精确 TAG_INT 或 ≤0（拒优于降级：
+     * 负值静默半退/零 UUID 滞留/浮点截断改值即本条病灶）。
      */
     static PlayerRefunds load(CompoundTag tag, HolderLookup.Provider provider) {
         PlayerRefunds data = new PlayerRefunds();
@@ -114,8 +116,8 @@ public final class PlayerRefunds extends SavedData {
                 LOGGER.warn("[mrb] 退款待领条目 UUID 损坏跳过 key={}：存档损坏或外部改档", k);
                 continue;
             }
-            if (!p.contains(k, Tag.TAG_ANY_NUMERIC) || p.getInt(k) <= 0) {
-                LOGGER.warn("[mrb] 退款待领条目数值/值域非法拒收（F-7990 口径：不装默认）：key={} value={}",
+            if (!p.contains(k, Tag.TAG_INT) || p.getInt(k) <= 0) {
+                LOGGER.warn("[mrb] 退款待领条目型别/值域非法拒收（F-7990 口径+R2-fix C 精确判型：不装默认）：key={} value={}",
                         k, p.get(k));
                 continue;
             }

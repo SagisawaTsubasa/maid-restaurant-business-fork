@@ -17,7 +17,8 @@ import org.slf4j.LoggerFactory;
  * （幂等：切换存档/开关服无残留）。挂接全枚举见 {@link #circles}、{@link #throttleAt}、
  * {@link #machinesByDim}、{@link #reconcileFailCircles}、{@link #pendingOrderActions}
  * 五条字段（当前全部在册表——V5 WP3 账本面消费；后批增表必须一比一挂接本枚举，
- * 判据① F-7958；R1-fix B1 新增第五表，钉Q7 五表在册同查）。</p>
+ * 判据① F-7958；R1-fix B1 新增第五表，钉Q7 五表在册同查，R2-fix F 补齐
+ * throttleAt/reconcileFailCircles 两表声明钉）。</p>
  *
  * <p>V4.1 表裁账（6b26e71 直迁瘦身）：表 4 orderRefByRequest/表 5 shopDispatchStates/
  * 表 6 maidTaskQueues/表 7 shopRemovalFacts（编排五件退役）/表 9 expressStationsByDim
@@ -69,11 +70,12 @@ public final class RuntimeState {
      * 在册表 5（R1-fix B1）：待补订单动作有界队列——店不可达（区块未载/心跳未回填/
      * BE 暂缺/身份漂移）时订单事件腿的店账动作挂起待补（禁静默放弃，响性留痕）。
      * LedgerEventRouter resolveMachine 瞬态失败出口入队；LedgerReconciler tickShop
-     * 心跳自报后 drain（drain 匹配=「machineId 相等且记录维=本机维或 null」——同 id
-     * 跨维禁误写他店账，匹配单点在 Router.matchesDrain，重放经 applyOrderAction 动作
-     * 执行单源）。有界=容量 {@link #PENDING_ACTION_MAX} 淘汰最老+WARN（EarningLedger
-     * FLOW_MAX=1024 同款先例）；清理配对（R14）=clearRuntimeState 换实例自动整清，
-     * 零新增清理点。
+     * 心跳自报后 drain（drain 匹配=「machineId 相等且（记录维已知→本机维相同且同维
+     * 唯一；记录维 null=目标机未知→该 id 全局唯一）」——同 id 跨维禁误写他店账、归属
+     * 歧义留队，匹配单点在 Router.matchesDrain，重放经 applyOrderAction 动作执行单源，
+     * R2-fix A 归属唯一门）。有界=容量 {@link #PENDING_ACTION_MAX} 淘汰最老+WARN
+     * （EarningLedger FLOW_MAX=1024 同款先例）；清理配对（R14）=clearRuntimeState 换
+     * 实例自动整清，零新增清理点。
      *
      * <p>shortcut: 队列为 JVM 内态，跨重启丢失窗口=「事件 fired 时店区块未载」且「停服
      * 前未回载」双重罕见交叠——事件必达保证缩为 JVM 内必达；持久化/age-out 裁决挂 WP4
@@ -149,9 +151,18 @@ public final class RuntimeState {
 
     /**
      * 待补订单动作入队（LedgerEventRouter resolveMachine 瞬态失败出口①④⑤⑥调用）：
-     * 满容量先淘汰最老并 WARN（响——淘汰即店账动作丢失信号，禁静默），后入队。
+     * machineId≤0 拒收+WARN（R2-fix A 入队守卫——未赋值机不参与订单路由
+     * （{@link #machinesWithId} ≤0 空集先例），入队必被他店同 id 心跳误消费或永滞；
+     * 四入队点全经 Router 私有包装到此处=单点全覆盖，仅出口①在事件携无效 id 时可达
+     * （GENERATED 无 machineId 早已早退），频率=罕见畸形事件，不节流）；满容量先淘汰
+     * 最老并 WARN（响——淘汰即店账动作丢失信号，禁静默），后入队。
      */
     public void enqueuePendingOrderAction(PendingOrderAction action) {
+        if (action.machineId() <= 0) {
+            LOGGER.warn("[mrb] 待补订单动作拒收（machineId 非正=未赋值机不参与订单路由）：machineId={} dim={} kind={} orderId={}",
+                    action.machineId(), action.dim(), action.kind(), action.orderId());
+            return;
+        }
         while (pendingOrderActions.size() >= PENDING_ACTION_MAX) {
             PendingOrderAction dropped = pendingOrderActions.poll();
             LOGGER.warn("[mrb] 待补订单动作队列满（上限 {}），淘汰最老（有界丢最老）：machineId={} dim={} kind={} orderId={}",
@@ -172,10 +183,12 @@ public final class RuntimeState {
 
     /**
      * 待补订单动作（B1 队列元素；domain 纯 record 禁引 OTC 类型——动作种为 domain 自有
-     * 枚举，OTC Type→本种映射在 Router 入口做，账房禁碰 OTC 依赖）。dim=目标机器维度：
-     * 解析候选已知时=候选自身维度（④⑤⑥），候选集空时=事件维（①——唯一可得归因）；
-     * drain 匹配=「machineId 相等且（记录维=本机维或 null）」，同 id 跨维禁误写他店账
-     * （F-7975 per-level 分配，多维同 id 真实存在）。
+     * 枚举，OTC Type→本种映射在 Router 入口做，账房禁碰 OTC 依赖）。dim=目标机器维度，
+     * 两态归属（R2-fix A）：已知=候选自身维度（④⑤⑥），drain 对已知记录要求「记录维
+     * =本机维且同维候选唯一」；<b>null=目标机未知（出口①——候选集空时事件维≠目标维
+     * 的伪归因已废）</b>，drain 对 null 记录要求「该 id 全局唯一」，归属歧义记录留队至
+     * 容量淘汰（WARN 在位，宁丢不误写——同 id 跨维禁误写他店账，F-7975 per-level 分配
+     * 多维同 id 真实存在）。
      */
     public record PendingOrderAction(int machineId, String dim, PendingOrderActionKind kind,
                                      String orderId, String customerName) {

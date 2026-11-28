@@ -35,7 +35,8 @@ import org.slf4j.LoggerFactory;
  *     无 BE，setChanged 覆盖不到）代理信号；同理<b>随 WP4 OTC kinds 落位</b>；</li>
  * <li>订单生命周期（{@link #onOrderEvent}，OTC OrderLifecycleApi 六型订阅；五型有效
  *     +CANCELLED 死枚举防御 WARN——1.3.6 反编译实证零 emit 点）——<b>本批 live</b>，
- *     R1-fix B1：店不可达时动作挂起待补队列（在册表 5）逐拍重投。
+ *     R1-fix B1：店不可达时动作挂起待补队列（在册表 5）逐拍重投；R2-fix A：出口①
+ *     改记 dim=null（目标机未知）+drain 归属唯一门（宁丢不误写）。
  *     </li>
  * </ol>
  * 只翻译不决策：事件→领域门面，不藏生意判断；跨存档清理挂本类 ServerStarted/Stopped。
@@ -183,9 +184,12 @@ public final class LedgerEventRouter {
     /**
      * 待补订单动作重投消费（R1-fix B1 drain 点=店机心跳自报之后，LedgerReconciler.tickShop
      * 调入——机器在载即时在册即消费）：匹配记录经 {@link #applyOrderAction} 单源重放，
-     * 成功后出队；重放异常记录留队待下拍重试（tickShop 外层 entryGuard 兜底留痕）。
-     * 钱面正确性硬判据（F-7975 多维同 id 真实存在）：machineId 相等且（记录维=本机维或
-     * null）才消费——禁跨维误写他店账，dim 不匹配的记录留给其目标机器自己的心跳消费。
+     * 成功后出队。R2-fix A 归属唯一门（钱面正确性硬判据，F-7975 多维同 id 真实存在）：
+     * machineId 相等且——记录维已知→本机维相同且同维候选唯一；记录维 null（出口①目标机
+     * 未知）→该 id 全局唯一（候选总数==1=唯一在册的同 id 机就是本机）——才消费；归属歧义
+     * 记录留队（宁丢不误写，滞留至容量淘汰 WARN 在位），dim 不匹配的记录留给其目标机器
+     * 自己的心跳消费。R2-fix B 逐条隔离：单条重放异常毒记录留队待下拍重试（单条重试而非
+     * 整循环重试——节流 ERROR 留痕，1200t），异常不再逸出 tickShop。
      */
     public static void drainPendingOrderActions(OrderMachineBlockEntity machine, long nowGameTime) {
         String shopDim = machine.getLevel() != null
@@ -193,20 +197,54 @@ public final class LedgerEventRouter {
                 : "";
         int shopMachineId = machine.getMachineId();
         for (RuntimeState.PendingOrderAction record : RuntimeState.get().pendingOrderActionsSnapshot()) {
-            if (!matchesDrain(record.dim(), shopDim, record.machineId(), shopMachineId)) {
+            List<RuntimeState.MachineRef> candidatesForId = RuntimeState.get().machinesWithId(record.machineId());
+            int sameDimCandidates = 0;
+            for (RuntimeState.MachineRef candidate : candidatesForId) {
+                if (candidate.dimension().equals(shopDim)) {
+                    sameDimCandidates++;
+                }
+            }
+            if (!matchesDrain(record.dim(), shopDim, record.machineId(), shopMachineId,
+                    candidatesForId.size(), sameDimCandidates)) {
                 continue;
             }
-            applyOrderAction(machine, record.kind(), record.orderId(), record.customerName(), nowGameTime);
+            try {
+                applyOrderAction(machine, record.kind(), record.orderId(), record.customerName(), nowGameTime);
+            } catch (Throwable poison) {
+                // R2-fix B 逐条隔离：毒记录留队重试（节流键去 orderId 防 throttleAt 无淘汰面
+                // 线性增长——orderId 只进消息体自证，F-7988 节流键判先例）
+                String key = RuntimeState.shopKey(shopDim, machine.getBlockPos().asLong()) + "|drain-poison";
+                if (RuntimeState.get().shouldLog(key, nowGameTime, 1200)) {
+                    LOGGER.error("[mrb] 待补订单动作重放异常（毒记录留队待下拍重试）：kind={} orderId={} machineId={}",
+                            record.kind(), record.orderId(), record.machineId(), poison);
+                }
+                continue;
+            }
             RuntimeState.get().removePendingOrderAction(record);
         }
     }
 
-    /** 重投消费匹配（B1 钱面正确性硬判据的单点实现——headless 行为钉钉B2 矩阵消费）。 */
-    static boolean matchesDrain(String recordDim, String shopDim, int recordMachineId, int shopMachineId) {
-        return recordMachineId == shopMachineId && (recordDim == null || recordDim.equals(shopDim));
+    /**
+     * 重投消费匹配（B1 钱面正确性硬判据的单点实现——headless 行为钉钉B2 矩阵消费；
+     * R2-fix A 归属唯一门）：已知维=同维且同维候选唯一；null=全局候选唯一（该 id 只此
+     * 一台在册=唯一在册的同 id 机就是本机）。两计数由 drain 每记录经 machinesWithId 实测
+     * 传入——纯函数保钉面直调（R1-fix 拍板形态延续）。
+     */
+    static boolean matchesDrain(String recordDim, String shopDim, int recordMachineId, int shopMachineId,
+                                int candidatesForId, int sameDimCandidates) {
+        if (recordMachineId != shopMachineId) {
+            return false;
+        }
+        if (recordDim == null) {
+            return candidatesForId == 1;
+        }
+        return recordDim.equals(shopDim) && sameDimCandidates == 1;
     }
 
-    /** 待补订单动作入队（B1：店不可达=挂起待补禁静默放弃；容量淘汰最老+WARN 在 RuntimeState）。 */
+    /**
+     * 待补订单动作入队（B1：店不可达=挂起待补禁静默放弃；≤0 拒收与容量淘汰最老+WARN
+     * 均在 RuntimeState 单点）。
+     */
     private static void enqueuePendingOrderAction(String dim, int machineId,
                                                   RuntimeState.PendingOrderActionKind kind,
                                                   String orderId, String customerName) {
@@ -226,8 +264,9 @@ public final class LedgerEventRouter {
      * ⑥（身份漂移）=「入队+return null」挂起待补（禁静默弃事件——心跳回填后由
      * drainPendingOrderActions 重投消费）；永久性歧义出口②（同维多候选）③（维度键
      * 解析失败）不入队（重投会死循环/再败，弃事件防错店=数据完整性决策，WARN 在位）。
-     * 入队记录 dim=目标机器维度（④⑤⑥=候选自身维度；①=事件维——候选集空时唯一可得
-     * 归因），见 RuntimeState.PendingOrderAction。</p>
+     * 入队记录 dim=目标机器维度，两态归属（R2-fix A）：④⑤⑥=候选自身维度（已知）；
+     * ①=dim=null（候选集空=归属未知——事件维≠目标维的伪归因已废，等目标机心跳现身由
+     * 归属唯一门消费），见 RuntimeState.PendingOrderAction。</p>
      */
     @Nullable
     private static OrderMachineBlockEntity resolveMachine(ServerLevel eventWorld, int machineId,
@@ -240,7 +279,7 @@ public final class LedgerEventRouter {
             if (RuntimeState.get().shouldLog(key, eventWorld.getGameTime(), 1200)) {
                 LOGGER.warn("[mrb] 订单事件打单机解析失败（未自报在册=不在载，或 machineId={} 无效）", machineId);
             }
-            enqueuePendingOrderAction(eventDimension, machineId, kind, orderId, customerName);
+            enqueuePendingOrderAction(null, machineId, kind, orderId, customerName);
             return null;
         }
         RuntimeState.MachineRef ref = null;

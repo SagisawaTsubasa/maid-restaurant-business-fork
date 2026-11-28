@@ -39,20 +39,23 @@ import org.slf4j.LoggerFactory;
  *
  * <p>绑定在主世界存储、按 orderId 索引，全局唯一且结算幂等：即使订单/包裹卡在女仆
  * 背包、方块、掉落物中，或被销毁、复制，到期退款与收款都只发生一次（V4.1 javadoc
- * 契约原样）。店账联动面（R1-fix B2 重划）：扣款=店账本挂账（收益账三态第一态）；
- * 退款=店账本回滚（{@code refundEscrow}）/半退拆分（{@code refundEscrowSplit}）；
- * 店账本不可达不阻断买家退款（R9#11 契约保持）——按成因分臂：区块未载/维度缺失
- * （BE 未亡、挂账附件仍在）=买家退款照常先行+条目转退款 pending 态，超时扫描逐 tick
- * 重试店账联动（pending 随存档持久化，重启后续试）；区块在载但打单机 BE 已亡故
- * （拆机=账随机器失 R9#11）=店账侧无残留可清，条目终结。重复 orderId 拒收在
- * {@link #escrowOrder} 入口（防双扣买家；F-7987 双结算防线在 settle 层不受影响）。</p>
+ * 契约原样）。店账联动面（R1-fix B2 重划；R2-fix D 拆臂）：扣款=店账本挂账（收益账
+ * 三态第一态）；退款=店账本回滚（{@code refundEscrow}）/半退拆分（{@code refundEscrowSplit}）；
+ * 店账本不可达不阻断买家退款（R9#11 契约保持）——按成因分臂：区块未载（BE 未亡、
+ * 挂账附件仍在）=买家退款照常先行+条目转退款 pending 态，超时扫描逐 tick 重试店账
+ * 联动（pending 随存档持久化，重启后续试）；维度不在册（getLevel null，含 machineDim
+ * 坏串/空串=永久损坏——与事件腿出口③「维度键失败不入队」同纪律）或区块在载但打单机
+ * BE 已亡故（拆机）=账随载体亡 R9#11（载体=机器或维度，同一语义族），店账侧无残留
+ * 可清，条目终结不重试。重复 orderId 拒收在 {@link #escrowOrder} 入口（防双扣买家；
+ * F-7987 双结算防线在 settle 层不受影响）。</p>
  *
  * <p>删除职责口径（R1-fix 主题 A，F-7974 族 CME 除根）：条目终结一律由调用方在终态化
  * 处删除（超时扫描循环 {@code it.remove()} / {@link #reportDeliveryFailure} 终态臂）——
  * {@code doRefund} 只做资金动作与状态迁移，永不碰 entries（doRefund 与迭代循环各自删除
  * 同一 HashMap=JDK HashIterator modCount 校验必抛 ConcurrentModificationException，沿
  * ServerTickEvent.Post 分发面上抛=崩服级）。超时事件处理器套 LedgerEventRouter.entryGuard
- * 共享护栏（Throwable 兜底，全局扫描无自然店坐标=0L 哨兵代位+节流键单点）。</p>
+ * 共享护栏（Throwable 兜底，全局扫描无自然店坐标=0L 哨兵代位+节流键单点）；R2-fix B：
+ * 扫描循环业务动作逐条隔离（毒条目留队重试），异常不再逸出 tick 面。</p>
  *
  * <p>资金量纲说明：买家下单支付额=含小费总额（V4.1 computeTotalPrice=timePrice+tipPrice
  * 一次扣款， forge 树 :94-102 实证）；托管 amount=该总额，tipAmount 仅作到账消息展示
@@ -61,10 +64,10 @@ import org.slf4j.LoggerFactory;
  * HolderLookup.Provider）。</p>
  *
  * <p>V4.1 直迁订正（带病面清偿）：超时/失败移除条目补 {@code setDirty()}——V4.1 tick
- * 移除面无标脏（1.20.1 显式 dirty 语义下移除可复活→重复退款面）；PlayerRefunds 坏
- * UUID 围栏由静默吞改为 WARN 留痕（错误必须响）；装载围栏（R1-fix 主题 E）=F-7990
- * 口径与四账同源：坏档条目整条拒收+ERROR 留痕不装默认，machinePos/expiry 错型降级
- * 计 0（损失可观测闭环）。</p>
+ * 移除面无标脏（1.20.1 显式 dirty 语义下移除可复活→重复退款面；R2-fix B：逐条隔离使
+ * 标脏时序恒达，该面闭合）；PlayerRefunds 坏 UUID 围栏由静默吞改为 WARN 留痕（错误必须响）；
+ * 装载围栏（R1-fix 主题 E；R2-fix C 精确判型收紧）=F-7990 口径与四账同源：坏档条目
+ * 整条拒收+ERROR 留痕不装默认，machinePos/expiry 错型降级计 0（损失可观测闭环）。</p>
  */
 @EventBusSubscriber(modid = MaidRestaurantBusiness.MOD_ID)
 public final class PlayerOrderPayment extends SavedData {
@@ -97,9 +100,9 @@ public final class PlayerOrderPayment extends SavedData {
     // 店账联动结果种（creditLedgerOnRefund 返回值——B2 终结两臂与 pending 转移的判定源）
     /** 联动成真（调用方删条目）。 */
     static final int CREDIT_OK = 0;
-    /** 区块在载但 BE 非打单机（机器亡故=账随机器失 R9#11，店账侧无残留可清——调用方删条目+WARN）。 */
+    /** 机器亡故或维度不在册（R2-fix D 语义扩展：账随载体亡 R9#11——载体=机器或维度，店账侧无残留可清——调用方删条目+WARN）。 */
     static final int CREDIT_MACHINE_GONE = 1;
-    /** 维度缺失或区块未载（BE 未亡、挂账附件仍在——转 pending 待补）。 */
+    /** 区块未载（BE 未亡、挂账附件仍在——转 pending 待补）。 */
     static final int CREDIT_UNREACHABLE = 2;
 
     private final Map<String, Entry> entries = new java.util.HashMap<>();
@@ -186,15 +189,25 @@ public final class PlayerOrderPayment extends SavedData {
     }
 
     /**
-     * 拆包确认收货：移除并返回条目（幂等：已确认/不存在返回 null）。店账收益化（挂账转
-     * 收益）由 OTC COMPLETED 事件→LedgerEventRouter 入口 3 统一驱动——双口幂等互不重复
-     * 计账（settle 只删托管条目，收益账 settle 有 settled 防双结算闸）。
+     * 拆包确认收货：移除并返回条目（幂等：已确认/不存在/pending 拒收返回 null——
+     * pending 拒收=R2-fix E 布防：结算会吞掉待联动店账 escrow 行=店账孤儿且无日志，
+     * ERROR 留痕后拒收；「pending 天然出局」纪律第三终结路径补齐，判断书-R1 §4.4
+     * 枚举遗漏清偿，现状零调用方=接线前布防）。店账收益化（挂账转收益）由 OTC
+     * COMPLETED 事件→LedgerEventRouter 入口 3 统一驱动——双口幂等互不重复计账
+     * （settle 只删托管条目，收益账 settle 有 settled 防双结算闸）。
      */
     public Entry settle(String orderId) {
-        Entry e = entries.remove(orderId);
-        if (e != null) {
-            setDirty();
+        Entry e = entries.get(orderId);
+        if (e == null) {
+            return null;
         }
+        if (isPendingState(e.state)) {
+            LOGGER.error("[mrb] 拆包确认收到退款 pending 态条目拒收——结算会吞掉待联动店账 escrow 行：orderId={} state={}",
+                    orderId, e.state);
+            return null;
+        }
+        entries.remove(orderId);
+        setDirty();
         return e;
     }
 
@@ -221,16 +234,17 @@ public final class PlayerOrderPayment extends SavedData {
         escrow.setDirty();
     }
 
-    /** pending 两态判定（买家已退、店账待联动——nextAction/reportDeliveryFailure/load 围栏共用单点）。 */
+    /** pending 两态判定（买家已退、店账待联动——nextAction/reportDeliveryFailure/settle/load 围栏共用单点）。 */
     static boolean isPendingState(int state) {
         return state == STATE_REFUND_FULL_PENDING || state == STATE_REFUND_HALF_PENDING;
     }
 
     /**
      * 退款执行（R1-fix 主题 A 删除职责上提：本方法永不碰 entries）：店账联动+买家退款+
-     * 状态迁移。店账联动成真/机器亡故=终态（调用方删除）；区块未载/维度缺失=买家退款
-     * 照常先行（R9#11 契约「店账本不可达不阻断买家退款」保持）+转 pending 态（调用方
-     * 不删，超时扫描逐 tick 重试店账联动，B2；pending 标脏持久化——重启后续试）。
+     * 状态迁移。店账联动成真/机器亡故/维度不在册（R2-fix D 终结臂）=终态（调用方删除）；
+     * 区块未载=买家退款照常先行（R9#11 契约「店账本不可达不阻断买家退款」保持）+转
+     * pending 态（调用方不删，超时扫描逐 tick 重试店账联动，B2；pending 标脏持久化——
+     * 重启后续试）。
      */
     private static void doRefund(MinecraftServer server, PlayerOrderPayment escrow, String orderId, Entry e, boolean full) {
         int buyerPart = full ? e.amount : e.amount / 2;   // 半退向下取整退买家
@@ -249,16 +263,29 @@ public final class PlayerOrderPayment extends SavedData {
     /**
      * 店账本退款联动（全退=refundEscrow；半退=refundEscrowSplit；不可达不阻断买家退款
      * R9#11）。返回 {@link #CREDIT_OK}/{@link #CREDIT_MACHINE_GONE}/{@link #CREDIT_UNREACHABLE}
-     * 三态；不可达两臂各自节流 WARN 留痕（文案按场景分臂——R1[2] 订正：「挂账随打单机
-     * BE 失亡」仅在机器亡故臂成立，区块未载=BE 未亡转 pending 待补）。
+     * 三态；WARN 臂各自节流留痕（文案按场景分臂——R2-fix D 拆两臂：维度不在册=永久
+     * 终结（MACHINE_GONE），区块未载=瞬态转 pending（UNREACHABLE）——R1[2] 订正口径
+     * 延续：「挂账随打单机 BE 失亡」仅在载体亡故臂成立）。
      */
     private static int creditLedgerOnRefund(MinecraftServer server, String orderId, Entry e, boolean full, int shopPart) {
         ServerLevel shopLevel = levelByDim(server, e.machineDim);
         BlockPos machinePos = BlockPos.of(e.machinePos);
-        if (shopLevel == null || !shopLevel.isLoaded(machinePos)) {
+        if (shopLevel == null) {
+            // 维度不在册=永久损坏（验真平台实证：MinecraftServer.getLevel=levels.get(key)，
+            // 已注册恒返实例，null=不在册=永久；machineDim 坏串/空串经 parse 成功但 getLevel
+            // null 同归本臂）——与事件腿出口③「维度键失败=持久不入队」同纪律：账随载体亡
+            // 终结，不走瞬态重试机制（R2-fix D——永久性损坏走重试=永久 pending 循环病灶除根）
+            String key = RuntimeState.shopKey(e.machineDim, e.machinePos) + "|refund-dim-gone";
+            if (RuntimeState.get().shouldLog(key, server.overworld().getGameTime(), 1200)) {
+                LOGGER.warn("[mrb] 退款店账维度不在册（维度消失/machineDim 坏串——账随载体亡 R9#11，条目终结不重试）：orderId={} dim={} posLong={}",
+                        orderId, e.machineDim, e.machinePos);
+            }
+            return CREDIT_MACHINE_GONE;
+        }
+        if (!shopLevel.isLoaded(machinePos)) {
             String key = RuntimeState.shopKey(e.machineDim, e.machinePos) + "|refund-ledger-unreachable";
             if (RuntimeState.get().shouldLog(key, server.overworld().getGameTime(), 1200)) {
-                LOGGER.warn("[mrb] 退款店账本暂不可达（区块未载/维度缺失——BE 未亡、挂账附件仍在，转 pending 待补）：orderId={} dim={} posLong={}",
+                LOGGER.warn("[mrb] 退款店账本暂不可达（区块未载——BE 未亡、挂账附件仍在，转 pending 待补）：orderId={} dim={} posLong={}",
                         orderId, e.machineDim, e.machinePos);
             }
             return CREDIT_UNREACHABLE;
@@ -283,9 +310,9 @@ public final class PlayerOrderPayment extends SavedData {
 
     /**
      * pending 态店账联动重试（R1-fix B2；超时扫描对 pending 条目逐 tick 调用——复用既有
-     * 全表扫描零新增结构）：联动成真→true（调用方删）；机器亡故（账随机器失，店账侧无
-     * 残留可清）→true（调用方删）；仍不可达→false（节流 WARN 已在 creditLedgerOnRefund，
-     * 待下拍重试）。
+     * 全表扫描零新增结构）：联动成真→true（调用方删）；机器亡故或维度不在册（账随载体
+     * 失，店账侧无残留可清）→true（调用方删）；仍不可达→false（节流 WARN 已在
+     * creditLedgerOnRefund，待下拍重试）。
      */
     private static boolean retryPendingCredit(MinecraftServer server, String orderId, Entry e) {
         boolean full = e.state == STATE_REFUND_FULL_PENDING;
@@ -315,7 +342,10 @@ public final class PlayerOrderPayment extends SavedData {
      * {@link #nextAction} 状态先行（pending 重试臂不得落 expiry 臂——pending 条目 expiry
      * 必已过，顺序错会二次退款）。条目终结一律由扫描循环终态化处 {@code it.remove()}
      * （删除职责上提——doRefund 永不碰 entries，双删 CME 面根除）；pending 态不删（B2
-     * 待补店账联动）。驱动形态=V4.1 forge 主类 onServerTick 直迁为 NeoForge
+     * 待补店账联动）。R2-fix B：循环内业务动作（retryPendingCredit/doRefund）逐条 try/catch
+     * 隔离——毒条目留队下拍重试（单条重试而非整循环重试），异常不再逸出 tickShop 面；
+     * it.remove() 结构操作保持在 try 之外（单线程单迭代器不可抛=不可达类，走 entryGuard
+     * 兜底）。驱动形态=V4.1 forge 主类 onServerTick 直迁为 NeoForge
      * ServerTickEvent.Post——全局台账扫描非核心三职（配对/校对/巡检），不违
      * RestaurantCoreTickMixin 单钩纪律。
      */
@@ -346,20 +376,42 @@ public final class PlayerOrderPayment extends SavedData {
                 continue;
             }
             if (action == ACTION_RETRY_CREDIT) {
-                if (retryPendingCredit(server, kv.getKey(), e)) {
-                    it.remove(); // 联动补做/机器亡故终结——调用方删除（主题 A）
+                boolean creditDone;
+                try {
+                    creditDone = retryPendingCredit(server, kv.getKey(), e);
+                } catch (Throwable poison) {
+                    // R2-fix B 逐条隔离：毒条目留队下拍重试（节流键去 orderId——throttleAt
+                    // 无淘汰面随订单数线性增长防，F-7988 节流键判先例；orderId 只进消息体自证）
+                    String key = RuntimeState.shopKey(e.machineDim, e.machinePos) + "|escrow-scan-poison";
+                    if (RuntimeState.get().shouldLog(key, now, 1200)) {
+                        LOGGER.error("[mrb] 托管台账 pending 联动异常（毒条目留队下拍重试）：orderId={} state={}",
+                                kv.getKey(), e.state, poison);
+                    }
+                    continue;
+                }
+                if (creditDone) {
+                    it.remove(); // 联动补做/载体亡故终结——调用方删除（主题 A；结构操作在 try 外——不可达类走 entryGuard 兜底）
                 }
                 continue;
             }
             // ACTION_EXPIRE_REFUND：过期退款（ORDER 全退/PACKED 半退）
-            doRefund(server, escrow, kv.getKey(), e, e.state == STATE_ORDER);
+            try {
+                doRefund(server, escrow, kv.getKey(), e, e.state == STATE_ORDER);
+            } catch (Throwable poison) {
+                String key = RuntimeState.shopKey(e.machineDim, e.machinePos) + "|escrow-scan-poison";
+                if (RuntimeState.get().shouldLog(key, now, 1200)) {
+                    LOGGER.error("[mrb] 托管台账过期退款异常（毒条目留队下拍重试）：orderId={} state={}",
+                            kv.getKey(), e.state, poison);
+                }
+                continue;
+            }
             if (!isPendingState(e.state)) {
                 it.remove(); // 终态——调用方删除（主题 A 删除职责上提）
             }
             // pending：不删（B2 待补店账联动，下拍起重试）
         }
         if (changed) {
-            escrow.setDirty(); // V4.1 直迁订正：移除面标脏（防 1.20.1 显式 dirty 语义下条目复活→重复退款）
+            escrow.setDirty(); // V4.1 直迁订正：移除面标脏（防显式 dirty 语义下条目复活→重复退款）；R2-fix B：逐条隔离使本行恒达
         }
     }
 
@@ -383,39 +435,75 @@ public final class PlayerOrderPayment extends SavedData {
     // ===== 持久化（V4.1 键面原样；1.21.1 SavedData 双参签名）=====
 
     /**
-     * 装载（R1-fix 主题 E：F-7990 口径与四账同源——坏档条目整条拒收+ERROR 留痕不装默认；
-     * package-private static=同包行为钉直调，SelfCheckV5Wp3 钉E）。拒收面=amount 非数值
-     * 或 ≤0 / buyer 无 UUID / state 非数值或 ∉{ORDER,PACKED,两 pending}（合法集与 B2
-     * pending 态强耦合同步）；降级面=machinePos/expiry 错型按 longOrZero 计 0+ERROR
-     * （expiry=0→立即过期走退款腿，amount 已验真&gt;0 买家拿到退款；machinePos=0→B2 联动
-     * 重试命中错误 BE→机器亡故臂终结——坏档损失可观测闭环）。
+     * 装载（R1-fix 主题 E F-7990 口径与四账同源；R2-fix C 精确判型收紧——写入面恒强型
+     * =零误杀自家写入，跨型截断=静默改值病灶【LongTag amount 5e9→getInt 截成正数过
+     * 围栏/DoubleTag 100.9→100、state 0.9→0 过围栏】，任何非精确型=外部改档/损坏信号，
+     * 拒收/降级留痕不装默认；package-private static=同包行为钉直调，SelfCheckV5Wp3 钉E）。
+     * 拒收面=amount/state 非精确 TAG_INT、tip 在档非精确 TAG_INT（键缺失=0 旧档
+     * parity 不拒收——与 machinePos/expiry 缺键 parity 同判据，展示面缺省无害；红拍
+     * 实证裁决：判断书 §5.3 字面与 §5.4 既有用例兼容宣称不一致，取兼容解）、amount≤0、
+     * buyer 无 UUID、state∉{ORDER,
+     * PACKED,两 pending}（合法集与 B2 pending 态强耦合同步）——整条拒收+ERROR 留痕；
+     * 降级面（不拒收条目）：machinePos/expiry 非精确 TAG_LONG→ERROR+按 0（降级链保持
+     * R1-fix E 既定：expiry=0→立即过期走退款腿，amount 已验真&gt;0 买家拿到退款；
+     * machinePos=0→B2 联动重试命中错误 BE→机器亡故臂终结——坏档损失可观测闭环），
+     * 键缺失=0 不留痕（现状 parity）；machineDim 非串→ERROR+空串降级（经主题 D 维度
+     * 终结臂闭环：买家退款照常+条目终结，拒收条目反吞退款故降级）；buyerName 非串→
+     * WARN+空串（纯展示面）。longOrZero 本体不动（四账共用面），玩家面精度就地内联。
      */
     static PlayerOrderPayment load(CompoundTag tag, HolderLookup.Provider provider) {
         PlayerOrderPayment data = new PlayerOrderPayment();
         CompoundTag all = ShopLedger.compoundOrEmpty(tag, "entries", "order-escrow");
         for (String orderId : all.getAllKeys()) {
             CompoundTag e = ShopLedger.compoundOrEmpty(all, orderId, "order-escrow/" + orderId);
-            int amount = e.getInt("amount"); // 错型静默 0→落 amount<=0 拒收臂
-            int state = e.getInt("state");   // 同上
-            boolean amountBad = !e.contains("amount", Tag.TAG_ANY_NUMERIC) || amount <= 0;
+            boolean amountBad = !e.contains("amount", Tag.TAG_INT) || e.getInt("amount") <= 0;
             boolean buyerBad = !e.hasUUID("buyer");
-            boolean stateBad = !e.contains("state", Tag.TAG_ANY_NUMERIC)
-                    || !(state == STATE_ORDER || state == STATE_PACKED
-                    || state == STATE_REFUND_FULL_PENDING || state == STATE_REFUND_HALF_PENDING);
-            if (amountBad || buyerBad || stateBad) {
-                LOGGER.error("[mrb] 托管台账坏档条目拒收（F-7990 口径：不装默认，整条跳过）：orderId={} amount={} buyerOk={} state={}",
-                        orderId, e.get("amount"), e.hasUUID("buyer"), e.get("state"));
+            boolean stateBad = !e.contains("state", Tag.TAG_INT)
+                    || !(e.getInt("state") == STATE_ORDER || e.getInt("state") == STATE_PACKED
+                    || e.getInt("state") == STATE_REFUND_FULL_PENDING || e.getInt("state") == STATE_REFUND_HALF_PENDING);
+            boolean tipBad = e.contains("tip") && !e.contains("tip", Tag.TAG_INT);
+            if (amountBad || buyerBad || stateBad || tipBad) {
+                LOGGER.error("[mrb] 托管台账坏档条目拒收（F-7990 口径+R2-fix C 精确判型：不装默认，整条跳过）：orderId={} amount={} tip={} buyerOk={} state={}",
+                        orderId, e.get("amount"), e.get("tip"), e.hasUUID("buyer"), e.get("state"));
                 continue;
             }
+            long machinePos = 0L;
+            if (e.contains("machinePos", Tag.TAG_LONG)) {
+                machinePos = e.getLong("machinePos");
+            } else if (e.contains("machinePos")) {
+                LOGGER.error("[mrb] 托管台账 machinePos 非精确 LONG 降级计 0（联动重试命中错误 BE→机器亡故臂终结）：orderId={} raw={}",
+                        orderId, e.get("machinePos"));
+            }
+            long expiry = 0L;
+            if (e.contains("expiry", Tag.TAG_LONG)) {
+                expiry = e.getLong("expiry");
+            } else if (e.contains("expiry")) {
+                LOGGER.error("[mrb] 托管台账 expiry 非精确 LONG 降级计 0（立即过期走退款腿，买家退款照常闭环）：orderId={} raw={}",
+                        orderId, e.get("expiry"));
+            }
+            String machineDim = "";
+            if (e.contains("machineDim", Tag.TAG_STRING)) {
+                machineDim = e.getString("machineDim");
+            } else {
+                LOGGER.error("[mrb] 托管台账 machineDim 非串降级空串（经退款维度终结臂闭环：买家退款照常+条目终结）：orderId={} raw={}",
+                        orderId, e.get("machineDim"));
+            }
+            String buyerName = "";
+            if (e.contains("buyerName", Tag.TAG_STRING)) {
+                buyerName = e.getString("buyerName");
+            } else {
+                LOGGER.warn("[mrb] 托管台账 buyerName 非串降级空串（纯展示面，不拒收条目防吞退款）：orderId={} raw={}",
+                        orderId, e.get("buyerName"));
+            }
             data.entries.put(orderId, new Entry(
-                    amount,
+                    e.getInt("amount"),
                     e.getInt("tip"),
                     e.getUUID("buyer"),
-                    e.getString("buyerName"),
-                    ShopLedger.longOrZero(e, "machinePos", "order-escrow/" + orderId),
-                    e.getString("machineDim"),
-                    state,
-                    ShopLedger.longOrZero(e, "expiry", "order-escrow/" + orderId)));
+                    buyerName,
+                    machinePos,
+                    machineDim,
+                    e.getInt("state"),
+                    expiry));
         }
         return data;
     }
