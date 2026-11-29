@@ -550,7 +550,7 @@ public final class SelfCheckV5Wp5 {
         // R3-fix T4/F-8244 关联候选计票前置（P6n 变异=计票行删/挪 matches 判定后 → 序红——
         // 窗口三配对翻新免单禁形）
         List<String> resolveBody = methodBody(redirect,
-                "    private static MachineResolution resolvePairedMachine(ServerLevel level, RestaurantKey restaurant) {");
+                "    public static MachineResolution resolvePairedMachine(ServerLevel level, RestaurantKey restaurant) {");
         if (resolveBody == null) {
             VIOLATIONS.add("钉P6n resolvePairedMachine 方法体定位失败（签名漂移——T4 三态化）");
         } else {
@@ -674,10 +674,11 @@ public final class SelfCheckV5Wp5 {
                                 && json.getAsJsonObject("injectors").get("defaultRequire").getAsInt() == 1
                                 && "com.icewolf.maidrestaurant.business.adapter.mixin".equals(
                                         json.get("package").getAsString()));
-                check("钉P8f2 mixins 数组精确集失守（恰六件——common 三件移 client 类绿而坏变异即红）",
-                        mixins != null && mixins.size() == 6 && arrayContainsAll(mixins, List.of(
+                check("钉P8f2 mixins 数组精确集失守（恰七件——WP6 机械锚同步：TaskWaiterMixin 随批入册，common 三件移 client 类绿而坏变异即红）",
+                        mixins != null && mixins.size() == 7 && arrayContainsAll(mixins, List.of(
                                 "RestaurantCoreTickMixin", "BlockEntitySetChangedMixin", "SlotItemHandlerGuardMixin",
-                                "BellMenuItemMixin", "TakeoutBagItemMixin", "TakeoutBoxBlockEntityMixin")));
+                                "BellMenuItemMixin", "TakeoutBagItemMixin", "TakeoutBoxBlockEntityMixin",
+                                "TaskWaiterMixin")));
                 check("钉P8g client 节精确集失守（恰两件——收款栏屏混入+Invoker，专用服免载）",
                         client != null && client.size() == 2 && arrayContainsAll(client, List.of(
                                 "OrderMachineScreenMixin", "ScreenWidgetInvoker")));

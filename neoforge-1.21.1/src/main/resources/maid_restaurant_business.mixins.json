@@ -7,7 +7,8 @@
     "SlotItemHandlerGuardMixin",
     "BellMenuItemMixin",
     "TakeoutBagItemMixin",
-    "TakeoutBoxBlockEntityMixin"
+    "TakeoutBoxBlockEntityMixin",
+    "TaskWaiterMixin"
   ],
   "client": [
     "OrderMachineScreenMixin",

@@ -360,8 +360,10 @@ public final class BellOrderRedirect {
      * handleUseOn javadoc 同口径）：机器/核心区块卸载或心跳未回填窗内（core 不可查）
      * 无法静态区分「已配对」与「从未配对」=UNPAIRED 放行残留——精确闭环需配对历史
      * 持久登记（结构扩展超本轮范围）。shortcut: 配对历史登记落地时改候选判据消两窗。
+     * public+结果面 public（WP6 送包裹腿 seam：WaiterPackTask 探针经本单源解析执照店机
+     * ——R18 禁复制扫描/计票逻辑，钉P6n 序锚语义不变仅访问面放宽）。
      */
-    private static MachineResolution resolvePairedMachine(ServerLevel level, RestaurantKey restaurant) {
+    public static MachineResolution resolvePairedMachine(ServerLevel level, RestaurantKey restaurant) {
         String dimension = level.dimension().location().toString();
         OrderMachineBlockEntity match = null;
         int matches = 0;
@@ -419,11 +421,11 @@ public final class BellOrderRedirect {
      * kind 区分 BLOCKED（拒绝+提示）与 UNPAIRED（null 放行原生免费）——原 null 单值把
      * 「未配对」与「配对但不可解析」两种语义迥异的出口压成一态的病灶除根。
      */
-    private record MachineResolution(@Nullable OrderMachineBlockEntity machine, Resolution kind) {
+    public record MachineResolution(@Nullable OrderMachineBlockEntity machine, Resolution kind) {
     }
 
     /** 解析三态种：UNIQUE=恰一台改道；BLOCKED=歧义/关联候选在册而不可解析（FAIL+提示）；UNPAIRED=真未配对（null 放行）。 */
-    private enum Resolution { UNIQUE, BLOCKED, UNPAIRED }
+    public enum Resolution { UNIQUE, BLOCKED, UNPAIRED }
 
     /**
      * 选菜提取（OrderEntry→成品 id+份数；RecipeInfo.output=前置菜单成品成法单源——坏单条

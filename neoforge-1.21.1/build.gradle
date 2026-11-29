@@ -176,6 +176,19 @@ tasks.register('selfCheckV5Wp5', JavaExec) {
 }
 check.dependsOn 'selfCheckV5Wp5'
 
+// V5.0（WP6）：送包裹腿钉面自检（同 selfCheckV5Wp5 形态；钉面见 SelfCheckV5Wp6 类注释）。
+// 红拍纪律=R23 副本制（变异改临时副本，源文件与构建产物零接触，证据落批次目录）。
+tasks.register('selfCheckV5Wp6', JavaExec) {
+    dependsOn 'compileTestJava'
+    classpath = sourceSets.test.runtimeClasspath + sourceSets.main.compileClasspath
+    mainClass = 'com.icewolf.maidrestaurant.business.adapter.behavior.SelfCheckV5Wp6'
+    args "$rootDir/src/main/java",
+         "$rootDir/src/main/resources/maid_restaurant_business.mixins.json"
+    inputs.dir "$rootDir/src/main/java"
+    inputs.file "$rootDir/src/main/resources/maid_restaurant_business.mixins.json"
+}
+check.dependsOn 'selfCheckV5Wp6'
+
 tasks.named('test') {
     enabled = false
 }

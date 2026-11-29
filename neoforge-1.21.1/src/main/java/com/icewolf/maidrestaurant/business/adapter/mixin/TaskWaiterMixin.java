@@ -1,0 +1,58 @@
+package com.icewolf.maidrestaurant.business.adapter.mixin;
+
+import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
+import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterPackTask;
+import com.icewolf.maidrestaurant.business.domain.RuntimeState;
+import com.mastermarisa.maid_restaurant.maid.task.TaskWaiter;
+import com.mojang.datafixers.util.Pair;
+import java.util.List;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.ai.behavior.BehaviorControl;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+/**
+ * 侍者差事注入（WP6 送包裹腿——wiki 0.5.2 结构树 mixin 面「TaskChef/TaskWaiter（前置排班
+ * 插 fork 差事）」+⑫已定 createBrainTasks mixin 注入形态；fork9 教训 DS I-9：
+ * IExtraMaidBrain 只能挂 memory 挂不了行为=注行为唯一缝）。宿主=前置 TaskWaiter
+ * .createBrainTasks（0.5.2 反编译 :43-45——返回 Lists.newArrayList 可变 List，RETURN 臂
+ * 追加零破坏；同优先级 5 与前置取菜/送菜并行，实跑竞争由 entryCondition
+ * TARGET_POS VALUE_ABSENT 互斥闸+行为时长轮转承载）。
+ *
+ * <p>护栏（T3/F-8243 同族）：注入体 try/catch(Throwable)——降级=不追加（fork 差事缺席，
+ * 前置原生链保活）+guardLog 节流 ERROR（F-7974：宿主 createBrainTasks 可达女仆脑装配链，
+ * 异常上抛=女仆上线失败级；禁吞静默）。</p>
+ */
+@Mixin(TaskWaiter.class)
+public abstract class TaskWaiterMixin {
+
+    @Unique
+    private static final Logger MRB$LOGGER = LoggerFactory.getLogger("mrb/TaskWaiterMixin");
+
+    @Unique
+    private static final int MRB$PACK_TASK_PRIORITY = 5;
+
+    @Inject(method = "createBrainTasks",
+            at = @At("RETURN"))
+    private void mrb$appendPackTask(EntityMaid maid,
+                                    CallbackInfoReturnable<List<Pair<Integer, BehaviorControl<? super EntityMaid>>>> cir) {
+        try {
+            List<Pair<Integer, BehaviorControl<? super EntityMaid>>> tasks = cir.getReturnValue();
+            if (tasks != null) {
+                tasks.add(Pair.of(MRB$PACK_TASK_PRIORITY, new WaiterPackTask()));
+            }
+        } catch (Throwable t) {
+            // 降级=不追加（fork 差事缺席前置链保活）；节流 ERROR 留观测（错误必须响）
+            String key = "taskwaiter-inject-guard";
+            if (RuntimeState.get().shouldLog(key,
+                    maid != null && maid.level() instanceof ServerLevel sl ? sl.getGameTime() : 0L, 1200L)) {
+                MRB$LOGGER.error("[mrb] TaskWaiter 行为注入异常拦截（降级=不追加，前置原生链保活）", t);
+            }
+        }
+    }
+}
