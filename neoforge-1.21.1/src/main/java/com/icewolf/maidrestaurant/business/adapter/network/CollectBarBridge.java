@@ -22,8 +22,8 @@ final class CollectBarBridge {
         if (FMLEnvironment.dist.isClient()) {
             try {
                 Class<?> client = Class.forName("com.icewolf.maidrestaurant.business.presentation.CollectBarClient");
-                client.getMethod("handleState", long.class, boolean.class, String.class)
-                        .invoke(null, payload.available(), payload.owner(), payload.message());
+                client.getMethod("handleState", long.class, boolean.class, String.class, long.class)
+                        .invoke(null, payload.available(), payload.owner(), payload.messageKey(), payload.messageArg());
             } catch (ReflectiveOperationException e) {
                 LOGGER.warn("[mrb] 收款状态客户端分发失败（{}）", MaidRestaurantBusiness.MOD_ID, e);
             }

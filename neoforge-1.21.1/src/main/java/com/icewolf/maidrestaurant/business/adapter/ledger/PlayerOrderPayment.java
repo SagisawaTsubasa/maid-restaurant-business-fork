@@ -47,7 +47,9 @@ import org.slf4j.LoggerFactory;
  * 坏串/空串=永久损坏——与事件腿出口③「维度键失败不入队」同纪律）或区块在载但打单机
  * BE 已亡故（拆机）=账随载体亡 R9#11（载体=机器或维度，同一语义族），店账侧无残留
  * 可清，条目终结不重试。重复 orderId 拒收在 {@link #escrowOrder} 入口（防双扣买家；
- * F-7987 双结算防线在 settle 层不受影响）。</p>
+ * F-7987 双结算防线在 settle 层不受影响。F-8228 边界注记：跨维铃单撞同 id 在册
+ * 条目被本拒收臂拒=幂等防双扣正确行为，仅错挂 not_enough_money 文案——低频行为
+ * 面不修，结构改法=键维度前缀化归台账建模事项）。</p>
  *
  * <p>删除职责口径（R1-fix 主题 A，F-7974 族 CME 除根）：条目终结一律由调用方在终态化
  * 处删除（超时扫描循环 {@code it.remove()} / {@link #reportDeliveryFailure} 终态臂）——
@@ -162,20 +164,40 @@ public final class PlayerOrderPayment extends SavedData {
         String machineDim = machine.getLevel() != null
                 ? machine.getLevel().dimension().location().toString()
                 : level.dimension().location().toString();
-        escrow.createOrder(orderId, amount, tipAmount, buyer.getUUID(),
-                buyer.getName().getString(), machine.getBlockPos().asLong(), machineDim, expiryTick);
+        if (!escrow.createOrder(orderId, amount, tipAmount, buyer.getUUID(),
+                buyer.getName().getString(), machine.getBlockPos().asLong(), machineDim, expiryTick)) {
+            // J1/F-8237 回退腿（R26 与上方挂账捕获臂同构对称）：条目未建=「买家已扣+店已挂+
+            // 超时扫描不可见」三漏前兆——扣款退+挂账撤两条回退腿缺一不可
+            CoinUtils.giveCoins(buyer, amount);
+            ledger.refundEscrow(orderId);
+            String key = RuntimeState.shopKey(machineDim, machine.getBlockPos().asLong())
+                    + "|escrow-create-order-fail";
+            if (RuntimeState.get().shouldLog(key, level.getGameTime(), 1200)) {
+                LOGGER.warn("[mrb] escrowOrder createOrder 失败回退（扣款已退+挂账已撤）：orderId={} amount={}",
+                        orderId, amount);
+            }
+            return false;
+        }
         return true;
     }
 
-    /** 下单：登记一笔冻结资金（V4.1 直迁；orderId 空/金额非正拒入；重复单拒收在 escrowOrder 层）。 */
-    public void createOrder(String orderId, int amount, int tipAmount, UUID buyerUuid, String buyerName,
-                            long machinePos, String machineDim, long expiryTick) {
+    /**
+     * 下单：登记一笔冻结资金（V4.1 直迁；orderId 空/金额非正拒入；重复单拒收在 escrowOrder
+     * 层）。J1/F-8237 契约收紧 void→boolean：守卫臂拒入=ERROR 响面+false（原静默 no-op
+     * 位于扣款+挂账之后——任一守卫漂移即「买家已扣+店已挂+条目未建→超时扫描不可见」
+     * 三漏，调用方按 false 落对称回退腿；load 恢复路径直 put 不经本口）。
+     */
+    public boolean createOrder(String orderId, int amount, int tipAmount, UUID buyerUuid, String buyerName,
+                               long machinePos, String machineDim, long expiryTick) {
         if (orderId == null || orderId.isEmpty() || amount <= 0) {
-            return;
+            LOGGER.error("[mrb] createOrder 参数守卫拒入（静默 no-op 变响面——F-8237）：orderId={} amount={}",
+                    orderId, amount);
+            return false;
         }
         entries.put(orderId, new Entry(amount, tipAmount, buyerUuid, buyerName, machinePos, machineDim,
                 STATE_ORDER, expiryTick));
         setDirty();
+        return true;
     }
 
     // ============ 腿 2：打包标记 / 拆包门 / 拆包确认 ============
@@ -207,10 +229,39 @@ public final class PlayerOrderPayment extends SavedData {
     }
 
     /**
+     * 铃单袋活动识别门·袋面维度匹配（A5/F-8228 单源判据——R18 键面单源：袋增补
+     * TakeoutBoxBlockEntityMixin/拆包识别 tryUnpackBellPackage/原生完成抑制
+     * TakeoutBagItemMixin 三消费点禁复制表达式）：托管 entry 在册+活动两态
+     * （ORDER/PACKED）+<b>袋面维度与条目 machineDim 相等</b>。维度腿=orderId 全局键
+     * vs OtcRuntimeIdState per-level 分配的撞键收口（跨维同 id 原生袋误认领防线）；
+     * SETTLED/pending/已删/维不符=false。袋面 dim 源=袋 NBT order_machine.dimension
+     * （fork 盖章 BellOrderRedirect+OTC 双入口盖章三处在案）。既有 {@link #hasActiveOrder}
+     * 保留给 Router 托管门（B2）与非袋面消费。
+     */
+    public boolean isActivePackage(String orderId, String bagDim) {
+        Entry e = entries.get(orderId);
+        return e != null && (e.state == STATE_ORDER || e.state == STATE_PACKED)
+                && e.machineDim.equals(bagDim);
+    }
+
+    /**
+     * 托管条目店维读取（A2/F-8228 拆包 emit world 收口前置）：settle 前置读取条目维度
+     * 供 {@link #levelByDim} 解析（settle 即删全局条目，删后无出口——拒拆臂必须在
+     * settle 前）；无单=null。本主题唯一新增读方法（既有 API 无条目读取出口，
+     * hasActiveOrder 只返 boolean 不够用）。
+     */
+    public String machineDimOf(String orderId) {
+        Entry e = entries.get(orderId);
+        return e == null ? null : e.machineDim;
+    }
+
+    /**
      * 拆包确认收货：移除并返回条目（幂等：已确认/不存在/pending 拒收返回 null——
      * pending 拒收=R2-fix E 布防：结算会吞掉待联动店账 escrow 行=店账孤儿且无日志，
      * ERROR 留痕后拒收；「pending 天然出局」纪律第三终结路径补齐，判断书-R1 §4.4
-     * 枚举遗漏清偿，现状零调用方=接线前布防）。店账收益化（挂账转收益）由 OTC
+     * 枚举遗漏清偿。J3/F-8240 文书订正：WP5 拆包接线后唯一生产调用方=
+     * BellOrderRedirect.tryUnpackBellPackage；pending 拒收守卫因 canUnpack 状态门
+     * 不可达=防御深度，勿当死码删）。店账收益化（挂账转收益）由 OTC
      * COMPLETED 事件→LedgerEventRouter 入口 3 统一驱动——双口幂等互不重复计账
      * （settle 只删托管条目，收益账 settle 有 settled 防双结算闸）。
      */
@@ -354,7 +405,7 @@ public final class PlayerOrderPayment extends SavedData {
         return creditLedgerOnRefund(server, orderId, e, full, e.amount - buyerPart) != CREDIT_UNREACHABLE;
     }
 
-    private static ServerLevel levelByDim(MinecraftServer server, String dim) {
+    public static ServerLevel levelByDim(MinecraftServer server, String dim) {
         if (dim == null) {
             return null;
         }

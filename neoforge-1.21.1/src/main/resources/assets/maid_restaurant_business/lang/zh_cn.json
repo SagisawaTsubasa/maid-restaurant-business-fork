@@ -8,5 +8,11 @@
   "message.business.order.package_invalid": "订单已过期或已处理",
   "message.business.order.price_fail": "无法计算价格，下单失败",
   "message.business.order.unpacked": "收货成功，餐费已入店账：%1$s",
-  "message.business.order.refunded": "订单已处理，退还 %1$s 元"
+  "message.business.order.refunded": "订单已处理，退还 %1$s 元",
+  "message.business.order.dim_mismatch": "订单店铺维度暂不可达，稍后将自动退款",
+  "message.business.order.package_corrupt": "包裹内容损坏，稍后将自动退款",
+  "message.business.collect.not_owner": "你不是店主",
+  "message.business.collect.no_balance": "暂无可领余额",
+  "message.business.collect.collect_failed": "领取失败（余额已变化）",
+  "message.business.collect.collected": "已领取 %1$s 餐费"
 }

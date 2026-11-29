@@ -12,6 +12,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
  * init 重置置 loading，切店不显上一店余额）+转递玩家命令（C2S 查询/收款），不产生业务
  * 决策（分层：呈现→契约[network 中立包]/领域）。client-only（CollectBarBridge 反射触达
  * ——专用服不加载）。R14 静态可变字段豁免面：available=单值时间性状态非跨存档缓存。
+ * I1/F-8236：提示消息=translatable(key, arg) 按 locale 渲染（服务端硬编码中文裸 String
+ * 线退役——messageKey 空串=无提示判据保留）。
  */
 public final class CollectBarClient {
 
@@ -24,15 +26,15 @@ public final class CollectBarClient {
     }
 
     /**
-     * S2C 状态消费（CollectBarBridge 反射调入）：余额更新+可选提示消息。owner 位不落
-     * 客户端状态（全仓无读面死字段不设——非店主语义由服务端 message「你不是店主」承载；
-     * 参数保留=S2C 三元组桥反射签名稳定）。
+     * S2C 状态消费（CollectBarBridge 反射调入）：余额更新+可选提示消息（键+参数线）。
+     * owner 位不落客户端状态（全仓无读面死字段不设——非店主语义由服务端 messageKey
+     * 承载；参数保留=S2C 四元组桥反射签名稳定）。
      */
-    public static void handleState(long stateAvailable, boolean stateOwner, String message) {
+    public static void handleState(long stateAvailable, boolean stateOwner, String messageKey, long messageArg) {
         available = stateAvailable;
         Minecraft client = Minecraft.getInstance();
-        if (message != null && !message.isEmpty() && client != null && client.player != null) {
-            client.player.displayClientMessage(Component.literal(message), false);
+        if (messageKey != null && !messageKey.isEmpty() && client != null && client.player != null) {
+            client.player.displayClientMessage(Component.translatable(messageKey, messageArg), false);
         }
     }
 

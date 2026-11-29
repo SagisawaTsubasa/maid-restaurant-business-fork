@@ -297,6 +297,16 @@ final class EarningLedger implements INBTSerializable<CompoundTag> {
         return true;
     }
 
+    /**
+     * 领取补偿回冲（J2/F-8239 发币失败补偿腿——{@link #collect} 对称：collectedTotal 回减，
+     * 不越 0 守卫；零流水面=回冲不记 flow 对称于补偿语义）。新增理由（非必要不增答辩）：
+     * 失败补偿无既有原语（refundEscrow 系挂账行专用不可挪用）；不给补偿=店主净损失静默化
+     * （违反错误必须响的落状态面）。
+     */
+    void uncollect(long amount) {
+        collectedTotal = Math.max(0L, collectedTotal - amount);
+    }
+
     @Override
     public CompoundTag serializeNBT(HolderLookup.Provider provider) {
         CompoundTag root = new CompoundTag();

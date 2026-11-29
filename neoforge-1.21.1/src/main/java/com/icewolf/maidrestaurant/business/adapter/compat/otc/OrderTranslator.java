@@ -258,11 +258,15 @@ public final class OrderTranslator {
         }
         CompoundTag list = nbt.getCompound("FoodList");
         for (String key : list.getAllKeys()) {
-            if (list.contains(key, CompoundTag.TAG_ANY_NUMERIC)) {
+            // H2/F-8224 随批清偿：条目级精确 TAG_INT（原 TAG_ANY_NUMERIC+getInt=Double/Long
+            // 静默截断装正常——F-7993 家规；错型跳过+DEBUG=ForkOrderPaper :103 自家同款）
+            if (list.contains(key, CompoundTag.TAG_INT)) {
                 int count = list.getInt(key);
                 if (count > 0) {
                     foods.put(key, count);
                 }
+            } else {
+                LOGGER.debug("[mrb] OTC FoodList 条目错型跳过（非 TAG_INT，禁截断装正常）：key={}", key);
             }
         }
         return foods;

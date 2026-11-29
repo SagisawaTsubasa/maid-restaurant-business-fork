@@ -111,6 +111,20 @@ public final class LedgerEventRouter {
             return;
         }
         OrderLifecycleApi.OrderView order = event.order();
+        // B2（F-8229）托管门兜底腿：铃单袋 COMPLETED 的唯一合法结算面=买家拆包（settle
+        // 先删条目→isActivePackage false→门不过→照常走完单收益化）；门过=原生完成路径
+        // 抑制漏网（漂移信号必须响）——店账不动+节流 WARN（宁丢不误写：托管行留等拆包/
+        // 超时扫描）。跨维撞键的他维原生 COMPLETED 事件 dim 不匹配→门不过→原生单照常结算
+        if (event.type() == OrderLifecycleApi.Type.COMPLETED
+                && PlayerOrderPayment.get(event.world().getServer()).isActivePackage(
+                        order.orderId(), event.world().dimension().location().toString())) {
+            String gateKey = event.world().dimension().location() + "|completed-gate";
+            if (RuntimeState.get().shouldLog(gateKey, event.world().getGameTime(), 1200)) {
+                LOGGER.warn("[mrb] COMPLETED 事件命中铃单托管条目（原生完成路径抑制漏网信号——店账不动待拆包/超时扫描）：orderId={} dim={}",
+                        order.orderId(), event.world().dimension().location());
+            }
+            return;
+        }
         if (event.type() == OrderLifecycleApi.Type.ACCEPTED) {
             // 堂食单接单即刷客（风险清障偏差 3）；delivery 单无随单客户不入账
             if (!order.delivery() && !order.orderId().isEmpty()) {

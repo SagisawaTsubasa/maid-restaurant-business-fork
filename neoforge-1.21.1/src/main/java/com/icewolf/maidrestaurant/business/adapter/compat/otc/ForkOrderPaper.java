@@ -103,6 +103,12 @@ public class ForkOrderPaper extends SpecialOrderItem {
                     LOGGER.debug("[mrb] 配对纸 foods 条目错型跳过（非 TAG_INT，禁截断装正常）：orderId={} key={}", orderId, key);
                 }
             }
+        } else {
+            // D4/F-8223 随批清偿：TAG_FOODS 缺失/非节=节级观测腿（原静默装空表病灶——readSpec
+            // 消费点=捕获刷新/核心处理器，事件频度非逐帧，不节流也不刷屏；foodsOf 为 tooltip
+            // 逐帧面不动，其残余=展示面 DEBUG 现状维持）
+            LOGGER.warn("[mrb] 配对纸 TAG_FOODS 缺失/非节（静默装空表病灶观测——坏纸或写入面漂移）：orderId={} raw={}",
+                    orderId, tag.get(TAG_FOODS));
         }
         boolean hasExec = tag.contains(TAG_EXEC, CompoundTag.TAG_ANY_NUMERIC);
         return new PaperSpec(orderId, foods, hasExec ? tag.getLong(TAG_EXEC) : 0L,

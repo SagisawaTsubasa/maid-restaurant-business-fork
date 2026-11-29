@@ -44,7 +44,10 @@ import org.slf4j.LoggerFactory;
  * 买家扣款托管（PlayerOrderPayment.escrowOrder）+纸进打单机走机线；未配对店原样放行=
  * 纯前置铃免费（全桥总开关语义）。本类另承载买家拆包确认面（{@link #tryUnpackBellPackage}，
  * 宿主=TakeoutBagItemMixin use/interactLivingEntity HEAD）——V4.1 unpack+tryCompleteV4
- * 直迁裁形（成品交付+托管确认+emit COMPLETED 店主到账）。
+ * 直迁裁形（成品交付+托管确认+emit COMPLETED 店主到账）。R1-fix 主题 A（F-8228）：
+ * 拆包 emit world=<b>托管条目 machineDim 解析</b>（原=买家当前维，跨维命中错店——R16
+ * 违反收口），袋面识别改 {@link PlayerOrderPayment#isActivePackage}（袋面维度匹配门——
+ * orderId 全局键 vs per-level 分配撞键误认领防线）。
  *
  * <p>两处订正（机制 5 铃单定案）：①FoodList 按玩家所选覆写（generateWalkInOrder 的
  * generateFoodList 受单型档随机裁剪，与铃单选择无关）；②targets 五字段覆写 Delivery/
@@ -58,9 +61,12 @@ import org.slf4j.LoggerFactory;
  * <p>资金面（乙方案三腿腿 1）：价格=覆写后 Prestige（recalcPrestigeFromNbt 重算值——
  * OTC 算价单源复用）；扣款托管=PlayerOrderPayment.escrowOrder（买家扣款+店账挂账+托管
  * entry 三写一体）；过期基准=主世界 gameTime+订单时长（escrowOrder 契约 F-448，维度
- * 独立休眠漂移面）。拆包确认（腿 2）=canUnpack 门→成品交付→settle→emit COMPLETED
- * （Router 入口 3 收益化+撤纸——双口幂等互不重复计账）；腿 3 退款=超时扫描/失败腿
- * 自持（WP3 落位，本类零涉）。原生 OTC 袋（无托管 entry）不拦=原样放行。</p>
+ * 独立休眠漂移面）。拆包确认（腿 2）=isActivePackage 识别门→canUnpack 门→店维可解析门
+ * （A3 拒拆——settle 前置读取，不可解析=条目保留走超时退款闭环）→FoodList 空档拒拆
+ * （D2——settle/emit/shrink 三不）→settle→成品交付→emit COMPLETED（shopLevel=店维；
+ * Router 入口 3=店账收益化+撤纸 cancel——双口幂等互不重复计账）；腿 3 退款=超时扫描/
+ * 失败腿自持（WP3 落位，本类零涉）。原生 OTC 袋（无托管 entry 或袋面维不符）不拦=原样
+ * 放行。</p>
  */
 public final class BellOrderRedirect {
 
@@ -88,8 +94,10 @@ public final class BellOrderRedirect {
     // ============ 腿 1：铃单提交改道（BellMenuItemMixin.useOn HEAD 调入）============
 
     /**
-     * useOn 改道口。返回 null=不拦截（回落前置原生铃线：未绑店菜单/OTC 总闸关/本店未
-     * 配对/客户端侧——四类原样放行面）；非 null=已改道（宿主以本结果短路原生路径）。
+     * useOn 改道口。返回 null=不拦截（回落前置原生铃线：客户端/未绑店菜单/OTC 总闸关/
+     * <b>非订单铃点击</b>/本店未配对——五类原样放行面；非订单铃回落=原生 FAIL+清菜单+
+     * 提示，C1/F-8230 恢复原生「点的是订单铃」前置防任意方块右击产单扣款）；非 null=
+     * 已改道（宿主以本结果短路原生路径）。
      */
     @Nullable
     public static InteractionResult handleUseOn(UseOnContext context) {
@@ -98,6 +106,11 @@ public final class BellOrderRedirect {
             return null; // 客户端预测回落原生（原生 useOn 动作体=ServerPlayer 门内，客户端空转）
         }
         if (!OtcCompat.LOADED) {
+            return null;
+        }
+        // C1（F-8230）：非订单铃=回落原生（原生 :79-86 同款判据——任意方块右击不再触发
+        // 产单/算价/扣款/插纸链；getBlockEntity 对玩家正点击的已载区块无同步加载面）
+        if (!(level.getBlockEntity(context.getClickedPos()) instanceof OrderBellBlockEntity)) {
             return null;
         }
         ItemStack stack = context.getItemInHand();
@@ -119,7 +132,7 @@ public final class BellOrderRedirect {
      */
     private static InteractionResult redirect(ServerLevel level, ServerPlayer buyer, ItemStack stack,
                                               OrderMachineBlockEntity machine, BlockPos bellPos) {
-        LinkedHashMap<String, Integer> foods = extractFoods(BellMenuItem.getOrderEntries(stack));
+        LinkedHashMap<String, Integer> foods = extractFoods(level, bellPos, BellMenuItem.getOrderEntries(stack));
         if (foods.isEmpty()) {
             buyer.displayClientMessage(Component.translatable(
                     "message.business.order.empty").withStyle(ChatFormatting.RED), false);
@@ -196,10 +209,15 @@ public final class BellOrderRedirect {
 
     /**
      * 买家拆包确认（潜行+右键；V4.1 unpack :470-505 直迁裁形）。返回 false=非铃单袋
-     * （无托管 entry=原生袋放行不拦）；true=铃单袋已拦（可拆=拆包吞袋；不可拆=失效
-     * 消息+消费本次点击防过期袋被吃）。资金序：canUnpack 门→settle（托管 entry 幂等
-     * 移除）→成品交付→emit COMPLETED（Router 入口 3=店账收益化+撤纸 cancel——OTC emit
-     * 侧自带 listener 隔离+Router entryGuard 双兜底，外层再 try/ERROR 三防）。
+     * （isActivePackage 否=原生袋放行不拦——袋面维度匹配门）；true=铃单袋已拦（可拆=
+     * 拆包吞袋；不可拆=失效消息+消费本次点击防过期袋被吃）。资金序（R1-fix A/D 重排）：
+     * isActivePackage 识别（袋面维匹配）→canUnpack 门→店维可解析门（A3/F-8228：settle
+     * <b>前置读取</b> machineDim 解析 ServerLevel，不可解析=拒拆保条目走超时退款闭环
+     * ——settle 即删全局条目，删后再拒=条目亡逸）→FoodList 空档门（D2/F-8231：空/
+     * 坏 foods=拒拆三不——不结算不收益化不吞袋）→settle→成品交付→emit COMPLETED
+     * （shopLevel=条目 machineDim 解析维——R16 收口；Router 入口 3=店账收益化+撤纸
+     * cancel——OTC emit 侧自带 listener 隔离+Router entryGuard+completed-gate 托管门
+     * 三防，外层再 try/ERROR）。
      */
     public static boolean tryUnpackBellPackage(ServerLevel level, ServerPlayer buyer, ItemStack bag) {
         if (bag.isEmpty() || !buyer.isShiftKeyDown()) {
@@ -213,9 +231,10 @@ public final class BellOrderRedirect {
         if (orderId.isEmpty()) {
             return false;
         }
+        String bagDim = nbt.getString("order_machine.dimension");
         PlayerOrderPayment escrow = PlayerOrderPayment.get(level.getServer());
-        if (!escrow.hasActiveOrder(orderId)) {
-            return false; // 原生 OTC 袋（无托管 entry）=原样放行
+        if (!escrow.isActivePackage(orderId, bagDim)) {
+            return false; // 原生 OTC 袋（无托管 entry 或袋面维不符=跨维撞键误认领防线）=原样放行
         }
         long now = level.getServer().overworld().getGameTime();
         if (!escrow.canUnpack(orderId, now)) {
@@ -226,6 +245,32 @@ public final class BellOrderRedirect {
         if (nbt.getBoolean("PlayerUnpacked")) {
             return true; // 已拆幂等闸（同拍双触发防御——袋随首个拆包 shrink 消亡）
         }
+        // A3（F-8228）：emit world 收口前置——店维不可解析（machineDim 坏串/维度不在册）=
+        // 拒拆（settle 前置读取：settle 即删全局条目，删后再拒=条目亡逸；不 settle 不交付
+        // 不 shrink——托管条目原样保留，超时扫描退款腿自持=R2-fix D 既定闭环）
+        String machineDim = escrow.machineDimOf(orderId);
+        ServerLevel shopLevel = PlayerOrderPayment.levelByDim(level.getServer(), machineDim);
+        if (shopLevel == null) {
+            String key = RuntimeState.shopKey(machineDim, 0L) + "|unpack-dim-gone";
+            if (RuntimeState.get().shouldLog(key, level.getGameTime(), THROTTLE_INTERVAL_TICKS)) {
+                LOGGER.warn("[mrb] 铃单拆包店维不可解析（machineDim 坏串/维度不在册——拒拆保条目走退款闭环）：orderId={} dim={}",
+                        orderId, machineDim);
+            }
+            buyer.displayClientMessage(Component.translatable(
+                    "message.business.order.dim_mismatch").withStyle(ChatFormatting.RED), false);
+            return true;
+        }
+        // D2（F-8231）：settle 前校验拒拆——FoodList 空/坏档（上游打包面漂移信号）时
+        // 三不（不结算不收益化不吞袋）；条目保留→PACKED 态既有半退语义（超时扫描承接）
+        CompoundTag foodList = nbt.contains("FoodList", CompoundTag.TAG_COMPOUND)
+                ? nbt.getCompound("FoodList") : new CompoundTag();
+        if (foodList.getAllKeys().isEmpty()) {
+            LOGGER.error("[mrb] 铃单袋 FoodList 空/坏档（上游打包面漂移信号——拒拆走退款闭环）：orderId={} buyer={}",
+                    orderId, buyer.getGameProfile().getName());
+            buyer.displayClientMessage(Component.translatable(
+                    "message.business.order.package_corrupt").withStyle(ChatFormatting.RED), false);
+            return true;
+        }
         PlayerOrderPayment.Entry entry = escrow.settle(orderId);
         if (entry == null) {
             // 并发双拆防御面（canUnpack 与 settle 间理论不可达——同 tick 主线程串行）：
@@ -235,7 +280,6 @@ public final class BellOrderRedirect {
             return true;
         }
         // 成品交付（V4.1 :487-494 直迁：FoodList→买家背包，溢出掉脚下——R13 守恒）
-        CompoundTag foodList = nbt.getCompound("FoodList");
         for (String key : foodList.getAllKeys()) {
             ResourceLocation rl = ResourceLocation.tryParse(key);
             if (rl == null || !BuiltInRegistries.ITEM.containsKey(rl)) {
@@ -257,9 +301,11 @@ public final class BellOrderRedirect {
         DataCompat.set(bag, nbt);
         // 店主到账=emit COMPLETED（Router 入口 3：onOrderCompleted 挂账转收益+withdrawForMachine
         // 撤纸 cancel——双口幂等互不重复计账，PlayerOrderPayment.settle 只删托管条目）。
-        // emit 必须先于 shrink（emit 对空 stack 早退=跳过，OrderLifecycleApi.emit :32-39 实证）
+        // emit world=shopLevel（A4/F-8228：条目 machineDim 解析维——买家跨维拆包时店账/
+        // 撤纸/客位全命中正确店）；emit 必须先于 shrink（emit 对空 stack 早退=跳过，
+        // OrderLifecycleApi.emit :32-39 实证）
         try {
-            OrderLifecycleApi.emit(OrderLifecycleApi.Type.COMPLETED, level, buyer, bag);
+            OrderLifecycleApi.emit(OrderLifecycleApi.Type.COMPLETED, shopLevel, buyer, bag);
         } catch (Throwable t) {
             // 错误必须响：emit 三重兜底仍炸=上游漂移信号（店账挂账行滞留=超时扫描不达，
             // 手动对账面）——ERROR 留痕不停机
@@ -315,19 +361,36 @@ public final class BellOrderRedirect {
         return match;
     }
 
-    /** 选菜提取（OrderEntry→成品 id+份数；RecipeInfo.output=前置菜单成品成法单源——坏单条跳过+WARN 留痕）。 */
-    private static LinkedHashMap<String, Integer> extractFoods(List<OrderEntry> entries) {
+    /**
+     * 选菜提取（OrderEntry→成品 id+份数；RecipeInfo.output=前置菜单成品成法单源——坏单条
+     * 跳过+WARN 留痕。D3/F-8235：两处静默 continue 补节流 WARN（javadoc 承诺兑现——
+     * null/无菜/份数≤0=「条目无效跳过」；output 空=「条目无成品跳过」；键=extract-skip
+     * 节流；部分坏条=玩家选菜被静默删+按删后重算价的病灶除根）。
+     */
+    private static LinkedHashMap<String, Integer> extractFoods(ServerLevel level, BlockPos bellPos,
+                                                               List<OrderEntry> entries) {
         LinkedHashMap<String, Integer> foods = new LinkedHashMap<>();
         if (entries == null) {
             return foods;
         }
+        String throttleKey = RuntimeState.shopKey(level.dimension().location().toString(), bellPos.asLong())
+                + "|extract-skip";
+        int index = 0;
         for (OrderEntry entry : entries) {
             if (entry == null || entry.getEntry() == null || entry.getCount() <= 0) {
+                if (RuntimeState.get().shouldLog(throttleKey, level.getGameTime(), THROTTLE_INTERVAL_TICKS)) {
+                    LOGGER.warn("[mrb] 铃单选菜条目无效跳过（null/无菜/份数≤0）：index={} count={}",
+                            index, entry == null ? -1 : entry.getCount());
+                }
                 continue;
             }
             try {
                 ItemStack out = entry.getEntry().getInfo().output();
                 if (out.isEmpty()) {
+                    if (RuntimeState.get().shouldLog(throttleKey, level.getGameTime(), THROTTLE_INTERVAL_TICKS)) {
+                        LOGGER.warn("[mrb] 铃单选菜条目无成品跳过（菜单结构漂移）：index={} count={}",
+                                index, entry.getCount());
+                    }
                     continue;
                 }
                 ResourceLocation id = BuiltInRegistries.ITEM.getKey(out.getItem());
@@ -336,6 +399,7 @@ public final class BellOrderRedirect {
                 LOGGER.warn("[mrb] 铃单选菜条目解析失败（坏单条跳过——NBT 篡改或前置菜单结构漂移）：count={}",
                         entry.getCount(), bad);
             }
+            index++;
         }
         return foods;
     }

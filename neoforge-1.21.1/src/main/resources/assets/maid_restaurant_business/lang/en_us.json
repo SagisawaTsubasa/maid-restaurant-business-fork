@@ -8,5 +8,11 @@
   "message.business.order.package_invalid": "This order has expired or was already processed",
   "message.business.order.price_fail": "Cannot calculate the price, order failed",
   "message.business.order.unpacked": "Package received, shop credited: %1$s",
-  "message.business.order.refunded": "Order processed, refunded %1$s coins"
+  "message.business.order.refunded": "Order processed, refunded %1$s coins",
+  "message.business.order.dim_mismatch": "The order's shop dimension is unreachable; it will be refunded automatically",
+  "message.business.order.package_corrupt": "Package contents corrupted; it will be refunded automatically",
+  "message.business.collect.not_owner": "You are not the owner of this shop",
+  "message.business.collect.no_balance": "Nothing to collect yet",
+  "message.business.collect.collect_failed": "Collect failed (balance changed)",
+  "message.business.collect.collected": "Collected %1$s coins from meal fees"
 }

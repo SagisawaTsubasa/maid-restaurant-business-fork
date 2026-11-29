@@ -167,10 +167,12 @@ tasks.register('selfCheckV5Wp5', JavaExec) {
     mainClass = 'com.icewolf.maidrestaurant.business.adapter.ledger.SelfCheckV5Wp5'
     args "$rootDir/src/main/java",
          "$rootDir/src/main/resources/maid_restaurant_business.mixins.json",
-         "$rootDir/src/main/resources/assets/maid_restaurant_business/lang"
+         "$rootDir/src/main/resources/assets/maid_restaurant_business/lang",
+         "$rootDir/libs/ordertocook-1.3.6-neoforge1.21.1.jar"
     inputs.dir "$rootDir/src/main/java"
     inputs.file "$rootDir/src/main/resources/maid_restaurant_business.mixins.json"
     inputs.dir "$rootDir/src/main/resources/assets/maid_restaurant_business/lang"
+    inputs.file "$rootDir/libs/ordertocook-1.3.6-neoforge1.21.1.jar"
 }
 check.dependsOn 'selfCheckV5Wp5'
 

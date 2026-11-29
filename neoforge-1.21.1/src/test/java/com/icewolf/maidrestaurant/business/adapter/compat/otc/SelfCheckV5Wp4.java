@@ -152,6 +152,35 @@ public final class SelfCheckV5Wp4 {
         return false;
     }
 
+    /**
+     * 首个语句片段前禁提前 return（F-8226 随批清偿——kindOf 首部 {@code if(true)return null}
+     * 零区分力病灶：签名行后至首个 if 行之间不得出现 return 开头行，方法首部短路=七组
+     * if-return 对全部死码而既有相邻对/计数腿恒绿）。签名缺失=false（定位失败响面）。
+     */
+    private static boolean noEarlyReturnBefore(String src, String signatureLine, String firstStmtFrag) {
+        String[] lines = src.lines().toArray(String[]::new);
+        int sig = -1;
+        for (int i = 0; i < lines.length; i++) {
+            if (lines[i].trim().equals(signatureLine)) {
+                sig = i;
+                break;
+            }
+        }
+        if (sig < 0) {
+            return false;
+        }
+        for (int i = sig + 1; i < lines.length; i++) {
+            String t = lines[i].trim();
+            if (t.startsWith(firstStmtFrag)) {
+                return true;
+            }
+            if (t.startsWith("return")) {
+                return false;
+            }
+        }
+        return false;
+    }
+
     public static void main(String[] args) throws Exception {
         Path srcRoot = args.length > 0 ? Path.of(args[0]) : null;
         Path mixinsJson = args.length > 1 ? Path.of(args[1]) : null;
@@ -341,6 +370,8 @@ public final class SelfCheckV5Wp4 {
                         && countLines(storage, "return ShopBlockKind.SHELF;") == 1
                         && countLines(storage, "return ShopBlockKind.PLATE_SHELF;") == 1
                         && countLines(storage, "return ShopBlockKind.FOOD_PLATE;") == 1);
+        check("钉KINDS-NOEARLY kindOf 首部提前 return 禁形失守（F-8226 随批清偿——首部短路=七组 if-return 对全死码而相邻对/计数腿恒绿）",
+                noEarlyReturnBefore(storage, "public static ShopBlockKind kindOf(Block block) {", "if (block =="));
         check("钉KINDS-ledgerKey 单源方法缺失", hasExactLine(storage, "public String ledgerKey() {"));
         check("钉KINDS-次半判定缺失（F-7980 冰箱 UPPER 半）",
                 hasExactLine(storage, "&& state.getValue(RefrigeratorBlock.HALF) == DoubleBlockHalf.UPPER;"));
@@ -463,6 +494,10 @@ public final class SelfCheckV5Wp4 {
                 !translator.contains(".below()") && !translator.contains(".above()") && !translator.contains("pairingPos(machine"));
         check("钉WITHDRAW-NOID-GUARD 空 id 防御闸缺失（主题 J——withdrawForEvent 既有闸+withdrawForMachine 原语闸同文恰 2 处）",
                 countLines(translator, "if (orderId == null || orderId.isEmpty()) {") == 2);
+        check("钉WITHDRAW-NOID-GUARD-VENT 裸守卫相邻对失守（F-8227 随批清偿——withdrawForEvent if→return; 相邻，掏空体/删 return 即红）",
+                hasAdjacentPair(translator, "if (orderId == null || orderId.isEmpty()) {", "return;"));
+        check("钉WITHDRAW-NOID-GUARD-MACHINE 守卫体观测腿失守（F-8227 随批清偿——withdrawForMachine 守卫体 debugThrottled withdraw-no-id 恰 1，掏空守卫体即红）",
+                countLines(translator, "debugThrottled(level, machine.getBlockPos().asLong(), \"withdraw-no-id\",") == 1);
     }
 
     private static void pinEntry12(Path srcRoot) throws IOException {

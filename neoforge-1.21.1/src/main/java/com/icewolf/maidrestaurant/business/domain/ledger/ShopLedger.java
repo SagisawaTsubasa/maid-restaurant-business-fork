@@ -146,6 +146,11 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
         return earnings.collect(amount);
     }
 
+    /** 领取补偿回冲（J2/F-8239 发币失败补偿腿——与 {@link #collectEarnings} 对称门面）。 */
+    public void uncollectEarnings(long amount) {
+        earnings.uncollect(amount);
+    }
+
     /** 当前可领余额（已收益−已领取）。 */
     public long availableEarnings() {
         return earnings.available();
