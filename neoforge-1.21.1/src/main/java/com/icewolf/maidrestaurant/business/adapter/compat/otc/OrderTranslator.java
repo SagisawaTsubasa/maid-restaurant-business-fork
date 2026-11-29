@@ -109,7 +109,17 @@ public final class OrderTranslator {
                 continue;
             }
             ForkOrderPaper.PaperSpec spec = ForkOrderPaper.readSpec(paper);
-            if (spec != null && spec.hasExec() && spec.execPosLong() == execPosLong && spec.toFridge() == toFridge) {
+            if (spec == null) {
+                // T7/F-8249 坏纸臂：同键纸规格解析失败（缺幂等键/坏档）=拒刷防假成功
+                //（readSpec javadoc「调用方节流 WARN 禁静默装空单」承诺在本消费点兑现——
+                // 原直落刷新写 TAG_EXEC+return true=捕获报真而纸已死，下游 process 每轮
+                // 解析失败 WARN=纸永久不入池的病灶除根），等待 EXPIRED/核销兜底清理
+                warnThrottled(level, execPosLong, "capture-bad-paper",
+                        "同键配对纸规格解析失败（缺幂等键/坏档——拒刷防假成功，等 EXPIRED/核销兜底）：orderId={} exec={}",
+                        orderId, execPosLong);
+                return false;
+            }
+            if (spec.hasExec() && spec.execPosLong() == execPosLong && spec.toFridge() == toFridge) {
                 return false; // 同执行位同键=完全幂等（捕获路②在女仆动作点后双触发时的零动作臂）
             }
             CompoundTag tag = ItemData.get(paper);
@@ -210,13 +220,13 @@ public final class OrderTranslator {
 
     // ============ 内部面 ============
 
-    /** 定位链（施工定⑪）：纸面机字段直查（同维闸）→失败回退最近配对机（归属过渡裁决复用）。 */
+    /** 定位链（施工定⑪）：纸面机字段直查（同维闸+pos_long 精确 TAG_LONG——T7 随批①/F-7993 判型家规收尾，错型=字段面无效直落 nearestPairedMachine 既有兜底臂零新分支）→失败回退最近配对机（归属过渡裁决复用）。 */
     @Nullable
     private static RestaurantCoreBlockEntity resolveCore(ServerLevel level, ItemStack otcPaper, long execPosLong) {
         CompoundTag nbt = DataCompat.copy(otcPaper);
         OrderMachineBlockEntity machine = null;
         if (nbt != null && nbt.contains("order_machine.dimension")
-                && nbt.contains("order_machine.pos_long", CompoundTag.TAG_ANY_NUMERIC)) {
+                && nbt.contains("order_machine.pos_long", CompoundTag.TAG_LONG)) {
             String paperDim = nbt.getString("order_machine.dimension");
             if (paperDim.equals(level.dimension().location().toString())) {
                 BlockPos machinePos = BlockPos.of(nbt.getLong("order_machine.pos_long"));

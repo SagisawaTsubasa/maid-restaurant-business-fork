@@ -15,6 +15,7 @@ import com.mastermarisa.maid_restaurant.data.restaurant.RestaurantKey;
 import com.mastermarisa.maid_restaurant.item.BellMenuItem;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -28,6 +29,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
@@ -60,8 +62,9 @@ import org.slf4j.LoggerFactory;
  *
  * <p>资金面（乙方案三腿腿 1）：价格=覆写后 Prestige（recalcPrestigeFromNbt 重算值——
  * OTC 算价单源复用）；扣款托管=PlayerOrderPayment.escrowOrder（买家扣款+店账挂账+托管
- * entry 三写一体）；过期基准=主世界 gameTime+订单时长（escrowOrder 契约 F-448，维度
- * 独立休眠漂移面）。拆包确认（腿 2）=isActivePackage 识别门→canUnpack 门→店维可解析门
+ * entry 三写一体）；过期基准=纸面 ExpiryTick 直读（店维钟——R2 F-8246 收口，与 OTC 单
+ * 过期同源同刻，取代 V4.1 F-448 主世界钟契约；<=0=拒单零扣款）。拆包确认（腿 2）=
+ * isActivePackage 识别门→canUnpack 门→店维可解析门
  * （A3 拒拆——settle 前置读取，不可解析=条目保留走超时退款闭环）→FoodList 空档拒拆
  * （D2——settle/emit/shrink 三不）→settle→成品交付→emit COMPLETED（shopLevel=店维；
  * Router 入口 3=店账收益化+撤纸 cancel——双口幂等互不重复计账）；腿 3 退款=超时扫描/
@@ -71,13 +74,6 @@ import org.slf4j.LoggerFactory;
 public final class BellOrderRedirect {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("mrb/BellOrderRedirect");
-
-    /**
-     * 铃单订单时长（tick）——OrderGenerator.generateWalkInOrder :47 durationTicks=12000L
-     * 硬编码（walk-in 档 urgent 恒真），escrow 过期基准按同时长+主世界时钟重算（F-448）。
-     * shortcut: 若 OTC 未来开放时长参数面，改读订单 ExpiryTick 差值
-     */
-    private static final long ORDER_DURATION_TICKS = 12000L;
 
     private static final long THROTTLE_INTERVAL_TICKS = 1200L;
 
@@ -95,9 +91,11 @@ public final class BellOrderRedirect {
 
     /**
      * useOn 改道口。返回 null=不拦截（回落前置原生铃线：客户端/未绑店菜单/OTC 总闸关/
-     * <b>非订单铃点击</b>/本店未配对——五类原样放行面；非订单铃回落=原生 FAIL+清菜单+
-     * 提示，C1/F-8230 恢复原生「点的是订单铃」前置防任意方块右击产单扣款）；非 null=
-     * 已改道（宿主以本结果短路原生路径）。
+     * <b>非订单铃点击</b>/本店真未配对〔解析三态 UNPAIRED——零匹配且零店键关联候选〕——
+     * 原样放行面；非订单铃回落=原生 FAIL+清菜单+提示，C1/F-8230 恢复原生「点的是订单铃」
+     * 前置防任意方块右击产单扣款）；解析 BLOCKED（多匹配歧义/店键关联候选在册而配对机
+     * 不可解析——含配对翻新窗与机 BE 异常面）=FAIL+machine_unreachable 提示（付费线
+     * 拒绝非静默免费，R3-fix T4/F-8244）；UNIQUE=已改道（宿主以本结果短路原生路径）。
      */
     @Nullable
     public static InteractionResult handleUseOn(UseOnContext context) {
@@ -118,11 +116,17 @@ public final class BellOrderRedirect {
         if (restaurant == null || restaurant.isEmpty()) {
             return null; // 未绑店菜单=纯前置面
         }
-        OrderMachineBlockEntity machine = resolvePairedMachine((ServerLevel) level, restaurant);
-        if (machine == null) {
-            return null; // 本店未配对=纯前置铃免费（全桥总开关，静默放行=规格口径）
+        MachineResolution resolution = resolvePairedMachine((ServerLevel) level, restaurant);
+        if (resolution.kind() == Resolution.BLOCKED) {
+            // T4/F-8244：已配对/歧义店=FAIL+玩家可见提示（付费线拒绝——禁静默放行原生免费铃）
+            buyer.displayClientMessage(Component.translatable(
+                    "message.business.order.machine_unreachable").withStyle(ChatFormatting.RED), false);
+            return InteractionResult.FAIL;
         }
-        return redirect((ServerLevel) level, buyer, stack, machine, context.getClickedPos());
+        if (resolution.machine() == null) {
+            return null; // 本店真未配对（UNPAIRED）=纯前置铃免费（全桥总开关，静默放行=规格口径）
+        }
+        return redirect((ServerLevel) level, buyer, stack, resolution.machine(), context.getClickedPos());
     }
 
     /**
@@ -187,7 +191,17 @@ public final class BellOrderRedirect {
         nbt.putInt("Prestige", price);
         DataCompat.set(order, nbt);
         // 扣款托管（腿 1——买家扣款+店账挂账+托管 entry；false=余额不足/重复单/挂账拒）
-        long expiry = level.getServer().overworld().getGameTime() + ORDER_DURATION_TICKS;
+        // T5/F-8246：过期基准=纸面 ExpiryTick 直读（OrderGenerator :61 putLong——店维钟
+        // spawnTick+12000，与 OTC 单过期同源同刻，宽限魔数不再需要）；<=0=上游漂移/坏纸
+        // 拒单零扣款（禁回落 overworld+12000 装正常——错误必须响；镜像产单失败臂形态）
+        long expiry = nbt.getLong("ExpiryTick");
+        if (expiry <= 0) {
+            LOGGER.error("[mrb] 铃单产单纸面 ExpiryTick 非法（<=0，上游漂移/坏纸信号——拒单零扣款）：orderId={} expiry={}",
+                    orderId, expiry);
+            buyer.displayClientMessage(Component.translatable(
+                    "message.business.order.price_fail").withStyle(ChatFormatting.RED), false);
+            return InteractionResult.FAIL;
+        }
         if (!PlayerOrderPayment.escrowOrder(level, buyer, orderId, price, 0, machine, expiry)) {
             buyer.displayClientMessage(Component.translatable(
                     "message.business.order.not_enough_money", price).withStyle(ChatFormatting.RED), false);
@@ -210,11 +224,14 @@ public final class BellOrderRedirect {
     /**
      * 买家拆包确认（潜行+右键；V4.1 unpack :470-505 直迁裁形）。返回 false=非铃单袋
      * （isActivePackage 否=原生袋放行不拦——袋面维度匹配门）；true=铃单袋已拦（可拆=
-     * 拆包吞袋；不可拆=失效消息+消费本次点击防过期袋被吃）。资金序（R1-fix A/D 重排）：
-     * isActivePackage 识别（袋面维匹配）→canUnpack 门→店维可解析门（A3/F-8228：settle
-     * <b>前置读取</b> machineDim 解析 ServerLevel，不可解析=拒拆保条目走超时退款闭环
-     * ——settle 即删全局条目，删后再拒=条目亡逸）→FoodList 空档门（D2/F-8231：空/
-     * 坏 foods=拒拆三不——不结算不收益化不吞袋）→settle→成品交付→emit COMPLETED
+     * 拆包吞袋；不可拆=失效消息+消费本次点击防过期袋被吃）。资金序（R1-fix A/D 重排；
+     * R3-fix T2 交付表前置）：isActivePackage 识别（袋面维匹配）→canUnpack 门→店维可
+     * 解析门（A3/F-8228：settle <b>前置读取</b> machineDim 解析 ServerLevel，不可解析=
+     * 拒拆保条目走超时退款闭环——settle 即删全局条目，删后再拒=条目亡逸）→FoodList
+     * 交付表构建校验（D2/F-8231+T2/F-8242：settle 前逐条精确校验——键可解析+TAG_INT
+     * 判型+份数&gt;0+物品注册在册，任何坏条=整袋拒拆三不——不结算不收益化不吞袋；
+     * 部分交付=买家少拿且无观测故不做跳过坏条交付好条）→settle→成品交付（按表）→
+     * emit COMPLETED
      * （shopLevel=条目 machineDim 解析维——R16 收口；Router 入口 3=店账收益化+撤纸
      * cancel——OTC emit 侧自带 listener 隔离+Router entryGuard+completed-gate 托管门
      * 三防，外层再 try/ERROR）。
@@ -236,8 +253,7 @@ public final class BellOrderRedirect {
         if (!escrow.isActivePackage(orderId, bagDim)) {
             return false; // 原生 OTC 袋（无托管 entry 或袋面维不符=跨维撞键误认领防线）=原样放行
         }
-        long now = level.getServer().overworld().getGameTime();
-        if (!escrow.canUnpack(orderId, now)) {
+        if (!escrow.canUnpack(orderId, level.getServer())) {
             buyer.displayClientMessage(Component.translatable(
                     "message.business.order.package_invalid").withStyle(ChatFormatting.RED), false);
             return true;
@@ -260,11 +276,28 @@ public final class BellOrderRedirect {
                     "message.business.order.dim_mismatch").withStyle(ChatFormatting.RED), false);
             return true;
         }
-        // D2（F-8231）：settle 前校验拒拆——FoodList 空/坏档（上游打包面漂移信号）时
-        // 三不（不结算不收益化不吞袋）；条目保留→PACKED 态既有半退语义（超时扫描承接）
+        // D2（F-8231）+R3-fix T2/F-8242：settle 前构建已验证交付表——FoodList 逐条精确校验
+        // （键可解析+TAG_INT 精确判型+份数>0+物品注册在册—— getInt 跨型截断/零值/未注册
+        //  静默过门病灶除根），任何坏条=整袋拒拆三不（不结算不收益化不吞袋；不做「跳过坏条
+        //  交付好条」——拆包是资金结算面，部分交付=买家少拿且无观测；拒拆保条目走退款闭环）；
+        // 表空=同臂拒拆（上游打包面漂移信号）
         CompoundTag foodList = nbt.contains("FoodList", CompoundTag.TAG_COMPOUND)
                 ? nbt.getCompound("FoodList") : new CompoundTag();
-        if (foodList.getAllKeys().isEmpty()) {
+        LinkedHashMap<Item, Integer> deliveryTable = new LinkedHashMap<>();
+        for (String key : foodList.getAllKeys()) {
+            ResourceLocation rl = ResourceLocation.tryParse(key);
+            if (rl == null || !foodList.contains(key, CompoundTag.TAG_INT)
+                    || foodList.getInt(key) <= 0
+                    || !BuiltInRegistries.ITEM.containsKey(rl)) {
+                LOGGER.error("[mrb] 铃单袋 FoodList 值域/判型坏档（键不可解析/非精确 INT/份数<=0/物品未注册——整袋拒拆走退款闭环）：orderId={} buyer={} badKey={}",
+                        orderId, buyer.getGameProfile().getName(), key);
+                buyer.displayClientMessage(Component.translatable(
+                        "message.business.order.package_corrupt").withStyle(ChatFormatting.RED), false);
+                return true;
+            }
+            deliveryTable.put(BuiltInRegistries.ITEM.get(rl), foodList.getInt(key));
+        }
+        if (deliveryTable.isEmpty()) {
             LOGGER.error("[mrb] 铃单袋 FoodList 空/坏档（上游打包面漂移信号——拒拆走退款闭环）：orderId={} buyer={}",
                     orderId, buyer.getGameProfile().getName());
             buyer.displayClientMessage(Component.translatable(
@@ -279,17 +312,11 @@ public final class BellOrderRedirect {
                     orderId, buyer.getGameProfile().getName());
             return true;
         }
-        // 成品交付（V4.1 :487-494 直迁：FoodList→买家背包，溢出掉脚下——R13 守恒）
-        for (String key : foodList.getAllKeys()) {
-            ResourceLocation rl = ResourceLocation.tryParse(key);
-            if (rl == null || !BuiltInRegistries.ITEM.containsKey(rl)) {
-                continue;
-            }
-            int count = foodList.getInt(key);
-            if (count <= 0) {
-                continue;
-            }
-            ItemStack give = new ItemStack(BuiltInRegistries.ITEM.get(rl), count);
+        // 成品交付（V4.1 :487-494 直迁：已验证交付表→买家背包，溢出掉脚下——R13 守恒；
+        // 表内条目全部验证过=循环无静默 continue 分支，delivered==0 结构性不可达——
+        // 前提=insertItemStacked 溢出掉脚恒交付，施工前提复核项）
+        for (Map.Entry<Item, Integer> tableEntry : deliveryTable.entrySet()) {
+            ItemStack give = new ItemStack(tableEntry.getKey(), tableEntry.getValue());
             ItemStack rem = ItemHandlerHelper.insertItemStacked(
                     new InvWrapper(buyer.getInventory()), give, false);
             if (!rem.isEmpty()) {
@@ -324,23 +351,36 @@ public final class BellOrderRedirect {
     // ============ 内部面 ============
 
     /**
-     * 店机解析（RestaurantKey→配对机；同维在册机扫描 core.getRestaurant 精确匹配+otc_paired
-     * 门——铃→店关系经 RestaurantKey 值相等，与铃块位置无关）。多匹配=归属歧义 WARN 拒
-     * （R2-fix A 宁丢不误写同族——改道会写该店资金面，歧义面禁自选）；零匹配=null（调用方
-     * 原样放行）。
+     * 店机解析三态（T4/F-8244 R3-fix——OtcFaces.MachineResolve 同构先例形态）：UNIQUE=
+     * 恰一台配对机（改道）；BLOCKED=归属歧义（matches&gt;1，R2-fix A 宁丢不误写同族——
+     * 改道会写该店资金面禁自选）或零配对匹配但店键关联候选在册（计票=core 已载且
+     * core.getRestaurant 匹配的在册机器位，无论 otc_paired 是否置位——精确覆盖窗口三
+     * 配对翻新+把核心在位而机 BE 异常变体一并覆盖）；UNPAIRED=零匹配且零候选（真未配对
+     * ——调用方 null 放行原生免费=全桥总开关语义保持）。已知边界（登记 WP6'，随
+     * handleUseOn javadoc 同口径）：机器/核心区块卸载或心跳未回填窗内（core 不可查）
+     * 无法静态区分「已配对」与「从未配对」=UNPAIRED 放行残留——精确闭环需配对历史
+     * 持久登记（结构扩展超本轮范围）。shortcut: 配对历史登记落地时改候选判据消两窗。
      */
-    @Nullable
-    private static OrderMachineBlockEntity resolvePairedMachine(ServerLevel level, RestaurantKey restaurant) {
+    private static MachineResolution resolvePairedMachine(ServerLevel level, RestaurantKey restaurant) {
         String dimension = level.dimension().location().toString();
         OrderMachineBlockEntity match = null;
         int matches = 0;
+        int candidates = 0;
         for (Long machinePosLong : RuntimeState.get().machinePositionsIn(dimension)) {
             BlockPos machinePos = BlockPos.of(machinePosLong);
-            if (!level.isLoaded(machinePos)
-                    || !(level.getBlockEntity(machinePos) instanceof OrderMachineBlockEntity machine)) {
+            if (!level.isLoaded(machinePos)) {
                 continue;
             }
-            if (!(level.getBlockEntity(OtcPairing.corePosOf(machinePos)) instanceof RestaurantCoreBlockEntity core)
+            // 店键关联候选计票（T4/F-8244——无论 otc_paired 是否置位+无论机 BE 是否有效：
+            // core 在位且店键匹配=该店确有在册机器位；窗口三配对翻新/机 BE 异常面落
+            // BLOCKED 不免单。此计票行禁挪到 matches 判定后——钉P6n 序锚守面）
+            RestaurantCoreBlockEntity core = level.getBlockEntity(OtcPairing.corePosOf(machinePos))
+                    instanceof RestaurantCoreBlockEntity c ? c : null;
+            if (core != null && restaurant.equals(core.getRestaurant())) {
+                candidates++;
+            }
+            if (!(level.getBlockEntity(machinePos) instanceof OrderMachineBlockEntity machine)
+                    || core == null
                     || !core.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED)) {
                 continue;
             }
@@ -353,13 +393,37 @@ public final class BellOrderRedirect {
         if (matches > 1) {
             String key = RuntimeState.shopKey(dimension, restaurant.owner().hashCode()) + "|bell-multi-machine";
             if (RuntimeState.get().shouldLog(key, level.getGameTime(), THROTTLE_INTERVAL_TICKS)) {
-                LOGGER.warn("[mrb] 铃单店机解析歧义（同店键 {} 台配对机在册，拒改道防错店）：restaurant={} dim={}",
+                LOGGER.warn("[mrb] 铃单店机解析歧义（同店键 {} 台配对机在册——FAIL 拒改道防错店，付费线拒绝非免费）：restaurant={} dim={}",
                         matches, restaurant.name(), dimension);
             }
-            return null;
+            return new MachineResolution(null, Resolution.BLOCKED);
         }
-        return match;
+        if (match != null) {
+            return new MachineResolution(match, Resolution.UNIQUE);
+        }
+        if (candidates > 0) {
+            // 零配对匹配但关联候选在册=已配对店当前不可解析（窗口三配对翻新/机 BE 异常/
+            // 心跳未回填面）——FAIL+玩家可见提示，禁静默免单（T4/F-8244）
+            String key = RuntimeState.shopKey(dimension, restaurant.owner().hashCode()) + "|bell-unresolvable";
+            if (RuntimeState.get().shouldLog(key, level.getGameTime(), THROTTLE_INTERVAL_TICKS)) {
+                LOGGER.warn("[mrb] 铃单店机解析不可达（店键关联候选 {} 位在册而配对机不可解析——FAIL 拒改道，窗口三免单残留已堵）：restaurant={} dim={}",
+                        candidates, restaurant.name(), dimension);
+            }
+            return new MachineResolution(null, Resolution.BLOCKED);
+        }
+        return new MachineResolution(null, Resolution.UNPAIRED);
     }
+
+    /**
+     * 解析三态结果（T4/F-8244——OtcFaces.MachineResolve 同构先例形态）：machine=null 时
+     * kind 区分 BLOCKED（拒绝+提示）与 UNPAIRED（null 放行原生免费）——原 null 单值把
+     * 「未配对」与「配对但不可解析」两种语义迥异的出口压成一态的病灶除根。
+     */
+    private record MachineResolution(@Nullable OrderMachineBlockEntity machine, Resolution kind) {
+    }
+
+    /** 解析三态种：UNIQUE=恰一台改道；BLOCKED=歧义/关联候选在册而不可解析（FAIL+提示）；UNPAIRED=真未配对（null 放行）。 */
+    private enum Resolution { UNIQUE, BLOCKED, UNPAIRED }
 
     /**
      * 选菜提取（OrderEntry→成品 id+份数；RecipeInfo.output=前置菜单成品成法单源——坏单条

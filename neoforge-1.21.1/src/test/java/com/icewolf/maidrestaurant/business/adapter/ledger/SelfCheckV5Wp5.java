@@ -23,9 +23,11 @@ import net.minecraft.nbt.CompoundTag;
  *
  * <p>防护面如实声明（R21，R1-fix G 主题升级后逐钉口径）：本钉覆盖 ①F-9090 修复面=
  * <b>行为钉</b>（ShopLedger.escrowEarnings put-once：首挂成真/二挂拒/二挂不叠账）+<b>源钉</b>
- * （escrowOrder 捕获臂行序+J1 createOrder 双臂序）；②托管活动门行为钉（hasActiveOrder 四态
- * 矩阵+<b>isActivePackage 袋面维匹配矩阵</b> A5/F-8228：ORDER+维配真/维不配假/无单假/
- * settle 后假——跨维撞键误认领防线；machineDimOf 维度读取）；③三截断网关源钉（truncateOtcPayout
+ * （escrowOrder 捕获臂行序+J1 createOrder 双臂序）；②托管活动门行为钉（R3-fix T1×T6/F-8247
+ * 缺口①重构：<b>hasEscrowEntry 全态矩阵</b> F-8241——ORDER/PACKED/pending+维配真/无单假/
+ * 维不配假/settle 后假+<b>isActivePackage 活动态矩阵</b> A5/F-8228 补三格：PACKED 真/pending
+ * 假/settle(pending)==null 拒收——删态判据全钉仍绿病灶除根；machineDimOf 维度读取；canUnpack
+ * 形态 B 源钉+scanExpired 条目维钟接线 T5/F-8246）；③三截断网关源钉（truncateOtcPayout
  * 直吞臂先行+幂等表直记+标脏+<b>P3b/P3c 序断言极性钉死</b> G1/F-8234：unroutable↔record
  * 区间首个 return false 且无 return true、同单重复拒后 return true——两反向臂互换/取反即红；
  * machineByNbt 精确 TAG_LONG+负向禁形 TAG_ANY_NUMERIC+身份核序 H1/F-8238）；④三截断宿主源钉
@@ -53,8 +55,9 @@ import net.minecraft.nbt.CompoundTag;
  * collectEarnings→拆币发放端到端、护栏异常放行的运行期证明、jar 字节包含≠方法表语义解析
  * （防同名字段混淆不足——残余=审查轮反编译语义核）。</p>
  *
- * <p>红变异逐钉命名（R20；R23 副本制）：P1m=escrow put-once 退回 merge-sum；P2m=hasActiveOrder
- * 删态判据；P2n=isActivePackage 删维匹配腿（跨维误认领复活）；P3m=直吞臂挪后/删标脏/删配对门；
+ * <p>红变异逐钉命名（R20；R23 副本制）：P1m=escrow put-once 退回 merge-sum；P2m=entryInDim
+ * 删维腿（维不配格红）；P2n=hasEscrowEntry 误复用活动态判据（pending 真格红）；P2m4=
+ * isActivePackage 删态判据（PACKED/pending 格红——F-8247 缺口①）；P3m=直吞臂挪后/删标脏/删配对门；
  * P3n=P3b 区间 return false→true（不可路由变吞付）/P3o=同单重复拒 return true→false/
  * P3p=两臂互换；P3q=TAG_LONG 退回 ANY_NUMERIC/P3r=删身份核行；P3s=giveCoinsLongSafe 退 void；
  * P4m=删任一 @WrapOperation/回植 finishUsingItem；P4n=删任一抑制锚（注解计数失守）/
@@ -105,6 +108,7 @@ public final class SelfCheckV5Wp5 {
         pinBoxMixin(boxMixin);
         pinRedirect(redirect, bellMixin);
         pinRouterPacked(router);
+        pinRefunds(srcRoot.resolve("com/icewolf/maidrestaurant/business/adapter/ledger/PlayerRefunds.java"), payment);
         pinRegistration(wire, collectNet, bridge, mainCls, mixinsJson, screenMixin, invoker, collectClient);
         pinLang(langDir, collectNet);
         pinOtcJar(otcJar);
@@ -160,18 +164,27 @@ public final class SelfCheckV5Wp5 {
 
     // ============ 钉P2：hasActiveOrder/isActivePackage 活动门行为 ============
 
-    /** P2m 变异：hasActiveOrder 删态判据（恒 true/恒 false）→ 矩阵失守即红；P2n=isActivePackage 删维匹配腿。 */
+    /**
+     * R3-fix T1×T6 重构（F-8241+F-8247 缺口①）：hasActiveOrder 删除后矩阵迁移——hasEscrowEntry
+     * 全态矩阵+isActivePackage 活动态矩阵补三格（PACKED 真/pending 假/settle(pending)==null）
+     * ——删 isActivePackage 态判据全钉仍绿病灶除根。P2m 变异=entryInDim 删维腿→维不配格红；
+     * P2n 变异=hasEscrowEntry 误复用活动态判据→pending 真格红；P2m4 变异=isActivePackage 删
+     * 态判据→PACKED/pending 格红；P2q 变异=scanExpired 退回全局 now→序红。
+     */
     private static void pinActiveGate(Path payment) throws IOException {
         PlayerOrderPayment escrow = new PlayerOrderPayment();
         escrow.createOrder("wp5-ao", 100, 0, TEST_BUYER, "Alice", 123L, "minecraft:overworld", 500L);
-        if (!escrow.hasActiveOrder("wp5-ao")) {
-            VIOLATIONS.add("钉P2a hasActiveOrder ORDER 态未识别");
+        // hasEscrowEntry 全态矩阵（T1/F-8241——存在+维配，含 pending；P2a/P2b/P2c）
+        if (!escrow.hasEscrowEntry("wp5-ao", "minecraft:overworld")) {
+            VIOLATIONS.add("钉P2a hasEscrowEntry ORDER+维配未识别（全态判据失守）");
         }
-        if (escrow.hasActiveOrder("wp5-none")) {
-            VIOLATIONS.add("钉P2b hasActiveOrder 无单误真");
+        if (escrow.hasEscrowEntry("wp5-none", "minecraft:overworld")) {
+            VIOLATIONS.add("钉P2b hasEscrowEntry 无单误真");
         }
-        // 钉P2i/P2j/P2k（A5/F-8228 isActivePackage 袋面维匹配行为矩阵——跨维撞键误认领防线；
-        // P2n 变异=删维匹配腿 → 维不配误真即红）
+        if (escrow.hasEscrowEntry("wp5-ao", "minecraft:the_nether")) {
+            VIOLATIONS.add("钉P2c hasEscrowEntry 维不配误真（T1/F-8245 维度门失守——entryInDim 维腿删除变异即红）");
+        }
+        // isActivePackage 活动态矩阵（A5/F-8228 保持——跨维撞键误认领防线；P2i/P2j/P2k）
         if (!escrow.isActivePackage("wp5-ao", "minecraft:overworld")) {
             VIOLATIONS.add("钉P2i isActivePackage ORDER+维配未识别");
         }
@@ -181,54 +194,82 @@ public final class SelfCheckV5Wp5 {
         if (escrow.isActivePackage("wp5-none", "minecraft:overworld")) {
             VIOLATIONS.add("钉P2k isActivePackage 无单误真");
         }
-        // 钉P2l/P2m（A2/F-8228 machineDimOf 维度读取——settle 前置读取出口）
+        // machineDimOf 维度读取（A2/F-8228 settle 前置读取出口；P2l/P2m2）
         if (!"minecraft:overworld".equals(escrow.machineDimOf("wp5-ao"))) {
             VIOLATIONS.add("钉P2l machineDimOf 维度读取失守（条目 machineDim 未达）");
         }
         if (escrow.machineDimOf("wp5-none") != null) {
-            VIOLATIONS.add("钉P2m machineDimOf 无单非 null（A3 拒拆臂前置读取面失守）");
+            VIOLATIONS.add("钉P2m2 machineDimOf 无单非 null（A3 拒拆臂前置读取面失守）");
         }
-        escrow.markPacked("wp5-ao");
-        if (!escrow.hasActiveOrder("wp5-ao")) {
-            VIOLATIONS.add("钉P2c hasActiveOrder PACKED 态未识别");
+        // PACKED 真/pending 假两格（T6 缺口①——原 P2h 只锚 machineDim.equals，删态判据全钉仍绿病灶除根）
+        escrow.markPacked("wp5-ao", "minecraft:overworld");
+        if (!escrow.isActivePackage("wp5-ao", "minecraft:overworld")) {
+            VIOLATIONS.add("钉P2c2 isActivePackage PACKED 态未识别（活动态判据判别力缺口——F-8247①）");
         }
-        if (!escrow.canUnpack("wp5-ao", 499L)) {
-            VIOLATIONS.add("钉P2d canUnpack 拆包门联动失守（PACKED+未过期应真）");
-        }
-        PlayerOrderPayment.Entry settled = escrow.settle("wp5-ao");
-        if (settled == null) {
-            VIOLATIONS.add("钉P2e settle 拆包确认未返条目");
-        }
-        if (escrow.hasActiveOrder("wp5-ao")) {
-            VIOLATIONS.add("钉P2f settle 后标记袋残留误识别（防误拆面失守）");
-        }
-        if (escrow.isActivePackage("wp5-ao", "minecraft:overworld")) {
-            VIOLATIONS.add("钉P2f2 settle 后 isActivePackage 误真（B2 托管门「拆包后门不过」前提失守）");
-        }
-        check("钉P2g hasActiveOrder 方法体态判据缺失（ORDER/PACKED 两态行）",
+        // 源钉+行为格：canUnpack 形态 B（T5/F-8246——STATE_PACKED 门+levelByDim 条目维；
+        // server=null→维度不在册让位臂=true=「PACKED 才让位」状态门可测；ORDER 态=状态门 false；
+        // 须在 settle 前调——settle 删全局条目后 canUnpack 恒 false）
+        check("钉P2d canUnpack 方法体失守（T5 形态 B——STATE_PACKED 门+levelByDim 条目维取钟）",
                 containsFragment(methodBodyOrEmpty(payment,
-                        "    public boolean hasActiveOrder(String orderId) {"), "STATE_ORDER")
+                        "    public boolean canUnpack(String orderId, MinecraftServer server) {"), "STATE_PACKED")
                         && containsFragment(methodBodyOrEmpty(payment,
-                        "    public boolean hasActiveOrder(String orderId) {"), "STATE_PACKED"));
-        check("钉P2h isActivePackage 方法体维匹配判据缺失（machineDim.equals 行——A5/F-8228 单源判据）",
-                containsFragment(methodBodyOrEmpty(payment,
-                        "    public boolean isActivePackage(String orderId, String bagDim) {"), "e.machineDim.equals(bagDim)"));
-
-        // 钉P2h2（M39 变异区分力前提——R25 同族）：pending 态条目=非活动。load 路径构造
-        // STATE_REFUND_FULL_PENDING 条目（e!=null 退化形态在此必红——退款待联动期不可拆）
+                        "    public boolean canUnpack(String orderId, MinecraftServer server) {"), "levelByDim(server, e.machineDim)"));
+        PlayerOrderPayment orderEntry = new PlayerOrderPayment();
+        orderEntry.createOrder("wp5-cu", 50, 0, TEST_BUYER, "Alice", 123L, "minecraft:overworld", 500L);
+        if (orderEntry.canUnpack("wp5-cu", null)) {
+            VIOLATIONS.add("钉P2d2 canUnpack ORDER 态误真（状态门失守——PACKED 才可拆/让位）");
+        }
+        if (!escrow.canUnpack("wp5-ao", null)) {
+            VIOLATIONS.add("钉P2d3 canUnpack PACKED+维度不在册未让位（A3 dim_mismatch 终结臂前提失守）");
+        }
+        // pending 格：load 路径构造 STATE_REFUND_FULL_PENDING 条目（退款待联动期不可拆不可再入账）
         CompoundTag pendingRoot = new CompoundTag();
         CompoundTag pendingAll = new CompoundTag();
         CompoundTag pe = new CompoundTag();
         pe.putInt("amount", 30);
         pe.putUUID("buyer", TEST_BUYER);
         pe.putInt("state", PlayerOrderPayment.STATE_REFUND_FULL_PENDING);
+        pe.putString("machineDim", "minecraft:overworld");
         pe.putLong("expiry", 900L);
         pendingAll.put("wp5-pend", pe);
         pendingRoot.put("entries", pendingAll);
         PlayerOrderPayment loadedPending = PlayerOrderPayment.load(pendingRoot, null);
-        if (loadedPending.hasActiveOrder("wp5-pend")) {
-            VIOLATIONS.add("钉P2h2 pending 态条目误识别为活动（退款待联动期不应可拆）");
+        if (loadedPending.isActivePackage("wp5-pend", "minecraft:overworld")) {
+            VIOLATIONS.add("钉P2n2 isActivePackage pending 态误真（活动态判据缺口——F-8247①）");
         }
+        if (!loadedPending.hasEscrowEntry("wp5-pend", "minecraft:overworld")) {
+            VIOLATIONS.add("钉P2h2 hasEscrowEntry pending 态未识别（全态判据失守——F-8241 托管门前提；误复用活动态判据变异即红）");
+        }
+        // settle(pending)==null 格（T6 缺口①第三格——pending 条目被结算吞店账 escrow 行防线）
+        if (loadedPending.settle("wp5-pend") != null) {
+            VIOLATIONS.add("钉P2n3 settle(pending) 非拒收（pending 条目被结算吞店账 escrow 行——R2-fix E 布防失守）");
+        }
+        // settle 正常格+settle 后假格（防误拆面保持；P2e/P2f/P2f2）
+        if (escrow.settle("wp5-ao") == null) {
+            VIOLATIONS.add("钉P2e settle 拆包确认未返条目");
+        }
+        if (escrow.hasEscrowEntry("wp5-ao", "minecraft:overworld")) {
+            VIOLATIONS.add("钉P2f settle 后 hasEscrowEntry 误真（B2 托管门「拆包后门不过」前提失守）");
+        }
+        if (escrow.isActivePackage("wp5-ao", "minecraft:overworld")) {
+            VIOLATIONS.add("钉P2f2 settle 后 isActivePackage 误真（B2 托管门「拆包后门不过」前提失守）");
+        }
+        // 源钉：entryInDim 维腿单源（P2m 变异=删维腿→P2c 维不配格红）
+        check("钉P2g entryInDim 方法体维匹配判据缺失（machineDim.equals(dim) 行——T1/F-8245 单源判据）",
+                containsFragment(methodBodyOrEmpty(payment,
+                        "    private Entry entryInDim(String orderId, String dim) {"), "machineDim.equals(dim)"));
+        // 源钉：isActivePackage 活动态判据（P2m4 变异=删态判据→PACKED/pending 格红——F-8247① 判别力）
+        check("钉P2h isActivePackage 方法体活动态判据缺失（STATE_ORDER/STATE_PACKED 两态行——A5/F-8228）",
+                containsFragment(methodBodyOrEmpty(payment,
+                        "    public boolean isActivePackage(String orderId, String bagDim) {"), "STATE_ORDER")
+                        && containsFragment(methodBodyOrEmpty(payment,
+                        "    public boolean isActivePackage(String orderId, String bagDim) {"), "STATE_PACKED"));
+        // 源钉：scanExpired 条目维钟接线（T5/F-8246——P2q 变异=退回全局 now→序红）
+        List<String> scanBody = methodBody(payment, "    private static void scanExpired(MinecraftServer server) {");
+        int entryNow = scanBody == null ? -1 : indexOfFragment(scanBody, "levelByDim(server, e.machineDim)");
+        int nextActionCall = scanBody == null ? -1 : indexOfFragment(scanBody, "nextAction(e, entryNow)");
+        check("钉P2q 扫描条目维钟接线失守（T5/F-8246——levelByDim(条目维) 在 nextAction(e, entryNow) 之前；维度钟差漂移面回归禁形）",
+                entryNow >= 0 && nextActionCall >= 0 && entryNow < nextActionCall);
     }
 
     // ============ 钉P3：结算网关源钉 ============
@@ -320,13 +361,16 @@ public final class SelfCheckV5Wp5 {
      * P4o=suppress 门行下沉；P4p=删 catch；P4q=catch 内 original.call 换 return。
      */
     private static void pinBagMixin(Path bagMixin) throws IOException {
-        check("钉P4a 三截断 @WrapOperation 计数失守（恰 3——boom×2+找零禁拦=逐点 wrap 纪律；Wrap=多行注解形态，抑制锚=单行 @Inject 形态由钉P4g 计数）",
+        // R3-fix T6/F-8247 缺口②：补 @WrapOperation 注解计数（新增第 4 个 wrap 变异即红；
+        // 原实现只查方法名=标签宣称「恰 3」与实现脱节的病灶除根）
+        check("钉P4a 三截断 @WrapOperation 计数失守（恰 3——boom×2+找零禁拦=逐点 wrap 纪律+T6 注解计数；抑制锚=单行 @Inject 形态由钉P4g 计数）",
                 fileContains(bagMixin, "method = \"completeDelivery\"")
                         && fileContains(bagMixin, "method = \"settleDirectly\"")
                         && fileContains(bagMixin, "SettlementGateway.truncateOtcPayout(world, sp, amount, stack, nbt)")
                         && hasExactLineCount(bagMixin, "method = \"trySubmitDelivery\",", 1)
                         && hasExactLineCount(bagMixin, "method = \"completeDelivery\",", 1)
-                        && hasExactLineCount(bagMixin, "method = \"settleDirectly\",", 1));
+                        && hasExactLineCount(bagMixin, "method = \"settleDirectly\",", 1)
+                        && countFragment(bagMixin, "@WrapOperation(") == 3);
         check("钉P4b V4 双入口退役禁形（完单面随托管链退役不迁——注解锚级负向，javadoc 引名不触）",
                 !fileContains(bagMixin, "method = \"finishUsingItem\""));
         check("钉P4c 回退臂缺失（不可路由 original 保币）",
@@ -335,10 +379,15 @@ public final class SelfCheckV5Wp5 {
                 hasExactLineCount(bagMixin, "@Inject(method = \"use\", at = @At(\"HEAD\"), cancellable = true)", 1)
                         && hasExactLineCount(bagMixin, "@Inject(method = \"interactLivingEntity\", at = @At(\"HEAD\"), cancellable = true)", 1)
                         && fileContains(bagMixin, "BellOrderRedirect.tryUnpackBellPackage(serverLevel, serverPlayer, stack)"));
-        check("钉P4e 客户端识别面缺失（TAG_BELL_PACKAGE 标记读——原生袋零拦截）",
+        // R3-fix T2×T6：P4e 语义收窄=客户端识别面（服务端臂标记门已内移）；P4f 锚随 T2 修法
+        // 文本同步（识别单源内移——服务端臂无标记门，entry 权威在 tryUnpackBellPackage）
+        check("钉P4e 客户端识别面缺失（TAG_BELL_PACKAGE 标记读——T2 识别内移后客户端预测臂唯一读点）",
                 fileContains(bagMixin, "BellOrderRedirect.TAG_BELL_PACKAGE"));
-        check("钉P4f 服务端放行臂缺失（非铃单袋落回原生——entry 权威否）",
-                fileContains(bagMixin, "            return; // 服务端非铃单袋（entry 权威否）=落回原生路径"));
+        // 判别力补强：单锚注释不阻「回植标记门」变异（注释仍在=假绿）——补行级计数腿：
+        // 两入口服务端臂=纯 sneak 门恰 2（回植 `|| !mrb$isBellPackage(stack)` 复合门即行变红）
+        check("钉P4f 服务端识别单源缺失（T2/F-8242 识别内移——服务端臂无标记门，entry 权威在 tryUnpackBellPackage）",
+                fileContains(bagMixin, "服务端识别=tryUnpackBellPackage 内 isActivePackage 权威单源")
+                && hasExactLineCount(bagMixin, "if (!user.isShiftKeyDown()) {", 2));
         // B1/F-8229 三锚抑制存在钉（P4n 变异=删任一抑制锚 → 注解计数红）
         check("钉P4g 三锚抑制存在失守（trySubmitDeliveryFromEntityUse/trySpawnDeliveryWhenNearby HEAD cancellable 各恰 1——原生完成路径封锁面）",
                 hasExactLineCount(bagMixin, "@Inject(method = \"trySubmitDelivery\", at = @At(\"HEAD\"), cancellable = true)", 1)
@@ -354,14 +403,19 @@ public final class SelfCheckV5Wp5 {
             VIOLATIONS.add("钉P4h suppress helper 方法体定位失败（签名漂移）");
         } else {
             int serverGate = indexOfFragment(suppBody, "instanceof ServerLevel serverLevel");
-            int gate = indexOfFragment(suppBody, "isActivePackage(orderId, bagDim)");
+            int gate = indexOfFragment(suppBody, "hasEscrowEntry(orderId, bagDim)");
             int hit = indexOfFragment(suppBody, "return true");
-            check("钉P4h 抑制识别序失守（服务端门→isActivePackage 门→命中 return true——「无条件 cancel」禁形）",
+            check("钉P4h 抑制识别序失守（服务端门→hasEscrowEntry 全态门→命中 return true——「无条件 cancel」禁形；T1/F-8241 锚随判据同步）",
                     serverGate >= 0 && gate >= 0 && hit >= 0 && serverGate < gate && gate < hit);
         }
-        // E1/F-8232 护栏钉（P4p 变异=删一处 catch → 计数红；P4q=catch 内 original.call 换 return → 臂序红）
-        check("钉P4i Bag 护栏 catch 计数失守（E1/F-8232——wrap helper+两拆包 Inject=catch (Throwable 恰 3）",
-                hasExactLineCount(bagMixin, "} catch (Throwable t) {", 3));
+        // E1/F-8232+R3-fix T3/F-8243 护栏钉（P4p 变异=删一处 catch → 计数红；P4q=catch 内
+        // original.call 换 return → 臂序红；T3 三锚兜底落位后 catch 恰 6=wrap 1+拆包 2+三锚 3）
+        check("钉P4i Bag 护栏 catch 计数失守（E1/F-8232+T3/F-8243——wrap helper+两拆包+三锚=catch (Throwable 恰 6）",
+                hasExactLineCount(bagMixin, "} catch (Throwable t) {", 6));
+        // T3 三锚兜底观测腿成对钉（P4i2 变异=catch 体掏空留壳 → guardLog 计数失守；
+        // 计数=6 调用点+1 方法定义=7——「mrb$guardLog(」片段含定义行）
+        check("钉P4i2 Bag 护栏观测腿成对失守（T3/F-8243——guardLog 调用 6 处+定义 1 处恰 7）",
+                countFragment(bagMixin, "mrb$guardLog(") == 7);
         List<String> wrapBody = methodBody(bagMixin,
                 "    private static void mrb$wrapPayoutGuard(String cbName, Player player, int amount,");
         if (wrapBody == null) {
@@ -409,7 +463,11 @@ public final class SelfCheckV5Wp5 {
             check("钉P5c 增补序失守（isActivePackage 门→foodsOk 判型门→FoodList 拷贝→标记写——「标记无条件写」变异即红）",
                     gate >= 0 && foodsOk >= 0 && copy >= 0 && mark >= 0
                             && gate < foodsOk && foodsOk < copy && copy < mark);
-            check("钉P5e 拷贝失败观测腿缺失（bell-pack-no-foods 节流 WARN——D1/F-8231）", warn >= 0);
+            // R3-fix T6/F-8247 缺口③（R25② 第 2 召落地）：锚 WARN 文案本体（删 warn 留键行
+            // 变异即红），键行 bell-pack-no-foods（warn 变量）降为位置副锚
+            check("钉P5e 拷贝失败观测腿缺失（bell-pack-no-foods 节流 WARN——D1/F-8231；T6 锚文案本体删 warn 留键即红）",
+                    warn >= 0
+                            && containsFragment(augBody, "MRB$LOGGER.warn(\"[mrb] 铃单袋打包 FoodList 缺失/非节/空键"));
         }
         check("钉P5f Box 护栏 catch 缺失（E1/F-8232——augment 抛=original.call 放行）",
                 hasExactLineCount(boxMixin, "} catch (Throwable t) {", 1)
@@ -432,10 +490,12 @@ public final class SelfCheckV5Wp5 {
                         && fileContains(redirect, "nbt.putInt(\"delivery_dist\", dist)")
                         && fileContains(redirect, "nbt.putInt(\"Order_Type\", dist)")
                         && fileContains(redirect, "OrderGenerator.recalcPrestigeFromNbt(nbt, machineLevel)"));
-        check("钉P6c 机字段盖章缺失（镜像 onTake——fork 直插缺章=袋面机址失传）",
+        // R3-fix T6/F-8247 缺口④：补 order_machine.id 键整行锚（换键写入变异即红——键面判别力）
+        check("钉P6c 机字段盖章缺失（镜像 onTake——fork 直插缺章=袋面机址失传；id 键整行锚 T6）",
                 fileContains(redirect, "machine.ensureMachineId(level)")
                         && fileContains(redirect, "nbt.putLong(\"order_machine.pos_long\", machine.getBlockPos().asLong())")
-                        && fileContains(redirect, "nbt.putString(\"order_machine.dimension\", level.dimension().location().toString())"));
+                        && fileContains(redirect, "nbt.putString(\"order_machine.dimension\", level.dimension().location().toString())")
+                        && hasExactLine(redirect, "nbt.putInt(\"order_machine.id\", machine.ensureMachineId(level));"));
         check("钉P6d 扣款托管接线缺失（escrowOrder 腿 1）",
                 fileContains(redirect, "PlayerOrderPayment.escrowOrder(level, buyer, orderId, price, 0, machine, expiry)"));
         check("钉P6e 纸进打单机缺失（空位预检+setChanged）",
@@ -448,7 +508,7 @@ public final class SelfCheckV5Wp5 {
             VIOLATIONS.add("钉P6f tryUnpackBellPackage 方法体定位失败（签名漂移）");
         } else {
             int ident = indexOfFragment(unpackBody, "escrow.isActivePackage(orderId, bagDim)");
-            int gate = indexOfFragment(unpackBody, "canUnpack(orderId, now)");
+            int gate = indexOfFragment(unpackBody, "canUnpack(orderId, level.getServer())");
             int dimOf = indexOfFragment(unpackBody, "escrow.machineDimOf(orderId)");
             int dimMismatch = indexOfFragment(unpackBody, "message.business.order.dim_mismatch");
             int corrupt = indexOfFragment(unpackBody, "message.business.order.package_corrupt");
@@ -462,6 +522,11 @@ public final class SelfCheckV5Wp5 {
                             && corrupt < settle && settle < emit && emit < shrink);
             check("钉P6g 原生袋放行臂缺失（isActivePackage 否→false 不拦——A5/F-8228 袋面维匹配单源判据）",
                     ident >= 0);
+            // R3-fix T2/F-8242 交付表构建 settle 前置（序断言 R25① 形态——表构建挪到 settle 后
+            // 变异即红：校验晚于结算=扣款已发生才发现坏档禁形）
+            int tableBuild = indexOfFragment(unpackBody, "contains(key, CompoundTag.TAG_INT)");
+            check("钉P6l 交付表构建 settle 前置缺失（T2/F-8242——精确 TAG_INT 校验先行于 escrow.settle）",
+                    tableBuild >= 0 && settle >= 0 && tableBuild < settle);
         }
         // C1/F-8230 非订单铃门（P6p 变异=删门行或门挪 redirect 后 → 序红）
         List<String> useOnBody = methodBody(redirect,
@@ -473,6 +538,27 @@ public final class SelfCheckV5Wp5 {
             int resolve = indexOfFragment(useOnBody, "resolvePairedMachine");
             check("钉P6i 非订单铃门缺失或次序颠倒（C1/F-8230——门先于配对机解析；任意方块右击产单禁形）",
                     bellGate >= 0 && resolve >= 0 && bellGate < resolve);
+            // R3-fix T4/F-8244 解析三态分支（P6m 变异=BLOCKED 臂退 return null → 提示键行删除/移位即红；
+            // FAIL 臂提示键必须在 resolve 之后、redirect 之前）
+            int resolveCall = indexOfFragment(useOnBody, "resolvePairedMachine((ServerLevel) level, restaurant)");
+            int blockedKey = indexOfFragment(useOnBody, "message.business.order.machine_unreachable");
+            int redirectCall = indexOfFragment(useOnBody, "redirect((ServerLevel) level, buyer, stack, resolution.machine()");
+            check("钉P6m 解析三态分支失守（T4/F-8244——BLOCKED FAIL 臂提示键在 resolve 之后 redirect 之前；退 return null=静默免单禁形）",
+                    resolveCall >= 0 && blockedKey >= 0 && redirectCall >= 0
+                            && resolveCall < blockedKey && blockedKey < redirectCall);
+        }
+        // R3-fix T4/F-8244 关联候选计票前置（P6n 变异=计票行删/挪 matches 判定后 → 序红——
+        // 窗口三配对翻新免单禁形）
+        List<String> resolveBody = methodBody(redirect,
+                "    private static MachineResolution resolvePairedMachine(ServerLevel level, RestaurantKey restaurant) {");
+        if (resolveBody == null) {
+            VIOLATIONS.add("钉P6n resolvePairedMachine 方法体定位失败（签名漂移——T4 三态化）");
+        } else {
+            int tally = indexOfFragment(resolveBody, "candidates++");
+            int multiMatch = indexOfFragment(resolveBody, "if (matches > 1)");
+            int unpaired = indexOfFragment(resolveBody, "Resolution.UNPAIRED");
+            check("钉P6n 店键关联候选计票前置失守（T4/F-8244——candidates++ 在 matches 歧义判定前+UNPAIRED 出口在案）",
+                    tally >= 0 && multiMatch >= 0 && unpaired >= 0 && tally < multiMatch);
         }
         // D3/F-8235 观测腿（P6q 变异=删任一 WARN → 文案锚计数红——R25② 锚日志文案本体）
         check("钉P6j 选菜条目跳过观测腿缺失（D3/F-8235——两处 WARN 文案锚）",
@@ -485,6 +571,21 @@ public final class SelfCheckV5Wp5 {
         // E1/F-8232 Bell 护栏
         check("钉P6k Bell 护栏 catch 缺失（E1/F-8232——reroute 抛=cir 不动放行原生）",
                 hasExactLineCount(bellMixin, "} catch (Throwable t) {", 1));
+        // R3-fix T5/F-8246 托管过期纸面同源（P6o 变异=expiry 退回 overworld().getGameTime()+12000 →
+        // ExpiryTick 读行消失/序变即红；读行必须先于 escrowOrder 扣款调用）
+        List<String> redirectBody = methodBody(redirect,
+                "    private static InteractionResult redirect(ServerLevel level, ServerPlayer buyer, ItemStack stack,");
+        if (redirectBody == null) {
+            VIOLATIONS.add("钉P6o redirect 方法体定位失败（签名漂移）");
+        } else {
+            int expiryRead = indexOfFragment(redirectBody, "nbt.getLong(\"ExpiryTick\")");
+            int escrowCall = indexOfFragment(redirectBody, "PlayerOrderPayment.escrowOrder(level, buyer, orderId, price, 0, machine, expiry)");
+            check("钉P6o 托管过期纸面同源失守（T5/F-8246——ExpiryTick 读行在 escrowOrder 之前；overworld+12000 漂移源回归禁形）",
+                    expiryRead >= 0 && escrowCall >= 0 && expiryRead < escrowCall);
+        }
+        // R3-fix T5/F-8246 常量删净禁形（P6o2 变异=ORDER_DURATION_TICKS 回植 → 红——半吊子回落防）
+        check("钉P6o2 ORDER_DURATION_TICKS 残留禁形（T5/F-8246——常量删净，回植=overworld 旧基准复活面）",
+                !fileContains(redirect, "ORDER_DURATION_TICKS"));
     }
 
     // ============ 钉P7：Router PACKED 接线+COMPLETED 托管门源钉 ============
@@ -497,7 +598,7 @@ public final class SelfCheckV5Wp5 {
             return;
         }
         int withdraw = indexOfFragment(body, "OrderTranslator.withdrawForEvent(event.world(), order.machineId(), order.orderId())");
-        int packed = indexOfFragment(body, "PlayerOrderPayment.get(event.world().getServer()).markPacked(order.orderId())");
+        int packed = indexOfFragment(body, "PlayerOrderPayment.get(event.world().getServer()).markPacked(order.orderId(), eventDim)");
         check("钉P7a PACKED 臂 markPacked 接线缺失或次序颠倒（先毁 fork 侧撤纸→托管态推进）",
                 withdraw >= 0 && packed >= 0 && withdraw < packed);
         // B2/F-8229 托管门序钉（P7n 变异=删门行/门内 return 删掉=continue-through → 序红）
@@ -514,6 +615,27 @@ public final class SelfCheckV5Wp5 {
         }
         check("钉P7b COMPLETED 托管门缺失或次序颠倒（gate 行<COMPLETED/EXPIRED 分流行+门内 return 存在——抑制漏网兜底腿；continue-through 变异即红）",
                 gate >= 0 && completedLine >= 0 && gate < completedLine && gateReturn);
+    }
+
+    // ============ 钉P8k：退款发放腿实发数（R3-fix T8/F-8250——R26 多腿对称收口）============
+
+    /** P8r 变异：refund 退 void 直调 giveCoins→锚红；grantOnLogin 恢复先删后发→putBack 锚红。 */
+    private static void pinRefunds(Path refunds, Path payment) throws IOException {
+        // 发放腿实发数+差额挂 pending（refund 退 void/直调 giveCoins 变异即红——双退/少收禁形）
+        check("钉P8k 退款发放腿实发数失守（T8/F-8250——refund 腿 giveCoinsLongSafe+差额 merge 挂 pending）",
+                fileContains(refunds, "long given = SettlementGateway.giveCoinsLongSafe(online, amount);")
+                        && fileContains(refunds, "pending.merge(buyer, (int) (amount - given), Integer::sum);"));
+        // 镜像分支同判据（grantOnLogin 先删后发恢复变异→putBack 行删除即红——R26 失败信号对称）
+        check("钉P8k2 登录发放先删后发禁形失守（T8/F-8250——grantOnLogin 先 get 后发，差额 putBack 留台账）",
+                fileContains(refunds, "Integer v = pending.get(player.getUUID());")
+                        && fileContains(refunds, "pending.put(player.getUUID(), (int) (v - given));"));
+        // 调用方观测腿（doRefund 捕获 given&lt;buyerPart 节流 WARN——失败信号调用方拿得到）
+        List<String> doRefundBody = methodBody(payment,
+                "    private static void doRefund(MinecraftServer server, PlayerOrderPayment escrow, String orderId, Entry e, boolean full) {");
+        int refundCall = doRefundBody == null ? -1 : indexOfFragment(doRefundBody, "long given = PlayerRefunds.get(server).refund(server, e.buyerUuid, e.buyerName, buyerPart)");
+        int warnKey = doRefundBody == null ? -1 : indexOfFragment(doRefundBody, "|refund-given-short");
+        check("钉P8k3 退款实发数观测腿失守（T8/F-8250——doRefund 捕获 given+given&lt;buyerPart 节流 WARN）",
+                refundCall >= 0 && warnKey > refundCall);
     }
 
     // ============ 钉P8：注册面（G2 结构钉+I1 契约）============
@@ -600,6 +722,7 @@ public final class SelfCheckV5Wp5 {
                 "message.business.order.refunded",
                 "message.business.order.dim_mismatch",
                 "message.business.order.package_corrupt",
+                "message.business.order.machine_unreachable",
                 "message.business.collect.not_owner",
                 "message.business.collect.no_balance",
                 "message.business.collect.collect_failed",

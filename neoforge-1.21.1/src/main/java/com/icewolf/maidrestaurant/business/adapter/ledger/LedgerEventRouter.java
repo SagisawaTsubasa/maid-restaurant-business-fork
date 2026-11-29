@@ -112,11 +112,13 @@ public final class LedgerEventRouter {
         }
         OrderLifecycleApi.OrderView order = event.order();
         // B2（F-8229）托管门兜底腿：铃单袋 COMPLETED 的唯一合法结算面=买家拆包（settle
-        // 先删条目→isActivePackage false→门不过→照常走完单收益化）；门过=原生完成路径
+        // 先删条目→hasEscrowEntry false→门不过→照常走完单收益化）；门过=原生完成路径
         // 抑制漏网（漂移信号必须响）——店账不动+节流 WARN（宁丢不误写：托管行留等拆包/
-        // 超时扫描）。跨维撞键的他维原生 COMPLETED 事件 dim 不匹配→门不过→原生单照常结算
+        // 超时扫描）。跨维撞键的他维原生 COMPLETED 事件 dim 不匹配→门不过→原生单照常结算。
+        // 全态判据（T1/F-8241 R3-fix——hasEscrowEntry 含 pending）：pending 条目=买家已退，
+        // COMPLETED 再入账=店账双收（isActivePackage 活动态判据把 pending 单放进门的病灶除根）
         if (event.type() == OrderLifecycleApi.Type.COMPLETED
-                && PlayerOrderPayment.get(event.world().getServer()).isActivePackage(
+                && PlayerOrderPayment.get(event.world().getServer()).hasEscrowEntry(
                         order.orderId(), event.world().dimension().location().toString())) {
             String gateKey = event.world().dimension().location() + "|completed-gate";
             if (RuntimeState.get().shouldLog(gateKey, event.world().getGameTime(), 1200)) {
@@ -144,8 +146,11 @@ public final class LedgerEventRouter {
             OrderTranslator.withdrawForEvent(event.world(), order.machineId(), order.orderId());
             // WP5 铃单付费线接线：打包完成→托管 entry 订单期→已打包（拆包门 canUnpack 的
             // 状态前提；原生单无 entry=幂等零动作）。machineId 解析失败臂不补 markPacked=
-            // 条目留 ORDER 态由超时扫描全退兜底（响面在 withdrawForEvent 节流 WARN）
-            PlayerOrderPayment.get(event.world().getServer()).markPacked(order.orderId());
+            // 条目留 ORDER 态由超时扫描全退兜底（响面在 withdrawForEvent 节流 WARN）。
+            // 事件维度门（T1/F-8245 R3-fix）：OTC orderId per-level 发号——跨维同 id 的他维
+            // 原生 PACKED 事件禁翻转本维托管态（markPacked(orderId, eventDim) 维配判据）
+            String eventDim = event.world().dimension().location().toString();
+            PlayerOrderPayment.get(event.world().getServer()).markPacked(order.orderId(), eventDim);
             return;
         }
         if (event.type() != OrderLifecycleApi.Type.COMPLETED && event.type() != OrderLifecycleApi.Type.EXPIRED) {

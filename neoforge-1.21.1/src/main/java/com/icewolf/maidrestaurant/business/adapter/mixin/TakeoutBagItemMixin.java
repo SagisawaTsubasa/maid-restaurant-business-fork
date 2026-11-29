@@ -39,9 +39,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * {@link BellOrderRedirect#tryUnpackBellPackage}（铃单袋识别+资金面在该服务内）。
  *
  * <p>三 @WrapOperation：宿主参数前缀捕获（ServerLevel,Player,ItemStack,CompoundTag）=
- * 路由所需全量（V4.1 同机制先例）；不可路由回退 original 保币。拆包拦截：客户端臂=NBT
- * 可读面同拦（{@code mrb_bell_package} 标记+sneak——服务端权威判定，客户端误预测仅外观
- * 级；原生袋无标记=零拦截）；服务端臂=铃单袋（isActivePackage 权威）→拆包吞袋/失效消息。</p>
+ * 路由所需全量（V4.1 同机制先例）；不可路由回退 original 保币。拆包拦截（R3-fix T2/F-8242
+ * 识别单源内移）：客户端臂=NBT 可读面同拦（{@code mrb_bell_package} 标记+sneak——原生袋
+ * 无标记=零预测拦截）；服务端臂=sneak 即进 tryUnpackBellPackage，识别=其内 isActivePackage
+ * 权威单源（客户端标记不再门控服务端——D1 失败袋无标记也进权威门由 D2 拒拆走退款闭环）。</p>
  *
  * <p>三锚抑制（B1/F-8229）：原生完成路径对铃单袋可达（验真 F-8229——inventoryTick 48 格
  * 自动 spawn 配送 NPC，spawn 失败即 settleDirectly 自动收尾；spawn 成功后玩家非潜行右击/
@@ -55,10 +56,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * 执法，非设计变更）。残留袋 NPC 卫生：spawn 被抑→无 otc_order 标记 NPC 产生；OTC 他途
  * 已 spawn 的存量 NPC 走 OTC 自身 expiry 自然消亡（isNpcForOrder 不命中铃单袋交互抑制面）。</p>
  *
- * <p>护栏（E1/F-8232）：本类七回调（三 Wrap+两拆包+三锚 Inject 共用识别 helper 不另计）
- * try/catch(Throwable)——降级动作：Wrap=catch 内 original.call 保币（截断失败≠吞钱，
- * R13 守恒）；拆包 Inject=cir 不动回落原生（原生完成路径已被三锚抑制对铃单袋封锁→自然
- * 无害，原生袋无铃标记不进本回调）；三锚 Inject=cir 不动。R21 残余如实声明：护栏保宿主
+ * <p>护栏（E1/F-8232；R3-fix T3/F-8243 三锚补齐）：本类八回调（三 Wrap+两拆包+三锚
+ * Inject）try/catch(Throwable)——降级动作：Wrap=catch 内 original.call 保币（截断失败≠
+ * 吞钱，R13 守恒）；拆包/三锚 Inject=cir 不动回落原生（原生完成路径已被三锚抑制对铃单袋
+ * 封锁→自然无害；三锚抑制失效=completed-gate 托管门+拆包 isActivePackage 门双层既有
+ * 兜底接住，guardLog ERROR 留观测）。R21 残余如实声明：护栏保宿主
  * 存活，不保业务原子性——WrapOperation 半途（钱已部分动作后抛）无法回滚，giveCoins 截断
  * 臂内 recordOrderIncome/标脏无抛点（域内纯附件操作，SettlementGateway :82-92 实读）=
  * 理论面；「护栏在异常时真的放行原生」的运行期证明=真机清单残余。</p>
@@ -99,16 +101,21 @@ public abstract class TakeoutBagItemMixin {
                                    CallbackInfoReturnable<InteractionResultHolder<ItemStack>> cir) {
         try {
             ItemStack stack = user.getItemInHand(hand);
-            if (!user.isShiftKeyDown() || !mrb$isBellPackage(stack)) {
+            if (!user.isShiftKeyDown()) {
                 return;
             }
             if (world instanceof ServerLevel serverLevel && user instanceof ServerPlayer serverPlayer) {
+                // 服务端识别=tryUnpackBellPackage 内 isActivePackage 权威单源（T2/F-8242——
+                // 客户端标记门内移，D1 失败袋无标记也进权威门由 D2 拒拆）
                 if (BellOrderRedirect.tryUnpackBellPackage(serverLevel, serverPlayer, stack)) {
                     cir.setReturnValue(InteractionResultHolder.sidedSuccess(stack, false));
                 }
-                return; // 服务端非铃单袋（entry 权威否）=落回原生路径
+                return; // 非铃单袋（entry 权威否）=落回原生路径
             }
             // 客户端预测臂：标记+sneak 同拦（真伪判定在服务端——原生袋无标记零拦截）
+            if (!mrb$isBellPackage(stack)) {
+                return;
+            }
             cir.setReturnValue(InteractionResultHolder.sidedSuccess(stack, true));
         } catch (Throwable t) {
             // E1/F-8232：拆包 Inject 抛=cir 不动回落原生（原生完成路径已被三锚抑制对铃单袋封锁→无害）
@@ -121,13 +128,17 @@ public abstract class TakeoutBagItemMixin {
     private void mrb$bellUnpackInteract(ItemStack stack, Player user, LivingEntity entity, InteractionHand hand,
                                         CallbackInfoReturnable<InteractionResult> cir) {
         try {
-            if (!user.isShiftKeyDown() || !mrb$isBellPackage(stack)) {
+            if (!user.isShiftKeyDown()) {
                 return;
             }
             if (user.level() instanceof ServerLevel serverLevel && user instanceof ServerPlayer serverPlayer) {
+                // 服务端识别=tryUnpackBellPackage 内 isActivePackage 权威单源（T2/F-8242 同入口一）
                 if (BellOrderRedirect.tryUnpackBellPackage(serverLevel, serverPlayer, stack)) {
                     cir.setReturnValue(InteractionResult.SUCCESS);
                 }
+                return;
+            }
+            if (!mrb$isBellPackage(stack)) {
                 return;
             }
             cir.setReturnValue(InteractionResult.SUCCESS);
@@ -142,8 +153,13 @@ public abstract class TakeoutBagItemMixin {
     @Inject(method = "trySubmitDelivery", at = @At("HEAD"), cancellable = true)
     private static void mrb$suppressNativeSubmit(ServerLevel world, Player player, ItemStack stack,
                                                  CompoundTag nbt, CallbackInfoReturnable<Boolean> cir) {
-        if (mrb$suppressNativeComplete(world, player, stack)) {
-            cir.cancel();
+        try {
+            if (mrb$suppressNativeComplete(world, player, stack)) {
+                cir.cancel();
+            }
+        } catch (Throwable t) {
+            // T3/F-8243：三锚兜底——降级=cir 不动回落原生（completed-gate 托管门+拆包门双层兜底，guardLog 留观测）
+            mrb$guardLog(world, player, "suppress-submit", t);
         }
     }
 
@@ -158,8 +174,13 @@ public abstract class TakeoutBagItemMixin {
     private static void mrb$suppressNativeEntityUse(ServerLevel world, Player player, ItemStack stack,
                                                     net.minecraft.world.entity.Entity entity,
                                                     CallbackInfoReturnable<InteractionResult> cir) {
-        if (mrb$suppressNativeComplete(world, player, stack)) {
-            cir.setReturnValue(InteractionResult.PASS);
+        try {
+            if (mrb$suppressNativeComplete(world, player, stack)) {
+                cir.setReturnValue(InteractionResult.PASS);
+            }
+        } catch (Throwable t) {
+            // T3/F-8243：三锚兜底——降级=cir 不动（PASS 面取 cancel 即 null 外溢禁形，guardLog 留观测）
+            mrb$guardLog(world, player, "suppress-entity-use", t);
         }
     }
 
@@ -167,15 +188,21 @@ public abstract class TakeoutBagItemMixin {
     @Inject(method = "trySpawnDeliveryWhenNearby", at = @At("HEAD"), cancellable = true)
     private static void mrb$suppressNativeSpawn(ServerLevel world, Player player, ItemStack stack,
                                                 CallbackInfo cir) {
-        if (mrb$suppressNativeComplete(world, player, stack)) {
-            cir.cancel();
+        try {
+            if (mrb$suppressNativeComplete(world, player, stack)) {
+                cir.cancel();
+            }
+        } catch (Throwable t) {
+            // T3/F-8243：三锚兜底——降级=cir 不动回落原生（自动 spawn 放行由托管门兜底，guardLog 留观测）
+            mrb$guardLog(world, player, "suppress-spawn", t);
         }
     }
 
     /**
-     * 三锚共用识别（R18 单源）：服务端门（hasActiveOrder/isActivePackage 走全局 SavedData，
-     * 客户端无 server 绝不可触）→isActivePackage 识别（袋面维匹配）→命中=节流 INFO 留
-     * 审计面（抑制是设计行为非错误，键=native-complete-suppressed）+true。
+     * 三锚共用识别（R18 单源）：服务端门（SavedData 全局面客户端绝不可触）→hasEscrowEntry
+     * 识别（T1/F-8241 R3-fix——全态含 pending：已退袋原生完成不抑制保退款闭环，替换
+     * isActivePackage 活动态判据）→命中=节流 INFO 留审计面（抑制是设计行为非错误，
+     * 键=native-complete-suppressed）+true。
      */
     @Unique
     private static boolean mrb$suppressNativeComplete(Level world, Player player, ItemStack stack) {
@@ -191,7 +218,7 @@ public abstract class TakeoutBagItemMixin {
             return false;
         }
         String bagDim = nbt.getString("order_machine.dimension");
-        if (PlayerOrderPayment.get(serverLevel.getServer()).isActivePackage(orderId, bagDim)) {
+        if (PlayerOrderPayment.get(serverLevel.getServer()).hasEscrowEntry(orderId, bagDim)) {
             String key = RuntimeState.shopKey(bagDim, orderId.hashCode()) + "|native-complete-suppressed";
             if (RuntimeState.get().shouldLog(key, serverLevel.getGameTime(), 1200L)) {
                 MRB$LOGGER.info("[mrb] 铃单袋原生完成路径抑制（唯一结算点=买家拆包——B1/F-8229）：orderId={} dim={}",

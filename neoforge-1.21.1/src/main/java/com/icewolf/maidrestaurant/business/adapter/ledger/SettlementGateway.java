@@ -165,7 +165,10 @@ public final class SettlementGateway {
         // H1/F-8238 身份核（镜像 OtcFaces :133-137 判据④简形）：袋面盖章 id 与在册 BE id
         // 双正才判等——同位换新机/坏档错配=收益错记他机账本的病灶除根（错配→null→unroutable
         // WARN 臂=回退原发钱，宁退原发钱不误写他账）
-        int nbtId = nbt.getInt("order_machine.id");
+        // R3-fix T7 随批②（F-7993 判型家规收尾——R1 复验遗留残余清偿）：order_machine.id
+        // 精确 TAG_INT 判型（错型=0→身份核 nbtId>0 短路=null→unroutable 回退原发钱既有臂
+        // 承接，零新分支）
+        int nbtId = nbt.contains("order_machine.id", CompoundTag.TAG_INT) ? nbt.getInt("order_machine.id") : 0;
         if (nbtId > 0 && machine.getMachineId() > 0 && nbtId != machine.getMachineId()) {
             return null;
         }

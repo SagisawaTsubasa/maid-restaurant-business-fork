@@ -77,6 +77,9 @@ public class ForkOrderPaper extends SpecialOrderItem {
     /**
      * 纸面解析（缺键/错型返回 null——调用方节流 WARN 禁静默装空单；foods 条目错型跳过留
      * DEBUG——脏键面不炸整单解析）。幂等键/核心坐标两键缺一即无效（process 重入寻址前提）。
+     * R3-fix T7/F-8248：core/exec 精确 TAG_LONG（原 TAG_ANY_NUMERIC+getLong=Double/Float
+     * 静默截断成错误坐标病灶除根——寻址坐标语义必需强型；exec 键在而错型=hasExec false+
+     * DEBUG 留痕，exec 缺键=预制面语义保留不变）。
      */
     public static PaperSpec readSpec(ItemStack stack) {
         CompoundTag tag = ItemData.peek(stack);
@@ -84,7 +87,7 @@ public class ForkOrderPaper extends SpecialOrderItem {
             return null;
         }
         String orderId = tag.getString(TAG_ORDER_ID);
-        if (orderId.isEmpty() || !tag.contains(TAG_CORE, CompoundTag.TAG_ANY_NUMERIC)) {
+        if (orderId.isEmpty() || !tag.contains(TAG_CORE, CompoundTag.TAG_LONG)) {
             return null;
         }
         Map<String, Integer> foods = new LinkedHashMap<>();
@@ -110,7 +113,13 @@ public class ForkOrderPaper extends SpecialOrderItem {
             LOGGER.warn("[mrb] 配对纸 TAG_FOODS 缺失/非节（静默装空表病灶观测——坏纸或写入面漂移）：orderId={} raw={}",
                     orderId, tag.get(TAG_FOODS));
         }
-        boolean hasExec = tag.contains(TAG_EXEC, CompoundTag.TAG_ANY_NUMERIC);
+        // 精确判型（T7/F-8248：exec 缺键=预制面语义保留不变；键在而错型=hasExec false+DEBUG
+        // 留痕——截断装正常病灶除根）
+        boolean hasExec = tag.contains(TAG_EXEC, CompoundTag.TAG_LONG);
+        if (!hasExec && tag.contains(TAG_EXEC)) {
+            LOGGER.debug("[mrb] 配对纸 fork_exec 错型忽略（非精确 LONG——预制面语义保留）：orderId={} raw={}",
+                    orderId, tag.get(TAG_EXEC));
+        }
         return new PaperSpec(orderId, foods, hasExec ? tag.getLong(TAG_EXEC) : 0L,
                 hasExec, tag.getLong(TAG_CORE), tag.getBoolean(TAG_TO_FRIDGE));
     }

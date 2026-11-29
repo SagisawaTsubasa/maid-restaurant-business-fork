@@ -199,6 +199,7 @@ public final class SelfCheckV5Wp4 {
 
         RESIDUALS.add("生产面 mixin apply/GUI 放拿换三动作+creative（施工定⑫）/捕获①③动作点（WP6/WP7）/"
                 + "配方树真世界配方面/预制巡检端到端/撤纸真机时序/让位行为面与毒纸注入（需 BE 与宿主）/"
+                + "readSpec 错型行为面（ItemStack 载荷需 FML 上下文——Bootstrap/裸 Item 双拍实证 headless 不可构造，R3-fix T7 源钉+M23 截断路径红证代偿）/"
                 + "卫生界 16 格真机校准：headless 不可静态证——"
                 + "防线=runServer 集成门与真机清单（WP8）");
 
@@ -409,6 +410,14 @@ public final class SelfCheckV5Wp4 {
                         && hasExactLine(paper, "LOGGER.debug(\"[mrb] 配对纸 foods 条目非正值跳过：orderId={} key={} count={}\", orderId, key, count);")
                         && hasExactLine(paper, "LOGGER.debug(\"[mrb] 配对纸 foods 条目错型跳过（非 TAG_INT，禁截断装正常）：key={}\", key);")
                         && hasExactLine(paper, "LOGGER.debug(\"[mrb] 配对纸 foods 条目非正值跳过：key={} count={}\", key, count);"));
+        // R3-fix T7/F-8248 判型精度源钉（P3g 同款形态——变异 TAG_LONG 退 ANY_NUMERIC→红；
+        // fork_core/fork_exec 两正向锚+两回退形态行级禁形〔负向不限行会误触 readSpec javadoc
+        // 的病灶记载字样——build_r3fix-r2 首拍实证〕）
+        check("钉PAPER-CORE-EXEC-TAGLONG core/exec 判型精度失守（T7/F-8248——精确 TAG_LONG 两锚在+两回退形态行级禁形）",
+                countLines(paper, "if (orderId.isEmpty() || !tag.contains(TAG_CORE, CompoundTag.TAG_LONG)) {") == 1
+                        && hasExactLine(paper, "boolean hasExec = tag.contains(TAG_EXEC, CompoundTag.TAG_LONG);")
+                        && countLines(paper, "if (orderId.isEmpty() || !tag.contains(TAG_CORE, CompoundTag.TAG_ANY_NUMERIC)) {") == 0
+                        && countLines(paper, "boolean hasExec = tag.contains(TAG_EXEC, CompoundTag.TAG_ANY_NUMERIC);") == 0);
         check("钉PAPER-CAPTURE-TRUTH PaperSpec 三态真值表失守（操作台 true/挂夹 false/预制 false）",
                 new ForkOrderPaper.PaperSpec("t", Map.of(), 1L, true, 2L, false).isCounterCapture()
                         && !new ForkOrderPaper.PaperSpec("t", Map.of(), 1L, true, 2L, true).isCounterCapture()
@@ -498,6 +507,12 @@ public final class SelfCheckV5Wp4 {
                 hasAdjacentPair(translator, "if (orderId == null || orderId.isEmpty()) {", "return;"));
         check("钉WITHDRAW-NOID-GUARD-MACHINE 守卫体观测腿失守（F-8227 随批清偿——withdrawForMachine 守卫体 debugThrottled withdraw-no-id 恰 1，掏空守卫体即红）",
                 countLines(translator, "debugThrottled(level, machine.getBlockPos().asLong(), \"withdraw-no-id\",") == 1);
+        // R3-fix T7/F-8249 captureExec 坏纸臂（序断言 R25① 形态——「删臂退回刷新」变异即红：
+        // capture-bad-paper WARN 臂必须在 ItemData.get(paper) 刷新写之前——捕获报真而纸已死禁形）
+        int badPaper = translator.indexOf("capture-bad-paper");
+        int refreshWrite = translator.indexOf("CompoundTag tag = ItemData.get(paper);");
+        check("钉PAPER-CAPTURE-BAD 同键坏纸拒刷臂缺失（T7/F-8249——capture-bad-paper WARN 臂在刷新写之前）",
+                badPaper >= 0 && refreshWrite > badPaper);
     }
 
     private static void pinEntry12(Path srcRoot) throws IOException {

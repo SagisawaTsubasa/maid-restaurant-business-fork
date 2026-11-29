@@ -125,8 +125,11 @@ public final class PlayerOrderPayment extends SavedData {
      * containsKey 拒收；F-7987 双结算防线在 settle 层不受影响；拒=契约返回，响面
      * （余额提示/重复单提示消息）在调用方（WP5 接线），本面静默返 false=契约返回非吞错。
      * createOrder 保持 put 幂等语义（load 恢复路径直 put），拒重单点在本业务入口）。
-     * 过期时刻统一用主世界时钟（V4.1 F-448：各维度可单独休眠错位——调用方传 overworld
-     * gameTime 基准）。
+     * 过期时刻=纸面 ExpiryTick（店维钟，与 OTC 单过期同源——R2 F-8246 收口，取代 V4.1
+     * F-448 主世界钟契约：旧 overworld 基准恰是维度休眠漂移源，店维同源后漂移源消失；
+     * 旧存档存量条目 expiry 为 overworld 旧基准=一次性迁移语义，个别旧单过期时刻偏移
+     * 一批。写读两端口径统一：写=BellOrderRedirect 直读纸面 ExpiryTick，读=nextAction/
+     * canUnpack 按条目维钟比较。
      *
      * @param level     交易发生维度（ buyer 所在维）
      * @param buyer     买家（扣款对象）
@@ -134,7 +137,7 @@ public final class PlayerOrderPayment extends SavedData {
      * @param amount    扣款总额（含小费）
      * @param tipAmount 小费分解（展示面）
      * @param machine   本单打单机 BE（店账本载体+entry 店坐标源）
-     * @param expiryTick 过期时刻（主世界 gameTime）
+     * @param expiryTick 过期时刻（纸面 ExpiryTick 值——店维钟基准，BellOrderRedirect 直读）
      * @return true=扣款并双账登记成真
      */
     public static boolean escrowOrder(ServerLevel level, net.minecraft.server.level.ServerPlayer buyer,
@@ -202,46 +205,70 @@ public final class PlayerOrderPayment extends SavedData {
 
     // ============ 腿 2：打包标记 / 拆包门 / 拆包确认 ============
 
-    /** 打包完成：订单期→已打包（WP6 打包线接线；拆包门与失败半退语义的状态前提；pending 态判等天然出局）。 */
-    public void markPacked(String orderId) {
-        Entry e = entries.get(orderId);
+    /**
+     * 打包完成：订单期→已打包（WP6 打包线接线；拆包门与失败半退语义的状态前提；pending 态
+     * 判等天然出局）。事件维度门（T1/F-8245 R3-fix）：OTC orderId 按 OtcRuntimeIdState
+     * per-level 独立发号，跨维同 id 的他维原生 PACKED 事件与条目 machineDim 不相等=禁翻转
+     * 本维托管态（entryInDim 单源判据——R18；半退拆分链错分病灶除根）。
+     */
+    public void markPacked(String orderId, String eventDim) {
+        Entry e = entryInDim(orderId, eventDim);
         if (e != null && e.state == STATE_ORDER) {
             e.state = STATE_PACKED;
             setDirty();
         }
     }
 
-    /** 拆包门（WP5/WP6 拆包拦截接线）：记录存在、已打包、未结算、未过期（pending 态判等天然出局）。 */
-    public boolean canUnpack(String orderId, long nowGameTime) {
+    /**
+     * 拆包门（WP5/WP6 拆包拦截接线；T5 形态 B）：记录存在、已打包（pending/SETTLED 态判等
+     * 天然出局）+按<b>条目维钟</b>比较过期（server=调用方提供——条目 machineDim 解析维取
+     * gameTime，与纸面 ExpiryTick 同源）。维度不在册=true 让位 A3 dim_mismatch 终结臂
+     * （调用方 settle 前置 shopLevel==null 拒拆——调用序不变，钉P6f 序面不触）。
+     */
+    public boolean canUnpack(String orderId, MinecraftServer server) {
         Entry e = entries.get(orderId);
-        return e != null && e.state == STATE_PACKED && nowGameTime < e.expiryTick;
+        if (e == null || e.state != STATE_PACKED) {
+            return false;
+        }
+        ServerLevel entryLevel = levelByDim(server, e.machineDim);
+        return entryLevel == null || entryLevel.getGameTime() < e.expiryTick;
     }
 
     /**
-     * 铃单袋活动识别门（WP5 接线面：袋增补 TakeoutBoxBlockEntityMixin/拆包拦截
-     * TakeoutBagItemMixin 的「是否铃单袋」服务端权威判据——客户端识别另有袋面标记
-     * BellOrderRedirect.TAG_BELL_PACKAGE，服务端判定恒以本门为准）：托管 entry 在册且处
-     * 活动两态（ORDER/PACKED）。SETTLED/pending/已删=false（settle 拆包后标记袋残留=防误拆面）。
+     * 「存在+维配」单源判据（T1/F-8241+F-8245 R3-fix——R18：machineDim.equals 表达式
+     * 唯一落点，hasEscrowEntry/isActivePackage/markPacked 禁复制）：条目在册且其
+     * machineDim 与给定维相等；无单/维不符=null。全态（含 pending/SETTLED）——存在性
+     * 与维配语义在此单点，活动态语义由消费方叠加。初始化=Entry 构造（createOrder/load）
+     * 消费=托管门/三锚抑制/打包标记（状态配对注记）。
      */
-    public boolean hasActiveOrder(String orderId) {
+    private Entry entryInDim(String orderId, String dim) {
         Entry e = entries.get(orderId);
-        return e != null && (e.state == STATE_ORDER || e.state == STATE_PACKED);
+        return e != null && e.machineDim.equals(dim) ? e : null;
+    }
+
+    /**
+     * 托管条目全态存在门（T1/F-8241：含 pending——Router COMPLETED 托管门与三锚抑制
+     * 消费：pending 条目=买家已退，COMPLETED 再入账=店账双收、原生完成不抑制=已退袋
+     * 走完成路径破坏退款闭环；活动两态判别见 {@link #isActivePackage}）。SETTLED/已删/
+     * 维不符=false。
+     */
+    public boolean hasEscrowEntry(String orderId, String dim) {
+        return entryInDim(orderId, dim) != null;
     }
 
     /**
      * 铃单袋活动识别门·袋面维度匹配（A5/F-8228 单源判据——R18 键面单源：袋增补
-     * TakeoutBoxBlockEntityMixin/拆包识别 tryUnpackBellPackage/原生完成抑制
-     * TakeoutBagItemMixin 三消费点禁复制表达式）：托管 entry 在册+活动两态
-     * （ORDER/PACKED）+<b>袋面维度与条目 machineDim 相等</b>。维度腿=orderId 全局键
-     * vs OtcRuntimeIdState per-level 分配的撞键收口（跨维同 id 原生袋误认领防线）；
-     * SETTLED/pending/已删/维不符=false。袋面 dim 源=袋 NBT order_machine.dimension
-     * （fork 盖章 BellOrderRedirect+OTC 双入口盖章三处在案）。既有 {@link #hasActiveOrder}
-     * 保留给 Router 托管门（B2）与非袋面消费。
+     * TakeoutBoxBlockEntityMixin/拆包识别 tryUnpackBellPackage 两消费点禁复制表达式）：
+     * entryInDim（存在+维配）+活动两态（ORDER/PACKED）。SETTLED/pending/已删/维不符=false
+     * （pending=false=袋增补门不再给退款待联动单增补袋；settle 拆包后标记袋残留=防误拆面）。
+     * 袋面 dim 源=袋 NBT order_machine.dimension（fork 盖章 BellOrderRedirect+OTC 双入口
+     * 盖章三处在案）。hasActiveOrder 已删（R3-fix T1：grep 全包零生产消费+javadoc
+     * 「保留给 Router」宣称与实况不符——Router 实际用本方法；删除优于新增）；Router
+     * 托管门（B2）与三锚抑制自 R3-fix 改 {@link #hasEscrowEntry} 全态判据。
      */
     public boolean isActivePackage(String orderId, String bagDim) {
-        Entry e = entries.get(orderId);
-        return e != null && (e.state == STATE_ORDER || e.state == STATE_PACKED)
-                && e.machineDim.equals(bagDim);
+        Entry e = entryInDim(orderId, bagDim);
+        return e != null && (e.state == STATE_ORDER || e.state == STATE_PACKED);
     }
 
     /**
@@ -313,14 +340,26 @@ public final class PlayerOrderPayment extends SavedData {
      * 状态迁移。店账联动成真/机器亡故/维度不在册（R2-fix D 终结臂）=终态（调用方删除）；
      * 区块未载=买家退款照常先行（R9#11 契约「店账本不可达不阻断买家退款」保持）+转
      * pending 态（调用方不删，超时扫描逐 tick 重试店账联动，B2；pending 标脏持久化——
-     * 重启后续试）。
+     * 重启后续试）。R3-fix T8/F-8250：买家腿发放=实发数观测（refund 返回 given，
+     * given&lt;buyerPart=差额已挂 PlayerRefunds.pending 登录自动补发+节流 WARN——资金
+     * 不丢，条目照常终态化，不引入新条目 pending 态）。
      */
     private static void doRefund(MinecraftServer server, PlayerOrderPayment escrow, String orderId, Entry e, boolean full) {
         int buyerPart = full ? e.amount : e.amount / 2;   // 半退向下取整退买家
         int shopPart = e.amount - buyerPart;              // 半退向上取整归店
         int credit = creditLedgerOnRefund(server, orderId, e, full, shopPart);
         if (buyerPart > 0) {
-            PlayerRefunds.get(server).refund(server, e.buyerUuid, e.buyerName, buyerPart);
+            // T8/F-8250 实发数观测腿（R26 对称收口——失败信号调用方拿得到）：差额已由
+            // PlayerRefunds.pending 台账兜住（登录自动补发）=资金不丢；given==0+买家离线=
+            // 转待领常态非错误，节流留痕观测（消息面按实发数——禁谎报已退）
+            long given = PlayerRefunds.get(server).refund(server, e.buyerUuid, e.buyerName, buyerPart);
+            if (given < buyerPart) {
+                String key = RuntimeState.shopKey(e.machineDim, e.machinePos) + "|refund-given-short";
+                if (RuntimeState.get().shouldLog(key, server.overworld().getGameTime(), 1200)) {
+                    LOGGER.warn("[mrb] 退款发放未全额落地（差额/全额已挂 pending 待领台账，登录自动补发）：orderId={} buyer={} 应退={} 实发={}",
+                            orderId, e.buyerUuid, buyerPart, given);
+                }
+            }
         }
         if (credit == CREDIT_UNREACHABLE) {
             e.state = full ? STATE_REFUND_FULL_PENDING : STATE_REFUND_HALF_PENDING;
@@ -432,7 +471,11 @@ public final class PlayerOrderPayment extends SavedData {
      * it.remove() 结构操作保持在 try 之外（单线程单迭代器不可抛=不可达类，走 entryGuard
      * 兜底）。驱动形态=V4.1 forge 主类 onServerTick 直迁为 NeoForge
      * ServerTickEvent.Post——全局台账扫描非核心三职（配对/校对/巡检），不违
-     * RestaurantCoreTickMixin 单钩纪律。
+     * RestaurantCoreTickMixin 单钩纪律。判定时基=R3-fix T5 条目维钟（entryNow=条目
+     * machineDim 解析维 gameTime，与纸面 ExpiryTick 同源——F-8246 收口；维度不在册回落
+     * 全局 now→条目大概率已过期→退款臂→creditLedgerOnRefund shopLevel==null→
+     * MACHINE_GONE 终结，既有臂承接零新终结态）；节流键时基仍用全局 now（防刷屏语义
+     * 不受钟差影响）。
      */
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
@@ -451,7 +494,11 @@ public final class PlayerOrderPayment extends SavedData {
         while (it.hasNext()) {
             Map.Entry<String, Entry> kv = it.next();
             Entry e = kv.getValue();
-            int action = nextAction(e, now);
+            // T5/F-8246：条目维取钟（overworld 全局钟=维度休眠漂移源——「托管先到期退款、
+            // OTC 单仍活动」病灶除根；维度不在册回落全局 now→MACHINE_GONE 终结链承接）
+            ServerLevel entryLevel = levelByDim(server, e.machineDim);
+            long entryNow = entryLevel != null ? entryLevel.getGameTime() : now;
+            int action = nextAction(e, entryNow);
             if (action == ACTION_KEEP) {
                 continue;
             }
@@ -502,7 +549,8 @@ public final class PlayerOrderPayment extends SavedData {
 
     /**
      * 扫描判定核（纯函数，状态先行——R1-fix B2 核心判别点：pending 两态恒返重试联动臂，
-     * 不落 expiry 臂；钉B2 状态×now 矩阵守面）。
+     * 不落 expiry 臂；钉B2 状态×now 矩阵守面）。R3-fix T5：now 语义=条目所属维钟
+     * （调用方 scanExpired 传 entryNow——与纸面 ExpiryTick 同源）。
      */
     static int nextAction(Entry e, long now) {
         if (e.state == STATE_SETTLED) {

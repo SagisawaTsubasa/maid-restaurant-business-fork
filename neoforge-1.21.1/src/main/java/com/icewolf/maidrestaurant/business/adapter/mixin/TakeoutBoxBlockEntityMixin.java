@@ -32,8 +32,9 @@ import org.spongepowered.asm.mixin.injection.At;
  * 接线点=LedgerEventRouter PACKED 臂随动作链，不在打包 mixin 重复挂）。</p>
  *
  * <p>D1/F-8231 标记随拷贝成败：FoodList 缺失/非节/空键=不补不标记+节流 WARN
- * （bell-pack-no-foods——袋不被客户端预测拦+不被拆包识别，WARN 在打包时点响=观测腿；
- * 服务端权威门 isActivePackage 仍可识别此袋但拆包侧 D2 空 foods 拒拆兜底走退款闭环）。
+ * （bell-pack-no-foods——袋不被客户端预测拦，WARN 在打包时点响=观测腿；R3-fix T2/F-8242
+ * 识别单源内移后服务端臂不再依赖标记：tryUnpackBellPackage 内 isActivePackage 权威
+ * 单源识别此袋，由 D2 交付表校验拒拆走退款闭环）。
  * E1/F-8232 护栏：augment 抛=catch 内 original.call 放行（袋未增补→D1/D2 门兜底退款链）。
  * R21 残余：护栏保宿主存活不保业务原子性（half-done 理论面，如实登记）。</p>
  */
@@ -69,7 +70,7 @@ public abstract class TakeoutBoxBlockEntityMixin {
                     String key = RuntimeState.shopKey(serverLevel.dimension().location().toString(),
                             ((TakeoutBoxBlockEntity) (Object) this).getBlockPos().asLong()) + "|bell-pack-no-foods";
                     if (RuntimeState.get().shouldLog(key, serverLevel.getGameTime(), 1200L)) {
-                        MRB$LOGGER.warn("[mrb] 铃单袋打包 FoodList 缺失/非节/空键（不标记——袋不被拆包识别走退款闭环）：orderId={}",
+                        MRB$LOGGER.warn("[mrb] 铃单袋打包 FoodList 缺失/非节/空键（不标记——袋不被客户端预测拦，服务端由 D2 拒拆走退款闭环）：orderId={}",
                                 orderId);
                     }
                 }

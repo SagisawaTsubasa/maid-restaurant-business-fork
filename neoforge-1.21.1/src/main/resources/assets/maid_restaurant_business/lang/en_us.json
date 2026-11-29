@@ -11,6 +11,7 @@
   "message.business.order.refunded": "Order processed, refunded %1$s coins",
   "message.business.order.dim_mismatch": "The order's shop dimension is unreachable; it will be refunded automatically",
   "message.business.order.package_corrupt": "Package contents corrupted; it will be refunded automatically",
+  "message.business.order.machine_unreachable": "This shop's order machine is not reachable right now, please try again later",
   "message.business.collect.not_owner": "You are not the owner of this shop",
   "message.business.collect.no_balance": "Nothing to collect yet",
   "message.business.collect.collect_failed": "Collect failed (balance changed)",

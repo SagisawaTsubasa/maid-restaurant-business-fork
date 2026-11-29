@@ -1,6 +1,5 @@
 package com.icewolf.maidrestaurant.business.adapter.ledger;
 
-import cn.breezeth.ordertocook.util.CoinUtils;
 import com.icewolf.maidrestaurant.business.MaidRestaurantBusiness;
 import com.icewolf.maidrestaurant.business.domain.ledger.ShopLedger;
 import java.util.HashMap;
@@ -44,36 +43,68 @@ public final class PlayerRefunds extends SavedData {
                 NAME);
     }
 
-    /** 退款：买家在线直接发放并提示；不在线则累计待领。 */
-    public void refund(MinecraftServer server, UUID buyer, String buyerName, int amount) {
+    /**
+     * 退款：买家在线直接发放并提示；不在线则累计待领。发放腿=R26 对称收口（R3-fix
+     * T8/F-8250）：实发数经 {@link SettlementGateway#giveCoinsLongSafe}（单块抛=分块续发+
+     * catch 落实发数——直调 void giveCoins 的双退/少收病灶除根），差额挂 pending 台账
+     * （离线腿同机制、登录自动补发、load/save 围栏在位——资金不丢）；消息按实发数
+     *（given&lt;=0 不发消息——禁谎报已退）。
+     *
+     * @return 实发数（差额已挂 pending——调用方观测腿 given&lt;amount WARN 用）
+     */
+    public long refund(MinecraftServer server, UUID buyer, String buyerName, int amount) {
         if (amount <= 0 || buyer == null) {
-            return;
+            return 0L;
         }
         ServerPlayer online = server.getPlayerList().getPlayer(buyer);
         if (online != null) {
-            CoinUtils.giveCoins(online, amount);
-            online.displayClientMessage(
-                    Component.translatable("message.business.order.refunded", amount)
-                            .withStyle(ChatFormatting.GOLD),
-                    false);
-        } else {
-            pending.merge(buyer, amount, Integer::sum);
-            setDirty();
+            long given = SettlementGateway.giveCoinsLongSafe(online, amount);
+            if (given < amount) {
+                // 差额挂 pending（发放台账兜底——登录自动补发；int 收窄安全：amount 本身 int，
+                // given≤amount≤int 上界）
+                pending.merge(buyer, (int) (amount - given), Integer::sum);
+                setDirty();
+                LOGGER.warn("[mrb] 退款在线发放差额挂账（giveCoinsLongSafe 实发<应付——pending 登录补发兜底）：buyer={} amount={} given={}",
+                        buyer, amount, given);
+            }
+            if (given > 0) {
+                online.displayClientMessage(
+                        Component.translatable("message.business.order.refunded", given)
+                                .withStyle(ChatFormatting.GOLD),
+                        false);
+            }
+            return given;
         }
+        pending.merge(buyer, amount, Integer::sum);
+        setDirty();
+        return 0L;
     }
 
     /**
      * 玩家登录：发放其待领退款。v≤0 守卫为防御深度（R1-fix 主题 E 围栏后不可达：
      * {@link #load} 只入 &gt;0 值、{@link #refund} 拒 ≤0——保留零成本防外部改档）。
+     * R3-fix T8/F-8250 镜像分支同判据（R26）：先 get 后发（原先删后发=发放中异常/少发
+     * 即买家已删待领额丢单的病灶除根）——given&gt;=v 才 remove，差额 put 回留待领台账
+     * 下次登录补发。
      */
     public void grantOnLogin(ServerPlayer player) {
-        Integer v = pending.remove(player.getUUID());
+        Integer v = pending.get(player.getUUID());
         if (v != null && v > 0) {
-            CoinUtils.giveCoins(player, v);
-            player.displayClientMessage(
-                    Component.translatable("message.business.order.refunded", v)
-                            .withStyle(ChatFormatting.GOLD),
-                    false);
+            long given = SettlementGateway.giveCoinsLongSafe(player, v);
+            if (given >= v) {
+                pending.remove(player.getUUID());
+            } else {
+                // 差额回存（int 收窄安全：v 本身 int，given≤v≤int 上界）
+                pending.put(player.getUUID(), (int) (v - given));
+                LOGGER.warn("[mrb] 登录退款发放差额回存（giveCoinsLongSafe 实发<应付——剩余额留待领台账下次登录补发）：player={} 应发={} 实发={}",
+                        player.getUUID(), v, given);
+            }
+            if (given > 0) {
+                player.displayClientMessage(
+                        Component.translatable("message.business.order.refunded", given)
+                                .withStyle(ChatFormatting.GOLD),
+                        false);
+            }
             setDirty();
         }
     }
