@@ -17,6 +17,9 @@ import net.neoforged.neoforge.common.ModConfigSpec;
  *     候选）/ storageBlacklist（判定面收进 OtcStorage.isValid，WP4）/ levelBasedProgression
  *     与 unlockAuto/Cook/Delivery/Dishwash/Precook 五键（⑩等级闸砍除）/ maxConcurrentOrders
  *     （⑦并发上限闸=不设，池拉模式天然上限）/ taskQueueCapacity（编排五件退役）。</li>
+ * <li>takeout 8（WP7 2026-11-30 回植）：baseDeliverySpeed/speedPerLevel/minDeliverySeconds/
+ *     maxDeliverySeconds/baseFee/feePerLevel/minFee/maxUpgradeLevel（V4.1 TakeoutConfig
+ *     独立 toml 键面同值/同范围直迁；消费=JiuhuStationBlockEntity initDelivery/tryUpgrade）。</li>
  * <li>挂账 1（随消费批回植）：temporaryFailureCooldown（⑭失败模型三分类迁移=施工定；
  *     V4.1 值 13200t 在案，消费者 WP6 行为面——WP6 回植时据账核对并更新本段）。</li>
  * </ul>
@@ -51,6 +54,34 @@ public final class GlobalConfig {
                     "on = per-transaction flows (amount + source label, ring buffer, oldest dropped).",
                     "Escrow entries are always kept regardless of this switch.")
             .define("earningsFlowDetail", false);
+
+    // ==== takeout 面（V5-WP7：V4.1 TakeoutConfig 独立 toml 8 键直迁——默认值/范围同源，
+    // ConfigValue 按次读禁缓存；消费=JiuhuStationBlockEntity initDelivery/tryUpgrade。
+    // 顶层裸键与现三键同构，toml 注释行标 takeout 归属）====
+    public static final ModConfigSpec.IntValue TAKEOUT_BASE_DELIVERY_SPEED = BUILDER
+            .comment("[takeout] 基础配送速度（格/秒，默认2）")
+            .defineInRange("baseDeliverySpeed", 2, 1, 20);
+    public static final ModConfigSpec.IntValue TAKEOUT_SPEED_PER_LEVEL = BUILDER
+            .comment("[takeout] 速递站每升一级增加的配送速度（默认2）")
+            .defineInRange("speedPerLevel", 2, 0, 10);
+    public static final ModConfigSpec.IntValue TAKEOUT_MIN_DELIVERY_SECONDS = BUILDER
+            .comment("[takeout] 最短配送时长（秒，默认10）")
+            .defineInRange("minDeliverySeconds", 10, 1, 600);
+    public static final ModConfigSpec.IntValue TAKEOUT_MAX_DELIVERY_SECONDS = BUILDER
+            .comment("[takeout] 最长配送时长（秒，默认900）")
+            .defineInRange("maxDeliverySeconds", 900, 10, 3600);
+    public static final ModConfigSpec.DoubleValue TAKEOUT_BASE_FEE = BUILDER
+            .comment("[takeout] 基础手续费比例（0-1.0，默认0.4=40%）")
+            .defineInRange("baseFee", 0.4, 0.0, 1.0);
+    public static final ModConfigSpec.DoubleValue TAKEOUT_FEE_PER_LEVEL = BUILDER
+            .comment("[takeout] 速递站每升一级减免的手续费比例（0-1.0，默认0.05=5%）")
+            .defineInRange("feePerLevel", 0.05, 0.0, 0.5);
+    public static final ModConfigSpec.DoubleValue TAKEOUT_MIN_FEE = BUILDER
+            .comment("[takeout] 手续费下限比例（0-1.0，默认0.2=20%）")
+            .defineInRange("minFee", 0.2, 0.0, 1.0);
+    public static final ModConfigSpec.IntValue TAKEOUT_MAX_UPGRADE_LEVEL = BUILDER
+            .comment("[takeout] 速递站可升到的最高等级（手持 OTC 升级装置右键速递站升一级，默认5）")
+            .defineInRange("maxUpgradeLevel", 5, 0, 20);
 
     public static final ModConfigSpec SPEC = BUILDER.build();
 }

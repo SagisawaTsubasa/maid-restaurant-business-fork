@@ -47,6 +47,10 @@ public final class MaidRestaurantBusiness {
         ModBlockEntities.BLOCK_ENTITIES.register(modEventBus);
         ModCreativeTabs.CREATIVE_TABS.register(modEventBus);
         ModAttachments.ATTACHMENT_TYPES.register(modEventBus);
+        // V5 WP7：挂单夹只读 view capability 注册（NeoForge 1.21 capabilities rework——
+        // RegisterCapabilitiesEvent.registerBlockEntity；供给器=OrderClipBlockEntity.getViewHandler，
+        // 探测模组展示面；漏斗等自动化无闸可走=只读拒绝语义在 handler 内）
+        modEventBus.addListener(this::registerCapabilities);
         // V5 WP5：收款栏网络面注册（RegisterPayloadHandlersEvent——三载荷握手 wire v13，常量=WireVersion.IMPLEMENTATION）
         modEventBus.addListener(com.icewolf.maidrestaurant.business.adapter.network.CollectNetwork::register);
         // V5 WP1：开 OTC 总闸（注册五件之后——组合根序；OTC 为 neoforge.mods.toml
@@ -57,5 +61,13 @@ public final class MaidRestaurantBusiness {
         // 装配形态直迁；判据⑦粒度开关自检依赖此接线）
         ShopLedger.installFlowDetail(() -> GlobalConfig.EARNINGS_FLOW_DETAIL.get());
         LOGGER.info("[mrb] V5 bridge entry loaded (injection form: maid_restaurant 0.5.2 / OTC 1.3.6 / TLM as runtime deps)");
+    }
+
+    /** V5 WP7：挂单夹只读 view handler capability 供给（ICapabilityProvider 双参函数形）。 */
+    private void registerCapabilities(net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent event) {
+        event.registerBlockEntity(
+                net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK,
+                ModBlockEntities.ORDER_CLIP.get(),
+                (be, side) -> be.getViewHandler());
     }
 }

@@ -567,7 +567,8 @@ public class WaiterPackTask extends MaidCheckRateTask {
     /**
      * delivery_pos x/z 精确判型（T5/F-8261：vanilla getInt 缺键/跨型静默装 0=坏档送世界
      * 原点（F-7990 族）；contains(String,int) 精确型判定，与 probe TAG_COMPOUND 同 API 形。
-     * package-private static=SelfCheckV5Wp6 行为用例直调 seam（R25③ 跨型用例可红面）。
+     * F-8275 口径订正：行为腿已撤除（T5 fallback 备案，本文件零生产行为直调面）——
+     * 判别力=x/z 文本双锚+调用点锚（SelfCheckV5Wp6 PIN-POS-USABLE）。
      */
     static boolean deliveryPosUsable(CompoundTag dp) {
         return dp.contains("x", CompoundTag.TAG_INT) && dp.contains("z", CompoundTag.TAG_INT);

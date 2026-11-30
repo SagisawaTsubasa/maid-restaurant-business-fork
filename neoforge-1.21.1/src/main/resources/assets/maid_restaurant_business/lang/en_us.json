@@ -15,5 +15,17 @@
   "message.business.collect.not_owner": "You are not the owner of this shop",
   "message.business.collect.no_balance": "Nothing to collect yet",
   "message.business.collect.collect_failed": "Collect failed (balance changed)",
-  "message.business.collect.collected": "Collected %1$s coins from meal fees"
+  "message.business.collect.collected": "Collected %1$s coins from meal fees",
+  "block.maid_restaurant_business.jiuhu_station": "§6Sake Fox Station",
+  "block.maid_restaurant_business.schedule_board": "§6Schedule Board",
+  "block.maid_restaurant_business.order_clip": "§6Order Clip",
+  "itemGroup.maid_restaurant_business": "Maid Restaurant: Business",
+  "tooltips.maid_restaurant_business.shift_hint": "Hold Shift for details",
+  "tooltips.maid_restaurant_business.jiuhu_station": "Delivers packed takeout bags and settles earnings automatically; holds up to five. Right-click with an upgrade box to upgrade.",
+  "tooltips.maid_restaurant_business.schedule_board": "Right-click to auto-bind the nearest order machine.",
+  "tooltips.maid_restaurant_business.order_clip": "Holds one pending order; right-click empty-handed to take it back.",
+  "message.business.jiuhu.max_level": "Sake Fox Station is already at max level (level %1$s)",
+  "message.business.jiuhu.upgraded": "Sake Fox Station upgraded! Now level %1$s",
+  "message.business.board.bound": "Schedule board auto-bound the nearest order machine",
+  "message.business.board.bind_fail": "Bind failed: no unbound order machine within scan range (horizontal %1$s blocks / vertical %2$s blocks), or nearby machines are already bound by another board (one machine binds one board)"
 }

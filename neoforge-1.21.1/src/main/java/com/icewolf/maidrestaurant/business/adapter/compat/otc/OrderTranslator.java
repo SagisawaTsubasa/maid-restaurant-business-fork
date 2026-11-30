@@ -69,6 +69,15 @@ public final class OrderTranslator {
     }
 
     /**
+     * OTC 订单纸类型判据单源（R18 配对判据单源——判断书-WP7-R1 T3/F-9166：写口判据与
+     * 捕获判据双源漂移消解；消费者=本类 captureExec+OrderClipBlock.isOrderItem
+     * （写口类型闸）+viewHandler.isItemValid 经委托收紧）。
+     */
+    public static boolean isOtcOrderPaper(ItemStack stack) {
+        return !stack.isEmpty() && stack.getItem() instanceof OrderItem;
+    }
+
+    /**
      * 捕获执行位单源（三路合流）：无纸/非 OTC 纸=零动作；定位链=纸面 order_machine.* 字段
      * （1.3.6 双入口都补写：机线取纸 OrderMachineScreenHandler:171-174/walk-in 接待
      * OrderToCookMod:333-341 实证）→机位反查核心=OtcPairing.corePosOf 单源（对称腿，R3-fix 主题 I）；
@@ -77,7 +86,7 @@ public final class OrderTranslator {
      */
     private static boolean captureExec(ServerLevel level, ItemStack otcPaper, long execPosLong,
                                        boolean toFridge) {
-        if (otcPaper.isEmpty() || !(otcPaper.getItem() instanceof OrderItem)) {
+        if (!isOtcOrderPaper(otcPaper)) {
             return false;
         }
         CompoundTag nbt = DataCompat.copy(otcPaper);

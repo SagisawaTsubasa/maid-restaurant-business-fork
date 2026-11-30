@@ -8,7 +8,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  *
  * <p>V5 物品面按 WP 批次进入：菜单物品与健康证=隐藏不注册（⑨⑮定案——菜单由前置订单铃
  * 替代⑤、健康证功能被前置执照替代）；ForkOrderPaper 配对纸（SpecialOrderItem 子类）随
- * WP4 OTC 桥件落。WP1 只建注册管。</p>
+ * WP4 OTC 桥件落；WP7 已落位（2026-11-30）=三 BlockItem。WP1 只建注册管。</p>
  */
 public final class ModItems {
 
@@ -28,4 +28,19 @@ public final class ModItems {
     public static final net.neoforged.neoforge.registries.DeferredItem<net.minecraft.world.item.Item> FORK_ORDER_PAPER =
             ITEMS.registerItem("fork_order_paper", com.icewolf.maidrestaurant.business.adapter.compat.otc.ForkOrderPaper::new,
                     new net.minecraft.world.item.Item.Properties().stacksTo(1));
+
+    // V5-WP7 三 BlockItem（TooltipBlockItem=V4.1 business.item 同名类直迁同包；registryName
+    // 与 tooltip 键=Forge 线同源；创造页签面=ModCreativeTabs）。
+    public static final net.neoforged.neoforge.registries.DeferredItem<net.minecraft.world.item.Item> SCHEDULE_BOARD =
+            ITEMS.registerItem("schedule_board",
+                    props -> new TooltipBlockItem(ModBlocks.SCHEDULE_BOARD.get(), props, "tooltips.maid_restaurant_business.schedule_board"),
+                    new net.minecraft.world.item.Item.Properties());
+    public static final net.neoforged.neoforge.registries.DeferredItem<net.minecraft.world.item.Item> JIUHU_STATION =
+            ITEMS.registerItem("jiuhu_station",
+                    props -> new TooltipBlockItem(ModBlocks.JIUHU_STATION.get(), props, "tooltips.maid_restaurant_business.jiuhu_station"),
+                    new net.minecraft.world.item.Item.Properties());
+    public static final net.neoforged.neoforge.registries.DeferredItem<net.minecraft.world.item.Item> ORDER_CLIP =
+            ITEMS.registerItem("order_clip",
+                    props -> new TooltipBlockItem(ModBlocks.ORDER_CLIP.get(), props, "tooltips.maid_restaurant_business.order_clip"),
+                    new net.minecraft.world.item.Item.Properties());
 }
