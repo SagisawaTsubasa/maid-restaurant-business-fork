@@ -674,11 +674,11 @@ public final class SelfCheckV5Wp5 {
                                 && json.getAsJsonObject("injectors").get("defaultRequire").getAsInt() == 1
                                 && "com.icewolf.maidrestaurant.business.adapter.mixin".equals(
                                         json.get("package").getAsString()));
-                check("钉P8f2 mixins 数组精确集失守（恰七件——WP6 机械锚同步：TaskWaiterMixin 随批入册，common 三件移 client 类绿而坏变异即红）",
-                        mixins != null && mixins.size() == 7 && arrayContainsAll(mixins, List.of(
+                check("钉P8f2 mixins 数组精确集失守（恰八件——WP6/WP4-prime 机械锚同步：TaskWaiterMixin 随 WP6 入册+TaskChefMixin 随 WP4-prime 双族挂载入册，common 类绿而坏变异即红）",
+                        mixins != null && mixins.size() == 8 && arrayContainsAll(mixins, List.of(
                                 "RestaurantCoreTickMixin", "BlockEntitySetChangedMixin", "SlotItemHandlerGuardMixin",
                                 "BellMenuItemMixin", "TakeoutBagItemMixin", "TakeoutBoxBlockEntityMixin",
-                                "TaskWaiterMixin")));
+                                "TaskChefMixin", "TaskWaiterMixin")));
                 check("钉P8g client 节精确集失守（恰两件——收款栏屏混入+Invoker，专用服免载）",
                         client != null && client.size() == 2 && arrayContainsAll(client, List.of(
                                 "OrderMachineScreenMixin", "ScreenWidgetInvoker")));

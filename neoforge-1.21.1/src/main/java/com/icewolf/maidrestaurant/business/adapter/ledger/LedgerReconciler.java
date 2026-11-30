@@ -37,7 +37,7 @@ import org.slf4j.LoggerFactory;
  * 表 5，drain 点=本类 tickShop 心跳自报后）+退款 pending 态逐 tick 重试
  * （PlayerOrderPayment 超时扫描）。</p>
  *
- * <p>驱动=RestaurantCoreTickMixin 校对职（配对核心 serverTick HEAD 注入点内——三职
+ * <p>驱动=RestaurantCoreTickMixin 校对职（配对核心 serverTick HEAD 注入点内——四职
  * 单点纪律，禁另开 tick 钩）；店卸载即停（tick 停即校对停，R4#8）。节奏=30t 一拍
  * （打单机相位偏移摊帧）×20 拍=600t 一圈；每拍对账本在册条目切片（floor 分区无重叠）
  * 重读现实纠偏+清不再受管条目；出整圈累计报告（判据⑧：分列发现/纠正+degraded 分档；
@@ -220,7 +220,7 @@ public final class LedgerReconciler {
      * 圈末结算：整圈累计报告（判据⑧；tracked=账本在册数与实扫切片数分列）+失败圈连续
      * 告警（F-7998 圈级口径：本圈含位置级/读取级异常→连续失败圈 +1 跨圈持久，净圈清零）
      * +圈末巡检职（WP4 接缝兑现——机制 6「600t 圈末单一产单点」：ForkOrderProcessor.
-     * precookAudit 调入，三职单点纪律禁另开 tick 钩；巡检异常 per-circle 隔离=本圈跳过
+     * precookAudit 调入，四职单点纪律禁另开 tick 钩；巡检异常 per-circle 隔离=本圈跳过
      * 下圈重试，禁沿 tickShop 链上抛）。
      */
     private static void finishCircle(ServerLevel level, OrderMachineBlockEntity machine, ShopLedger ledger,

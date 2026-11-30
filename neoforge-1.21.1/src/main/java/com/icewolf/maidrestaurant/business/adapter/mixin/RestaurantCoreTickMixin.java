@@ -1,5 +1,6 @@
 package com.icewolf.maidrestaurant.business.adapter.mixin;
 
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.HeartbeatAuditor;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcPairing;
 import com.icewolf.maidrestaurant.business.adapter.ledger.LedgerReconciler;
 import com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity;
@@ -13,10 +14,11 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * RestaurantCore 心跳注入（结构树 v3「新增注入面 RestaurantCoreTick——核心心跳三职=
- * 配对+600t 校对+圈末巡检」：三职=本钩单点——配对职 WP2 落地、600t 校对职 WP3 接线
- * LedgerReconciler.onCoreTick、圈末巡检职=圈末接缝随 WP4 接入本钩——禁止另开
- * tick 钩，防多 mixin 同宿主双门相位漂移）。
+ * RestaurantCore 心跳注入（结构树 v3「新增注入面 RestaurantCoreTick——核心心跳四职=
+ * 配对+心跳对账 100t[查配对纸对应 OTC 订单存在性/EXPIRED 标记]+600t 校对+圈末巡检」：
+ * 四职=本钩单点——配对职 WP2 落地、心跳对账职 WP4' 接线 HeartbeatAuditor.onCoreTick、
+ * 600t 校对职 WP3 接线 LedgerReconciler.onCoreTick、圈末巡检职=圈末接缝随 WP4 接入
+ * 本钩——禁止另开 tick 钩，防多 mixin 同宿主双门相位漂移）。
  * 形态=v5-bridge-neo 旧分支 WP2（9b71981，wiki ★WP2 已验形态）重落位。
  *
  * <p>宿主=前置 {@code RestaurantCoreBlockEntity#serverTick()V}（0.5.2 反编译 :44-62，
@@ -60,10 +62,15 @@ public abstract class RestaurantCoreTickMixin {
                     self.setChanged();
                 }
             }
-            // WP3 校对职（三职之二，同一注入点——禁另开 tick 钩）：读持久化配对态（配对职
+            // WP3 校对职（四职之三，同一注入点——禁另开 tick 钩）：读持久化配对态（配对职
             // 每 20t 翻新），600t 分帧自节流（30t 相位×20 拍）；圈末巡检职接缝=圈末点（WP4）
             LedgerReconciler.onCoreTick(serverLevel, self, self.getBlockPos(),
                     self.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED));
+            // WP4' 心跳对账职（四职之二，同一注入点——禁另开 tick 钩；§1 ⑭）：100t 周期
+            // （相位错峰 time 同源）对每张在册配对纸查对应 OTC 订单存在性/EXPIRED 标记，
+            // 终态失败=撤配对纸+cancel 在途+Escrow 退款腿+过期纸处置腿；半途边缘不触发
+            // 失败=前置原生重试自愈（机制 7）；护栏与职间隔离自含（entryGuard 在 Auditor 内）
+            HeartbeatAuditor.onCoreTick(serverLevel, self, time);
         }
     }
 }

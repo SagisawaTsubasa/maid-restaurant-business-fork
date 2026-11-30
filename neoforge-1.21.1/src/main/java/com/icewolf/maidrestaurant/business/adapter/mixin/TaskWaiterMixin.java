@@ -1,6 +1,7 @@
 package com.icewolf.maidrestaurant.business.adapter.mixin;
 
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
+import com.icewolf.maidrestaurant.business.adapter.behavior.DisposeOrderTask;
 import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterPackTask;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.maid.task.TaskWaiter;
@@ -27,6 +28,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * <p>护栏（T3/F-8243 同族）：注入体 try/catch(Throwable)——降级=不追加（fork 差事缺席，
  * 前置原生链保活）+guardLog 节流 ERROR（F-7974：宿主 createBrainTasks 可达女仆脑装配链，
  * 异常上抛=女仆上线失败级；禁吞静默）。</p>
+ *
+ * <p>WP4'：追加 DisposeOrderTask（过期纸处置=厨师+侍者双族挂载，施工定⑭责任归属；
+ * 设计源=Forge b8d45ee 同名挂载行直迁——TaskChefMixin 同批新建承接厨师族）。</p>
  */
 @Mixin(TaskWaiter.class)
 public abstract class TaskWaiterMixin {
@@ -45,6 +49,7 @@ public abstract class TaskWaiterMixin {
             List<Pair<Integer, BehaviorControl<? super EntityMaid>>> tasks = cir.getReturnValue();
             if (tasks != null) {
                 tasks.add(Pair.of(MRB$PACK_TASK_PRIORITY, new WaiterPackTask()));
+                tasks.add(Pair.of(5, new DisposeOrderTask(60, 0.4F, 2.5)));
             }
         } catch (Throwable t) {
             // 降级=不追加（fork 差事缺席前置链保活）；节流 ERROR 留观测（错误必须响）

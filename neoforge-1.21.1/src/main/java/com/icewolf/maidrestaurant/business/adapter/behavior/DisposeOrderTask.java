@@ -1,0 +1,491 @@
+package com.icewolf.maidrestaurant.business.adapter.behavior;
+
+import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
+import cn.breezeth.ordertocook.block.entity.TakeoutBoxBlockEntity;
+import cn.breezeth.ordertocook.util.DataCompat;
+import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
+import com.google.common.collect.ImmutableMap;
+import com.icewolf.maidrestaurant.business.adapter.block.OrderClipBlockEntity;
+import com.icewolf.maidrestaurant.business.adapter.compat.kaleido.TrashCanBridge;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OrderTranslator;
+import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
+import com.mastermarisa.maid_restaurant.init.ModEntities;
+import com.mastermarisa.maid_restaurant.maid.behavior.base.MaidCheckRateTask;
+import com.mastermarisa.maid_restaurant.uitls.ChefScheduler;
+import com.mastermarisa.maid_restaurant.uitls.MemoryUtil;
+import com.mastermarisa.maid_restaurant.uitls.PosUtil;
+import java.util.List;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.ai.behavior.PositionTracker;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.memory.MemoryStatus;
+import net.minecraft.world.entity.ai.memory.WalkTarget;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * 过期订单纸处置任务（wiki 0.5.4 机制 2 ⑭「过期纸处置腿」+wiki 0.5.8 结构树「过期纸处置任务
+ * DisposeOrder 直迁：EXPIRED/心跳失联时抽打单机过期 OTC 纸→送森罗垃圾桶（配对纸自毁不经此腿）」
+ * ——WP4' 勘误批 Neo 线回植；设计源=Forge 线 b8d45ee 同名类；V4.1 fork8 回收链（OrderExpiryBridge
+ * 四源扫+无桶回退）与 V2DisposeOrderBehavior（寻最近桶+putItem+F-341 回塞对称+F-333 换单回存）
+ * 双直迁裁形）。
+ *
+ * <p>处置面四源（施工实证定，授权在案如实申报）：①自包腿（持过期纸自查自清——「女仆自己管
+ * 自己的包」fork8.1 语义）；②打单机槽（机制主源——EXPIRED 纸常驻打单机，2026-11-29 用户实证
+ * 勘误）；③在册操作台槽 0（铃单/堂食过期死纸占专槽=「防死纸堆积卡槽」面）；④挂单夹（toFridge
+ * 纸过期面）。容器源裁除（V4.1 fork8.1 SRC_CONTAINER 不迁——V5 合法纸面无容器通道，捕获三路
+ * +bll 改道只落台/夹/机）。配对纸（ForkOrderPaper）不经本任务（fork 自产记账品=HeartbeatAuditor
+ * 终态臂直接销毁）。stop-gap 取代注记：Neo 线开工时 grep 实证零 stop-gap 残留（无 ChefTakeOrderTask
+ * /无过期纸出包掉落臂/无 shortcut 声明位——Forge 线 F-9147 stop-gap 系其线先行面，本类即该
+ * 声明的正式承接），本批=纯新增非取代。</p>
+ *
+ * <p>施工定⑭三项（授权在案，Neo 同语义）：垃圾桶定位=<b>zone 内扫描</b>（prepZone+storageZone
+ * 并查取最近，复用 findCounter 迭代+isLoaded 守卫形态；V4.1 半径缓存面不迁——33³ 级扫描已随
+ * WP7-R1 F-9159 判 P3 反面先例禁复刻；shortcut: zone 外垃圾桶不发现，玩家把垃圾桶画进工作区
+ * 即通，&lt;何时升级&gt;=zone 语义扩展批并入全局缓存面）；无桶回退=<b>留原位</b>（不产腿不丢弃，
+ * 节流 WARN——V4.1 fork8 语义直迁，「掉地上/留机器二选一」取留原位）；责任归属=<b>厨师+侍者
+ * 双族专属任务</b>（TaskChefMixin/TaskWaiterMixin 同优先级 5 挂载——同优先级脑行为互斥单活，
+ * V4.1 厨师侍者同权直迁）。</p>
+ *
+ * <p>形态=前置白拿基类 {@link MaidCheckRateTask} 子类（check/start/canStillUse/tick/stop 同构壳
+ * +WALK_TARGET 三点记忆配对+F-9044 shouldLog 节流），无状态跨女仆共享（阶段自推导无字段态：
+ * 持过期纸=送桶腿，否则=取纸腿；两腿过渡经 stop→重检自然接续，CheckRate 60t 节拍内自愈）。
+ * 挂载=TaskChef/TaskWaiter {@code createBrainTasks} 注入（DS I-9；TaskChefMixin 本批新建——
+ * Neo 线此前无厨师差事注入面，宿主 0.5.2-1.21.1 TaskChef.createBrainTasks 反编译 :46-55
+ * Lists.newArrayList 可变 List 实证）。护栏=五覆写 catch(Throwable)+logGuard（Neo 线行为类
+ * T1/R3fix 既定纪律，WaiterPackTask 同构——本类无字段态，护栏=纯日志拦截不另设复位面）。
+ * 失败可见=节流 WARN（无桶/背包满/丢桶失败），禁静默回落。</p>
+ *
+ * <p>Neo 1.21.1 API 适配（0.5.2-1.21.1 javap 归档 WP4-prime/javap/mr052-neo.txt+vanilla 1.21.1
+ * decompile）：锁键=上游行为全家同款 {@code ModEntities.TARGET_POS} VALUE_ABSENT（Forge 设计
+ * 锁 WALK_TARGET 系其线 ChefTakeOrderTask 同键口径；0.5.2-1.21.1 上游 chef/waiter 六行为与
+ * WaiterPackTask 全部锁 TARGET_POS——同键=同优先级互斥的显式第二道闸，本线同键即此）；走位
+ * 写读=MemoryUtil.setWalkAndLookTargetMemories（vanilla WALK_TARGET+ModEntities.WALK_TARGET
+ * 双写，0.5.2 反编译 MemoryUtil:14-17）/setIfAbsent（:34）；读回=ModEntities.WALK_TARGET
+ * 记忆 PositionTracker.currentBlockPosition（vanilla 1.21.1 PositionTracker.java 实证）；
+ * MaidCheckRateTask(Map,int,int) 构造器+abstract getUID（javap）；ChefScheduler.getPrepZone/
+ * getStorageZone（javap）；AbstractZone implements Iterable&lt;BlockPos&gt;（javap）；
+ * PosUtil.distSqrHorizontal(EntityMaid,BlockPos)（javap）；TrashCanBlockEntity.putItem
+ * （反射经 {@link TrashCanBridge}，kaleido 1.6.0-neo javap）；过期判据=
+ * {@link OrderTranslator#isOtcPaperExpired}（R18 单源）。实例无状态（跨女仆共享安全）。</p>
+ */
+public class DisposeOrderTask extends MaidCheckRateTask {
+
+    public static final String UID = "MrbDisposeOrder";
+    private static final Logger LOGGER = LoggerFactory.getLogger("mrb/DisposeOrder");
+    private static final long WARN_INTERVAL_TICKS = 200L;
+
+    private final float movementSpeed;
+    private final double closeEnoughDistSqr;
+
+    public DisposeOrderTask(int maxInterval, float movementSpeed, double closeEnoughDist) {
+        super(ImmutableMap.of(ModEntities.TARGET_POS.get(), MemoryStatus.VALUE_ABSENT),
+                maxInterval, 60);
+        this.movementSpeed = movementSpeed;
+        this.closeEnoughDistSqr = closeEnoughDist * closeEnoughDist;
+    }
+
+    @Override
+    public String getUID() {
+        return UID;
+    }
+
+    @Override
+    protected boolean checkExtraStartConditions(ServerLevel level, EntityMaid maid) {
+        try {
+            if (!super.checkExtraStartConditions(level, maid)) {
+                return false;
+            }
+            return deriveLeg(level, maid) != null;
+        } catch (Throwable t) {
+            logGuard(level, "check", t);
+            return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
+        }
+    }
+
+    @Override
+    protected void start(ServerLevel level, EntityMaid maid, long gameTime) {
+        try {
+            Leg leg = deriveLeg(level, maid);
+            if (leg == null) {
+                return;
+            }
+            if (isCloseEnough(maid, leg.pos())) {
+                act(level, maid, leg);
+            } else {
+                MemoryUtil.setWalkAndLookTargetMemories(maid, leg.pos(), leg.pos(),
+                        this.movementSpeed, 0);
+            }
+        } catch (Throwable t) {
+            logGuard(level, "start", t);
+        }
+    }
+
+    @Override
+    protected boolean canStillUse(ServerLevel level, EntityMaid maid, long gameTime) {
+        try {
+            BlockPos target = walkTargetOf(maid);
+            return target != null && !isCloseEnough(maid, target);
+        } catch (Throwable t) {
+            logGuard(level, "canStillUse", t);
+            return false; // 降级=本拍不续，行为自然 stop
+        }
+    }
+
+    @Override
+    protected void tick(ServerLevel level, EntityMaid maid, long gameTime) {
+        try {
+            if (gameTime % 10L == 0L) {
+                BlockPos pos = walkTargetOf(maid);
+                if (pos != null) {
+                    MemoryUtil.setIfAbsent(maid, MemoryModuleType.WALK_TARGET,
+                            new WalkTarget(pos, this.movementSpeed, 0));
+                }
+            }
+        } catch (Throwable t) {
+            logGuard(level, "tick", t);
+        }
+    }
+
+    /**
+     * 记忆键配对面（三点=F-9137 锁锚分离纪律）：写=start 走位三写（vanilla WALK_TARGET+
+     * 自定义锚键——MemoryUtil.setWalkAndLookTargetMemories 双写）；读=canStillUse/walkTargetOf/
+     * stop 到点臂；清=stop 双清（vanilla 键+自定义锚键）；锁=入口 VALUE_ABSENT（TARGET_POS——
+     * 上游行为全家同键=同优先级互斥的显式第二道闸，Neo 1.21.1 口径）。
+     */
+    @Override
+    protected void stop(ServerLevel level, EntityMaid maid, long gameTime) {
+        try {
+            BlockPos target = walkTargetOf(maid);
+            if (target != null && isCloseEnough(maid, target)) {
+                Leg leg = deriveLeg(level, maid);
+                if (leg != null && leg.pos().equals(target)) {
+                    act(level, maid, leg);
+                }
+            }
+        } catch (Throwable t) {
+            logGuard(level, "stop", t);
+        }
+        maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
+        maid.setDeltaMovement(Vec3.ZERO);
+    }
+
+    // ============ 单点护栏（Neo 线行为类 T1/R3fix 纪律——WaiterPackTask 同构；无字段态纯日志）============
+
+    /** 护栏日志（键与文案按消费面分句 R26——face=五覆写名；禁静默吞）。 */
+    private void logGuard(ServerLevel level, String face, Throwable t) {
+        String key = level.dimension().location() + "|behavior|" + UID + "|guard-" + face;
+        if (com.icewolf.maidrestaurant.business.domain.RuntimeState.get()
+                .shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
+            LOGGER.error("[mrb] DisposeOrderTask {} 面异常拦截（行为终止）", face, t);
+        }
+    }
+
+    // ============ 腿推导（无状态阶段机——世界态自推导，禁实例字段）============
+
+    /** 腿种（PUT=持过期纸送桶；其余=按源取纸入包）。 */
+    private enum Step {
+        PUT, MACHINE, COUNTER, CLIP
+    }
+
+    /** 腿三元（动作点坐标+源引用；machine/counter/clip 按 step 任一在用）。 */
+    private record Leg(Step step, BlockPos pos, @Nullable OrderMachineBlockEntity machine,
+                       int slot, @Nullable TakeoutBoxBlockEntity counter,
+                       @Nullable OrderClipBlockEntity clip) {
+    }
+
+    /** zone 面扫结果（操作台/挂单夹各一 expired 纸槽位；first-hit=Chef findCounter 同口径）。 */
+    private record ZonedPaper(@Nullable TakeoutBoxBlockEntity counter, @Nullable BlockPos counterPos,
+                              @Nullable OrderClipBlockEntity clip, @Nullable BlockPos clipPos) {
+    }
+
+    /**
+     * 腿推导单源（check/start/stop 三消费面共用）：持过期纸→PUT（垃圾桶必达）；否则打单机槽→
+     * zone 操作台槽 0→挂单夹（处置面优先序=机制主源在先）；全空=null（零动作）。任一工作面
+     * 存在而垃圾桶不可达=null+无桶节流 WARN（施工定⑭回退=留原位）。
+     */
+    @Nullable
+    private Leg deriveLeg(ServerLevel level, EntityMaid maid) {
+        if (carryingExpiredPaper(maid, level)) {
+            BlockPos can = findTrashCan(level, maid);
+            if (can == null) {
+                warnNoCan(level, maid, maid.blockPosition());
+                return null;
+            }
+            return new Leg(Step.PUT, can, null, 0, null, null);
+        }
+        OrderMachineBlockEntity machine = OtcFaces.nearestPairedMachine(level, maid.blockPosition());
+        if (machine != null) {
+            List<ItemStack> items = machine.getItems();
+            for (int i = 0; i < items.size(); i++) {
+                if (isExpiredOtcPaper(items.get(i), level)) {
+                    BlockPos can = findTrashCan(level, maid);
+                    if (can == null) {
+                        warnNoCan(level, maid, machine.getBlockPos());
+                        return null;
+                    }
+                    return new Leg(Step.MACHINE, machine.getBlockPos(), machine, i, null, null);
+                }
+            }
+        }
+        ZonedPaper zoned = findZonedExpiredPaper(level, maid);
+        if (zoned.counter() != null) {
+            BlockPos can = findTrashCan(level, maid);
+            if (can == null) {
+                warnNoCan(level, maid, zoned.counterPos());
+                return null;
+            }
+            return new Leg(Step.COUNTER, zoned.counterPos(), null, 0, zoned.counter(), null);
+        }
+        if (zoned.clip() != null) {
+            BlockPos can = findTrashCan(level, maid);
+            if (can == null) {
+                warnNoCan(level, maid, zoned.clipPos());
+                return null;
+            }
+            return new Leg(Step.CLIP, zoned.clipPos(), null, 0, null, zoned.clip());
+        }
+        return null;
+    }
+
+    // ============ 动作面（先验后扣——竞态重验过期再取，F-210 同族纪律）============
+
+    /** 动作分发（act 前必经 deriveLeg 同拍重验=先验后扣）。 */
+    private void act(ServerLevel level, EntityMaid maid, Leg leg) {
+        switch (leg.step()) {
+            case PUT -> putCarriedIntoTrashCan(level, maid, leg.pos());
+            case MACHINE -> takeFromMachine(level, maid, leg.machine(), leg.slot());
+            case COUNTER -> takeFromCounter(level, maid, leg.counter());
+            case CLIP -> takeFromClip(level, maid, leg.clip());
+        }
+    }
+
+    /** 自包腿动作：抽包内过期纸→丢桶（putItem）；失败=回塞不吞余量（F-341 对称，弹回桶边）。 */
+    private void putCarriedIntoTrashCan(ServerLevel level, EntityMaid maid, BlockPos canPos) {
+        ItemStack paper = extractExpiredCarriedPaper(maid, level);
+        if (paper.isEmpty()) {
+            return; // 竞态（纸已消失）——零动作面
+        }
+        if (TrashCanBridge.putIntoTrashCan(level, canPos, paper)) {
+            LOGGER.info("[mrb] 过期订单纸已送森罗垃圾桶：orderId={} can={}",
+                    orderIdOf(paper), canPos.toShortString());
+            return;
+        }
+        IItemHandler inv = maid.getAvailableInv(false);
+        ItemStack rem = ItemHandlerHelper.insertItemStacked(inv, paper, false);
+        if (!rem.isEmpty()) {
+            Block.popResource(level, canPos, rem);
+        }
+        warnThrottled(level, maid, "丢桶失败（纸已回包，塞不下弹桶边）");
+    }
+
+    /** 打单机槽腿动作：重验过期→入包→清槽（接单取纸同构形态；失败纸留机）。 */
+    private void takeFromMachine(ServerLevel level, EntityMaid maid, OrderMachineBlockEntity machine,
+                                 int slot) {
+        ItemStack paper = machine.getItems().get(slot);
+        if (!isExpiredOtcPaper(paper, level)) {
+            return; // 竞态（他任务先取/纸已变）——重扫面下轮再认领
+        }
+        IItemHandler inv = maid.getAvailableInv(false);
+        ItemStack carried = ItemHandlerHelper.insertItemStacked(inv, paper.copy(), false);
+        if (!carried.isEmpty()) {
+            warnThrottled(level, maid, "女仆背包放不下过期订单纸，纸留打单机");
+            return;
+        }
+        machine.getItems().set(slot, ItemStack.EMPTY);
+        machine.setChanged();
+        LOGGER.info("[mrb] 处置任务抽打单机过期纸：orderId={} machine={}",
+                orderIdOf(paper), machine.getBlockPos().toShortString());
+    }
+
+    /**
+     * 操作台腿动作：槽 0 重验过期→入包→清槽（死纸占专槽解卡）。纸被抽走后其配对纸若仍在
+     * 核心槽=由 HeartbeatAuditor 心跳对账（订单消失→终态收尾）接手——处置/对账两链自闭合。
+     */
+    private void takeFromCounter(ServerLevel level, EntityMaid maid, TakeoutBoxBlockEntity counter) {
+        ItemStack paper = counter.getItems().get(0);
+        if (!isExpiredOtcPaper(paper, level)) {
+            return; // 竞态——零动作面
+        }
+        IItemHandler inv = maid.getAvailableInv(false);
+        ItemStack carried = ItemHandlerHelper.insertItemStacked(inv, paper.copy(), false);
+        if (!carried.isEmpty()) {
+            warnThrottled(level, maid, "女仆背包放不下过期订单纸，纸留操作台");
+            return;
+        }
+        counter.getItems().set(0, ItemStack.EMPTY);
+        counter.setChanged();
+        LOGGER.info("[mrb] 处置任务抽操作台过期纸：orderId={} counter={}",
+                orderIdOf(paper), counter.getBlockPos().toShortString());
+    }
+
+    /** 挂单夹腿动作：takeOne→非过期回存原夹（F-333 换单回存，禁静默蒸发）→过期入包。 */
+    private void takeFromClip(ServerLevel level, EntityMaid maid, OrderClipBlockEntity clip) {
+        ItemStack stack = clip.takeOne();
+        if (stack.isEmpty()) {
+            return; // 竞态（夹空）——零动作面
+        }
+        if (!isExpiredOtcPaper(stack, level)) {
+            if (!clip.storeOne(stack)) {
+                Block.popResource(level, clip.getBlockPos(), stack);
+            }
+            return;
+        }
+        IItemHandler inv = maid.getAvailableInv(false);
+        ItemStack carried = ItemHandlerHelper.insertItemStacked(inv, stack, false);
+        if (!carried.isEmpty()) {
+            if (!clip.storeOne(stack)) {
+                Block.popResource(level, clip.getBlockPos(), stack);
+            }
+            warnThrottled(level, maid, "女仆背包放不下过期订单纸，纸留挂单夹");
+            return;
+        }
+        LOGGER.info("[mrb] 处置任务抽挂单夹过期纸：orderId={} clip={}",
+                orderIdOf(stack), clip.getBlockPos().toShortString());
+    }
+
+    // ============ 发现面（zone 单源迭代+isLoaded 守卫，findCounter 同构）============
+
+    /** 持过期纸判定（自包腿触发面——第一张过期 OrderItem 即真，与 extract 单张口径一致）。 */
+    private static boolean carryingExpiredPaper(EntityMaid maid, ServerLevel level) {
+        IItemHandler inv = maid.getAvailableInv(false);
+        for (int i = 0; i < inv.getSlots(); i++) {
+            ItemStack stack = inv.getStackInSlot(i);
+            if (isExpiredOtcPaper(stack, level)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 抽包内第一张过期纸（自包腿动作面——单张口径）。 */
+    private static ItemStack extractExpiredCarriedPaper(EntityMaid maid, ServerLevel level) {
+        IItemHandler inv = maid.getAvailableInv(false);
+        for (int i = 0; i < inv.getSlots(); i++) {
+            ItemStack stack = inv.getStackInSlot(i);
+            if (isExpiredOtcPaper(stack, level)) {
+                return inv.extractItem(i, stack.getCount(), false);
+            }
+        }
+        return ItemStack.EMPTY;
+    }
+
+    /**
+     * 垃圾桶发现（施工定⑭=zone 内扫描）：prepZone+storageZone 并查取最近；识别=
+     * {@link TrashCanBridge#isTrashCan(BlockEntity)} 反射谓词（零类型引用）。zone 全无桶=null
+     * （调用方无桶回退臂）。
+     */
+    @Nullable
+    private static BlockPos findTrashCan(ServerLevel level, EntityMaid maid) {
+        if (!TrashCanBridge.ensureKaleido()) {
+            return null; // 森罗缺席（一次性 WARN 已在桥内响）——链禁用面
+        }
+        BlockPos best = null;
+        double bestDist = Double.MAX_VALUE;
+        AbstractZone prep = ChefScheduler.getPrepZone(maid);
+        if (prep != null) {
+            for (BlockPos pos : prep) {
+                if (TrashCanBridge.isTrashCan(level, pos)
+                        && pos.distSqr(maid.blockPosition()) < bestDist) {
+                    best = pos;
+                    bestDist = pos.distSqr(maid.blockPosition());
+                }
+            }
+        }
+        AbstractZone storage = ChefScheduler.getStorageZone(maid);
+        if (storage != null) {
+            for (BlockPos pos : storage) {
+                if (TrashCanBridge.isTrashCan(level, pos)
+                        && pos.distSqr(maid.blockPosition()) < bestDist) {
+                    best = pos;
+                    bestDist = pos.distSqr(maid.blockPosition());
+                }
+            }
+        }
+        return best;
+    }
+
+    /** zone 过期纸发现（操作台槽 0/挂单夹 first-hit；isLoaded 守卫=findCounter 同构）。 */
+    private static ZonedPaper findZonedExpiredPaper(ServerLevel level, EntityMaid maid) {
+        ZonedPaper acc = new ZonedPaper(null, null, null, null);
+        AbstractZone prep = ChefScheduler.getPrepZone(maid);
+        if (prep != null) {
+            acc = scanZoneInto(level, prep, acc);
+        }
+        if (acc.counter() == null && acc.clip() == null) {
+            AbstractZone storage = ChefScheduler.getStorageZone(maid);
+            if (storage != null) {
+                acc = scanZoneInto(level, storage, acc);
+            }
+        }
+        return acc;
+    }
+
+    /** 单 zone 扫描（槽 0 过期纸或夹上过期纸 first-hit——命中即短路不再推进）。 */
+    private static ZonedPaper scanZoneInto(ServerLevel level, AbstractZone zone, ZonedPaper acc) {
+        for (BlockPos pos : zone) {
+            if (!level.isLoaded(pos)) {
+                continue;
+            }
+            if (level.getBlockEntity(pos) instanceof TakeoutBoxBlockEntity counter
+                    && isExpiredOtcPaper(counter.getItems().get(0), level)) {
+                return new ZonedPaper(counter, pos, acc.clip(), acc.clipPos());
+            }
+            if (level.getBlockEntity(pos) instanceof OrderClipBlockEntity clip
+                    && !clip.isEmpty() && isExpiredOtcPaper(clip.content(), level)) {
+                return new ZonedPaper(acc.counter(), acc.counterPos(), clip, pos);
+            }
+        }
+        return acc;
+    }
+
+    /** 过期纸判据（R18 单源委托——OrderTranslator.isOtcPaperExpired，OTC 原生 NBT 读面）。 */
+    private static boolean isExpiredOtcPaper(@Nullable ItemStack stack, ServerLevel level) {
+        return OrderTranslator.isOtcPaperExpired(DataCompat.copy(stack), level.getGameTime());
+    }
+
+    /** 纸面幂等键读取（日志自证面）。 */
+    private static String orderIdOf(ItemStack stack) {
+        CompoundTag tag = DataCompat.copy(stack);
+        return tag != null ? tag.getString("OrderId") : "?";
+    }
+
+    /** 无桶节流 WARN（施工定⑭回退=留原位可见；键族=维度|behavior|UID|女仆|cause，F-9044 同构）。 */
+    private static void warnNoCan(ServerLevel level, EntityMaid maid, BlockPos sourcePos) {
+        warnThrottled(level, maid, "发现过期订单纸但工作区内无森罗垃圾桶，放置垃圾桶后自动回收（留原位）：src="
+                + sourcePos.toShortString());
+    }
+
+    /** 行为告警节流闸（F-9044 三句式单源收编——RuntimeState.shouldLog，禁自造静态时间戳）。 */
+    private static void warnThrottled(ServerLevel level, EntityMaid maid, String cause) {
+        String key = level.dimension().location() + "|behavior|" + UID
+                + "|" + maid.getUUID() + "|" + cause;
+        if (com.icewolf.maidrestaurant.business.domain.RuntimeState.get()
+                .shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
+            LOGGER.warn("[mrb] 过期纸处置暂缓：cause={}（可见告警，下窗重试非静默回落）", cause);
+        }
+    }
+
+    @Nullable
+    private static BlockPos walkTargetOf(EntityMaid maid) {
+        return maid.getBrain().getMemory(ModEntities.WALK_TARGET.get())
+                .<BlockPos>map(PositionTracker::currentBlockPosition)
+                .orElse(null);
+    }
+
+    private boolean isCloseEnough(EntityMaid maid, BlockPos pos) {
+        double distHorizontal = PosUtil.distSqrHorizontal(maid, pos);
+        double distVertical = Math.abs(maid.getY() - pos.getY());
+        return distHorizontal <= this.closeEnoughDistSqr && distVertical <= 4.0D;
+    }
+}

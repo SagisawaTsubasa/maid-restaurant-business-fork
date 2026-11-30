@@ -78,6 +78,23 @@ public final class OrderTranslator {
     }
 
     /**
+     * OTC 订单纸过期判据单源（WP4' 勘误批——R18 键面家族，isOtcOrderPaper 配对谓词；
+     * 本体自 Forge 线 ChefTakeOrderTask.isExpired 逐字迁入〔Neo 线无接单任务=零委托残留，
+     * 设计源 b8d45ee 同名方法〕，消费方=DisposeOrderTask 处置任务（自包/打单机/操作台/
+     * 挂单夹四源过期识别）+HeartbeatAuditor 心跳对账（EXPIRED 终态面））：纸面
+     * {@code ExpiryTick <= now}=到时（OTC OrderItem.inventoryTick 到期臂同判，TAG_LONG
+     * 精确判型）。
+     *
+     * <p>勘误注记（wiki 0.5.4 机制 2，2026-11-29 用户实证）：OTC 过期=标记 EXPIRED 不消失——
+     * 纸面 {@code ExpiryExpiredNotified} 为 OTC 持有者通知闩（仅玩家背包 inventoryTick 置位，
+     * 打单机/操作台纸槽不跑该 tick=机器侧恒时间到时面），本判据=全位置一致判据。</p>
+     */
+    public static boolean isOtcPaperExpired(@Nullable CompoundTag nbt, long now) {
+        return nbt != null && nbt.contains("ExpiryTick", CompoundTag.TAG_LONG)
+                && nbt.getLong("ExpiryTick") <= now;
+    }
+
+    /**
      * 捕获执行位单源（三路合流）：无纸/非 OTC 纸=零动作；定位链=纸面 order_machine.* 字段
      * （1.3.6 双入口都补写：机线取纸 OrderMachineScreenHandler:171-174/walk-in 接待
      * OrderToCookMod:333-341 实证）→机位反查核心=OtcPairing.corePosOf 单源（对称腿，R3-fix 主题 I）；

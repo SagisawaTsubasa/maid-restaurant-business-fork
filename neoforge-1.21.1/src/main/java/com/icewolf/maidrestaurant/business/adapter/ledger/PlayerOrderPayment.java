@@ -470,7 +470,8 @@ public final class PlayerOrderPayment extends SavedData {
      * 隔离——毒条目留队下拍重试（单条重试而非整循环重试），异常不再逸出 tickShop 面；
      * it.remove() 结构操作保持在 try 之外（单线程单迭代器不可抛=不可达类，走 entryGuard
      * 兜底）。驱动形态=V4.1 forge 主类 onServerTick 直迁为 NeoForge
-     * ServerTickEvent.Post——全局台账扫描非核心三职（配对/校对/巡检），不违
+     * ServerTickEvent.Post——全局台账扫描非核心四职（配对/心跳对账/校对/巡检——WP4'
+     * 心跳对账职入钩），不违
      * RestaurantCoreTickMixin 单钩纪律。判定时基=R3-fix T5 条目维钟（entryNow=条目
      * machineDim 解析维 gameTime，与纸面 ExpiryTick 同源——F-8246 收口；维度不在册回落
      * 全局 now→条目大概率已过期→退款臂→creditLedgerOnRefund shopLevel==null→

@@ -156,7 +156,7 @@ public class ForkOrderProcessor implements ISpecialOrder {
         return enqueued;
     }
 
-    /** 圈末巡检产单（机制 6；LedgerReconciler.finishCircle 接缝调入——三职单点纪律）。 */
+    /** 圈末巡检产单（机制 6；LedgerReconciler.finishCircle 接缝调入——四职单点纪律）。 */
     public static void precookAudit(ServerLevel level, RestaurantCoreBlockEntity core,
                                     OrderMachineBlockEntity machine, ShopLedger ledger) {
         PrecookTargets targets = machine.getData(ModAttachments.PRECOOK_TARGETS);

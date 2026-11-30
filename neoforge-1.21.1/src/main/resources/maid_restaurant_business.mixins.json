@@ -8,6 +8,7 @@
     "BellMenuItemMixin",
     "TakeoutBagItemMixin",
     "TakeoutBoxBlockEntityMixin",
+    "TaskChefMixin",
     "TaskWaiterMixin"
   ],
   "client": [
