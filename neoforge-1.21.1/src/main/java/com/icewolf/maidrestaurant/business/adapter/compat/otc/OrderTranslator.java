@@ -92,13 +92,13 @@ public final class OrderTranslator {
         CompoundTag nbt = DataCompat.copy(otcPaper);
         String orderId = nbt == null ? "" : nbt.getString("OrderId");
         if (orderId.isEmpty()) {
-            debugThrottled(level, execPosLong, "capture-no-id",
+            warnThrottled(level, execPosLong, "capture-no-id",
                     "执行位 OTC 纸无 OrderId（非正式单面），捕获跳过：exec={}", execPosLong);
             return false;
         }
         Map<String, Integer> foods = readFoodList(nbt);
         if (foods.isEmpty()) {
-            debugThrottled(level, execPosLong, "capture-no-foods",
+            warnThrottled(level, execPosLong, "capture-no-foods",
                     "执行位 OTC 纸 FoodList 为空，捕获跳过：exec={} orderId={}", execPosLong, orderId);
             return false;
         }

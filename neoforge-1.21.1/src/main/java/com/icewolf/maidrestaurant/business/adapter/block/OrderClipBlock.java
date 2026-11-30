@@ -150,7 +150,9 @@ public class OrderClipBlock extends BaseEntityBlock {
             playClipSound(level, pos, true);
             return ItemInteractionResult.SUCCESS;
         }
-        return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        // F-8281：存入失败（夹满/竞态）=FAIL 吃掉动作，防回落 useWithoutItem 把「存入」变成「取回旧单」
+        //（引擎链=PASS_TO_DEFAULT+主手→useWithoutItem，验真 javap 实证）
+        return ItemInteractionResult.FAIL;
     }
 
     /** 取回腿（1.21.1 useWithoutItem）：空手/非订单持物回落臂——取回夹着的订单优先放回选中主手槽。 */
@@ -158,8 +160,9 @@ public class OrderClipBlock extends BaseEntityBlock {
     public InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
                                             Player player, BlockHitResult hit) {
         ItemStack held = player.getMainHandItem();
-        if (!held.isEmpty() && !isOrderItem(held)) {
-            // 非订单持物不拦截（交回默认流程——1.20.1 useItemOn 同语义）
+        if (!held.isEmpty() || isOrderItem(player.getOffhandItem())) {
+            // F-8281：持物（含订单纸）=非取回意图——存入腿已处理或已 FAIL；取回资格=主手空且副手
+            // 无订单纸（tooltip 契约「空手右键可取回」）。非订单持物保持原 PASS 语义（交回默认流程）
             return InteractionResult.PASS;
         }
         if (level.isClientSide) {

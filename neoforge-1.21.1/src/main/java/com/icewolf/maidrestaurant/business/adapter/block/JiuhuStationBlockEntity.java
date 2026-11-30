@@ -1,8 +1,9 @@
 package com.icewolf.maidrestaurant.business.adapter.block;
 
-import cn.breezeth.ordertocook.util.CoinUtils;
 import cn.breezeth.ordertocook.util.DataCompat;
 import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
+import com.icewolf.maidrestaurant.business.adapter.ledger.PlayerRefunds;
+import com.icewolf.maidrestaurant.business.adapter.ledger.SettlementGateway;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModBlockEntities;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
@@ -45,12 +46,13 @@ import org.slf4j.LoggerFactory;
  * 不兼容〔2026-11-26 用户裁〕）；⑦logger=类内自建 mrb/JiuhuStation；⑧1.21.1 BE 面——
  * load/saveAdditional 带 {@code HolderLookup.Provider}、ItemStack parse/save(provider)、
  * getUpdateTag(Provider)（OTC TakeoutBoxBlockEntity:498-504/:39/:46 同形）；
- * ⑨FakePlayer=NeoForge {@code FakePlayerFactory.get(ServerLevel, GameProfile)}
- * （前置 FakePlayerUtil 同 API 先例）。<b>本批修复面（判断书 T2/T4）</b>：写口收紧——
+ * ⑨主人离线收益腿=挂 {@code PlayerRefunds} 待领台账（SavedData 按 UUID 累计+登录自动补发；
+ * R2-fix F-8276：原 NeoForge FakePlayerFactory 补发形态已裁——金币实物随临时对象丢弃，注释「OTC 按 UUID 记账」被 jar 实证证伪）。<b>本批修复面（判断书 T2/T4）</b>：写口收紧——
  * {@link #canPlaceItem} 恒 false+{@link #setItem} 拒外部写入（T2/F-9158：漏斗插入启动
  * 配送/合并少付/失败清格三症状一处覆写全关）；owner==null 臂补退袋（先弹后清）；
- * NBT 判型族收口（T4/F-9159+F-9160：Prestige TAG_ANY_NUMERIC/delivery_pos TAG_COMPOUND
- * +x/z TAG_INT/upgradeLevel 闸/load 尾「有物无计时」重初始化臂/totalDeliveryTimes 归零）。
+ * NBT 判型族收口（T4/F-9159+F-9160+F-8278：Prestige 精确 TAG_INT+范围钳制（PRESTIGE_CAP）/
+ * delivery_pos TAG_COMPOUND+x/z TAG_INT/upgradeLevel 精确 TAG_INT+越界拒收/load 尾
+ * 「有物无计时」重初始化臂/totalDeliveryTimes 归零）。
  * 其余（Container 读面/tick 计时/结算/findNearbyStation 区块遍历）=原样直迁。</p>
  */
 public class JiuhuStationBlockEntity extends BlockEntity implements Container {
@@ -78,6 +80,8 @@ public class JiuhuStationBlockEntity extends BlockEntity implements Container {
     // 不再反射关联打单机取等级（速递站并未绑定打单机，旧逻辑永远取到 0 级）。
     private int upgradeLevel = 0;
     public static final String TAG_UPGRADE_LEVEL = "UpgradeLevel";
+    /** F-8278：Prestige 合法上界（OTC 生产者 OrderGenerator.calculateCoin 合法量级远低于此——钳制只打饱和攻击面，不误伤合法值）。 */
+    private static final int PRESTIGE_CAP = 10_000;
 
     public static final String TAG_OWNER_UUIDS = "OwnerUUIDs";
     public static final String TAG_MACHINE_POSITIONS = "MachinePositions";
@@ -284,10 +288,15 @@ public class JiuhuStationBlockEntity extends BlockEntity implements Container {
                     LOGGER.warn("酒狐速递站: 外卖袋中没有delivery_pos字段，使用默认距离 {} 格（slot={}）", deliveryDist, slot);
                 }
 
-                // 读取收益（字段名是Prestige，不是profit）——T4：TAG_ANY_NUMERIC 精确判型
-                // （错型拒收+WARN；存在但跨型不再静默截断——F-7990 家族纪律同步到 WP7 面）
-                if (tag.contains("Prestige", CompoundTag.TAG_ANY_NUMERIC)) {
-                    profit = tag.getInt("Prestige");
+                // 读取收益（字段名是Prestige，不是profit）——F-8278：精确 TAG_INT+范围钳制
+                //（原 TAG_ANY_NUMERIC+getInt=Double/Float 跨型静默截断，类注释承诺与实现漂移）
+                if (tag.contains("Prestige", Tag.TAG_INT)) {
+                    int raw = tag.getInt("Prestige");
+                    if (raw >= 0 && raw <= PRESTIGE_CAP) {
+                        profit = raw;
+                    } else {
+                        LOGGER.warn("酒狐速递站: 外卖袋 Prestige 越界（{} ∉ [0,{}]），使用默认收益 {}（slot={}）", raw, PRESTIGE_CAP, profit, slot);
+                    }
                 } else if (tag.contains("Prestige")) {
                     LOGGER.warn("酒狐速递站: 外卖袋 Prestige 字段错型（非数值），使用默认收益 {}（slot={}）", profit, slot);
                 } else {
@@ -354,7 +363,7 @@ public class JiuhuStationBlockEntity extends BlockEntity implements Container {
 
     /**
      * 结算配送完成的订单（收益=OTC 硬币直发女仆主人——wiki 0.5.8⑧ 差异面，
-     * 不经店账本；主人离线用同 UUID FakePlayer 补发）。
+     * 不经店账本；主人离线经 PlayerRefunds 待领台账（SavedData 按 UUID 累计+登录自动补发））。
      */
     private void completeDelivery(int slot) {
         if (slot < 0 || slot >= SLOT_COUNT) return;
@@ -365,29 +374,29 @@ public class JiuhuStationBlockEntity extends BlockEntity implements Container {
         java.util.UUID owner = ownerUuids[slot];
 
         // 用"放入该外卖袋的女仆主人"UUID结算（每槽独立，互不覆盖）。
-        // 主人在线直接发；主人离线时用同一UUID的FakePlayer补发，OTC金币按UUID记账，主人上线后到账。
+        // 主人在线直接发（giveCoinsLongSafe 护栏，实发数观测）；主人离线全额挂 PlayerRefunds
+        // 待领台账，登录自动补发。
         if (level != null && !level.isClientSide && owner != null && level.getServer() != null) {
             ServerPlayer online = level.getServer().getPlayerList().getPlayer(owner);
-            Player payee = online;
-            if (payee == null && level instanceof ServerLevel serverLevel) {
-                try {
-                    payee = net.neoforged.neoforge.common.util.FakePlayerFactory.get(
-                            serverLevel, new com.mojang.authlib.GameProfile(owner, "MaidOwner"));
-                } catch (Throwable t) {
-                    LOGGER.error("酒狐速递站: 创建离线主人FakePlayer失败", t);
+            PlayerRefunds refunds = PlayerRefunds.get(level.getServer());
+            if (online != null) {
+                // 离线/在线统一护栏：giveCoinsLongSafe 单块抛=ERROR 留痕+返回已发数额，不再外抛
+                //（F-8277 崩服+槽位卡死病灶除根；外层无 try 需要）
+                long given = SettlementGateway.giveCoinsLongSafe(online, profit);
+                if (given < profit) {
+                    // 差额挂待领台账（登录自动补发；只传差额，幂等无双发）
+                    refunds.refund(level.getServer(), owner, null, (int) (profit - given));
+                    LOGGER.warn("酒狐速递站: 在线主人配送费部分发放，差额挂待领台账（登录自动补发）: owner={} profit={} given={}", owner, profit, given);
                 }
-            }
-            if (payee != null) {
-                // OTC CoinUtils 直调（SettlementGateway giveCoinsLongSafe 同源 API 面；
-                // 参数是 Player 不是 ServerPlayer，FakePlayer 也可）
-                CoinUtils.giveCoins(payee, profit);
-                // 仅在线主人发可见提示（复用OTC原版翻译键 message.ordertocook.order_complete）
-                if (online != null) {
+                if (given > 0) {
                     online.displayClientMessage(Component.translatable(
                             "message.ordertocook.order_complete", profit).withStyle(ChatFormatting.GOLD), false);
                 }
             } else {
-                LOGGER.warn("酒狐速递站: 找不到主人 {} 且无法补发，收益未发放", owner);
+                // F-8276：离线主人全额挂 PlayerRefunds 待领台账（SavedData 持久化+登录补发，
+                // 原「FakePlayer 同 UUID 补发=OTC 按 UUID 记账」注释被 jar 实证证伪——金币实物随对象丢弃）
+                refunds.refund(level.getServer(), owner, null, profit);
+                LOGGER.info("酒狐速递站: 主人离线，配送费 {} 已挂待领台账（owner={}，登录自动补发）", profit, owner);
             }
         } else if (level != null && !level.isClientSide && owner == null) {
             // F-211 + T2/F-9158：owner null（放入时女仆无主人）不再静默清格——袋退回
@@ -456,9 +465,17 @@ public class JiuhuStationBlockEntity extends BlockEntity implements Container {
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider provider) {
         super.loadAdditional(tag, provider);
-        // T4/F-9160：upgradeLevel 补 TAG_ANY_NUMERIC 闸+错型 WARN（原 contains+getInt 静默装 0）
-        if (tag.contains(TAG_UPGRADE_LEVEL, CompoundTag.TAG_ANY_NUMERIC)) {
-            this.upgradeLevel = tag.getInt(TAG_UPGRADE_LEVEL);
+        // F-8278：upgradeLevel 精确 TAG_INT+越界拒收（伪造等级不给白嫖——越界按 0 级与错型臂同默认；
+        // 原 TAG_ANY_NUMERIC+getInt=Double/Long 跨型静默截断/饱和装正常）
+        if (tag.contains(TAG_UPGRADE_LEVEL, Tag.TAG_INT)) {
+            int raw = tag.getInt(TAG_UPGRADE_LEVEL);
+            int maxLevel = GlobalConfig.TAKEOUT_MAX_UPGRADE_LEVEL.get();
+            if (raw >= 0 && raw <= maxLevel) {
+                this.upgradeLevel = raw;
+            } else {
+                LOGGER.warn("酒狐速递站: UpgradeLevel 越界（{} ∉ [0,{}]），按 0 级处理", raw, maxLevel);
+                this.upgradeLevel = 0;
+            }
         } else if (tag.contains(TAG_UPGRADE_LEVEL)) {
             LOGGER.warn("酒狐速递站: UpgradeLevel 字段错型（非数值），按 0 级处理");
             this.upgradeLevel = 0;

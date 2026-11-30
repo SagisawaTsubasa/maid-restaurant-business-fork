@@ -94,9 +94,11 @@ public class OrderClipBlockEntity extends BlockEntity {
 
     /**
      * 存入一张订单；已有订单或物品不是订单时失败（不吞物品，F-210 先验后扣）。
-     * 契约四态（T3 javadoc）：①拒（空/夹满/非订单纸）=false；②存+捕获成功=true；
-     * ③存+未配对店（captureAtClip 内零动作语义）=仍存入 true——按设计保留（未配对店=
-     * 纯前置店零动作）；④捕获链异常=中止 false+ERROR 落日志（玩家纸未扣）。
+     * 契约五态（T3 javadoc；R2-fix F-8282 补第五态）：①拒（空/夹满/非订单纸）=false；
+     * ②存+捕获成功=true；③存+未配对店（captureAtClip 内零动作语义）=仍存入 true——
+     * 按设计保留（未配对店=纯前置店零动作）；④捕获链异常=中止 false+ERROR 落日志
+     * （玩家纸未扣）；⑤存+坏纸（OrderId 空串/FoodList 空——captureExec warnThrottled
+     * 留痕）=仍存入 true、厨房无单——boolean 压平的知情边界，三态化=挂账（F-8282 残余）。
      */
     public boolean storeOne(ItemStack stack) {
         if (stack == null || stack.isEmpty() || !order.isEmpty() || !OrderClipBlock.isOrderItem(stack)) {
@@ -108,6 +110,7 @@ public class OrderClipBlockEntity extends BlockEntity {
         // 异常=不落状态不扣纸（use 的 F-210 先验后扣自动接住），不再「手里一张+夹里一张」。
         if (this.level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
             try {
+                // shortcut: captureAtClip 返回 boolean 压平「未配对/坏纸」两失败族，坏纸仅 WARN 不拒收, 若真机出现坏纸误夹反馈需求再三态化（挂账 F-8282 残余）
                 OrderTranslator.captureAtClip(serverLevel, stack, this.worldPosition);
             } catch (Throwable t) {
                 LOGGER.error("[mrb] 挂单夹捕获链异常，存入中止（玩家纸未扣）", t);

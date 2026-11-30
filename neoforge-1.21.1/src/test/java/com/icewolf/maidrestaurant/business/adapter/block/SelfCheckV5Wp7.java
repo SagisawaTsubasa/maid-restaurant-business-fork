@@ -32,8 +32,8 @@ import java.util.List;
  * =断点后续批（本批仅落 block 面，消费侧接线挂断点清单）；completeDelivery 收益直发面
  * （配送费结算给女仆主人，wiki 0.5.8⑧ 差异面，不经店账本三截断）=规格申报项归主会话；
  * blockstate/model 客户端解析=server-only 门盲区（runServer 不解析资源），真机核=WP8
- * （R19 教训面）；schedule_board 配方 M 键=maid_restaurant:order_menu 在前置 0.5.2 已
- * 退役（0.5.2 jar+反编译树双 grep 零命中）=0.3 同源死配方——登记不修（裁决权归主会话）；
+ * （R19 教训面）；schedule_board 死配方已删（7cd13fd——M 键 order_menu=前置 0.5.2 已
+ * 退役、数据包加载 ERROR 噪音源；恢复=git 57ce019 树内取回），非残余勿再重开；
  * 两阈值编辑视图（PrecookTargets 写口）与洗碗下限载体=D 档行为批/呈现批落位（本批排班表
  * BE 已按载体拆分裁除字段）；T1 修复后挂单夹创造破坏=零块本体掉落（内容 onRemove 弹+
  * loot 表生存路径——fork10 形态对齐申报，非缺陷）。</p>
@@ -92,7 +92,7 @@ public final class SelfCheckV5Wp7 {
         RESIDUALS.add("WaiterPackTask 塞站腿（findNearbyStation 消费点）=断点后续批（本批仅落 block 面，消费侧接线挂断点清单）");
         RESIDUALS.add("completeDelivery 收益直发面（配送费结算给女仆主人，wiki 0.5.8⑧ 差异面，不经店账本三截断）=规格申报项归主会话裁决");
         RESIDUALS.add("blockstate/model 客户端解析=server-only 门盲区（runServer 不解析资源），真机核=WP8（R19 教训面）");
-        RESIDUALS.add("schedule_board 配方 M 键=maid_restaurant:order_menu 在前置 0.5.2 已退役（0.5.2 jar+反编译树双 grep 零命中）=0.3 同源死配方——登记不修（裁决权归主会话）");
+        RESIDUALS.add("schedule_board 死配方已删（7cd13fd——M 键 order_menu=前置 0.5.2 已退役、数据包加载 ERROR 噪音源；恢复=git 57ce019 树内取回），非残余勿再重开");
         RESIDUALS.add("两阈值编辑视图（PrecookTargets 写口）与洗碗下限载体=D 档行为批/呈现批落位（本批排班表 BE 已按载体拆分裁除字段）");
         RESIDUALS.add("T1 修复后挂单夹创造破坏=零块本体掉落（内容 onRemove 弹+loot 表生存路径——fork10 形态对齐申报，非缺陷）");
 
@@ -143,7 +143,7 @@ public final class SelfCheckV5Wp7 {
         String stationBstate = readResource(resRoot, "blockstates/jiuhu_station.json");
         String boardBstate = readResource(resRoot, "blockstates/schedule_board.json");
         String filledModel = readResource(resRoot, "models/block/order_clip_filled.json");
-        check("钉PROP-CLIP 挂单夹属性×variant 交叉对拍失守（源 add(FACING, HAS_ORDER) 恰 1/HAS_ORDER 定义串恰 1×资源 has_order=false/true 各恰 4+facing 四值各恰 2+y 映射六腿（T7(c)：south=180/east=90/west=270 各含 empty+filled 两行——y 值互换或模型错配即红）+filled 模型存在臂非空——属性集与 variants 键集失配（F-7966 同型）必红；server-only 门盲区=R19 钉先行）",
+        check("钉PROP-CLIP 挂单夹属性×variant 交叉对拍失守（源 add(FACING, HAS_ORDER) 恰 1/HAS_ORDER 定义串恰 1×资源 has_order=false/true 各恰 4+facing 四值各恰 2+y 映射六腿（T7(c)：south=180/east=90/west=270 各含 empty+filled 两行——y/facing 为独立计数，互换腿不覆盖（登记不修=钉制度全砍 2026-11-30）；真机核=WP8）+filled 模型存在臂非空——属性集与 variants 键集失配（F-7966 同型）必红；server-only 门盲区=R19 钉先行）",
                 count(clipBlock, "builder.add(FACING, HAS_ORDER);") == 1
                         && count(clipBlock, "BooleanProperty.create(\"has_order\")") == 1
                         && count(clipBstate, "has_order=false") == 4
@@ -160,7 +160,7 @@ public final class SelfCheckV5Wp7 {
                         && count(clipBstate, "block/order_clip\", \"y\": 90") == 1
                         && count(clipBstate, "block/order_clip\", \"y\": 270") == 1
                         && !filledModel.isEmpty());
-        check("钉PROP-FACING 速递站/排班表属性×variant 交叉对拍失守（源 add(FACING) 各恰 1×资源 facing 四值各恰 1+y 映射逐行（north 无 y/south=180/east=90/west=270——T7(c)））",
+        check("钉PROP-FACING 速递站/排班表属性×variant 交叉对拍失守（源 add(FACING) 各恰 1×资源 facing 四值各恰 1+y 映射独立计数（互换腿不覆盖——登记不修；north 无 y/south=180/east=90/west=270——T7(c)））",
                 count(stationBlock, "builder.add(FACING);") == 1
                         && count(boardBlock, "builder.add(FACING);") == 1
                         && count(stationBstate, "facing=north") == 1
@@ -221,7 +221,7 @@ public final class SelfCheckV5Wp7 {
                         && count(globalConfig, ".defineInRange(\"minFee\", 0.2, 0.0, 1.0)") == 1
                         && count(globalConfig, ".defineInRange(\"maxUpgradeLevel\", 5, 0, 20)") == 1);
         check("钉TAKEOUT-USE 速递站配置消费面失守（BE 侧 ConfigValue 按次读 8 键全锚（含 T7(e) fee 三键各恰 1）+满级 lang 键行任一缺）",
-                count(stationBE, "GlobalConfig.TAKEOUT_MAX_UPGRADE_LEVEL.get()") == 1
+                count(stationBE, "GlobalConfig.TAKEOUT_MAX_UPGRADE_LEVEL.get()") == 2
                         && count(stationBE, "GlobalConfig.TAKEOUT_BASE_DELIVERY_SPEED.get()") == 1
                         && count(stationBE, "GlobalConfig.TAKEOUT_SPEED_PER_LEVEL.get()") == 1
                         && count(stationBE, "GlobalConfig.TAKEOUT_MIN_DELIVERY_SECONDS.get()") == 3
@@ -246,8 +246,8 @@ public final class SelfCheckV5Wp7 {
                         && count(stationBE, "外卖袋退回") == 1
                         && stationBE.indexOf("Block.popResource(level, this.worldPosition, stack)")
                                 < stationBE.indexOf("clearDeliverySlot(slot);"));
-        check("钉STATION-NBT 速递站判型族失守（Prestige TAG_ANY_NUMERIC 闸恰 1+delivery_pos TAG_COMPOUND 外层闸恰 1+x/z TAG_INT 内层双判恰 1+load 尾重初始化臂恰 1——T4/F-9159+F-9160 回退即红）",
-                count(stationBE, "tag.contains(\"Prestige\", CompoundTag.TAG_ANY_NUMERIC)") == 1
+        check("钉STATION-NBT 速递站判型族失守（Prestige 精确 TAG_INT 闸恰 1+delivery_pos TAG_COMPOUND 外层闸恰 1+x/z TAG_INT 内层双判恰 1+load 尾重初始化臂恰 1——T4/F-9159+F-9160+F-8278 回退即红）",
+                count(stationBE, "tag.contains(\"Prestige\", Tag.TAG_INT)") == 1
                         && count(stationBE, "delivery_pos\", Tag.TAG_COMPOUND") == 1
                         && count(stationBE, "posTag.contains(\"x\", Tag.TAG_INT) && posTag.contains(\"z\", Tag.TAG_INT)") == 1
                         && count(stationBE, "initDelivery(i, items[i], machinePositions[i]);") == 1);
