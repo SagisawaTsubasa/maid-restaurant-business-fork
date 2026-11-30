@@ -46,8 +46,9 @@ import org.slf4j.LoggerFactory;
  * 分支；V4.1 forge 树 v2/V2DeliveryBehavior stage3 直迁裁形+Neo 冻结树 WaiterLineBehavior
  * PACK 线铃单半边收窄）。挂载=TaskWaiterMixin 追加进前置 createBrainTasks（⑫已定）；
  * 基类=前置 MaidCheckRateTask（0.5.6 CheckRate 三件白拿；节流+60t 行为时长随前置惯例）。
- * 护栏=R2-fix T1 三面 catch(Throwable)+送达守恒 finally（F-7974 族惯例——崩服级链闭合，
- * 本类为同批唯一无护栏行为类缺口）。
+ * 护栏=T1+R3fix 五覆写 catch(Throwable)（checkExtraStartConditions/start/canStillUse/
+ * tick/stop=vanilla Behavior 直调面全枚举）+送达守恒 finally（F-7974 族——崩服级链闭合
+ * =五覆写全护，与 PIN-GUARD 5..5 锚一致）。
  *
  * <p>三腿单循环（前置池拉惯例——行为无跨 tick 自留状态，腿=target 每拍由探针重推）：</p>
  * <ol>
@@ -132,10 +133,10 @@ public class WaiterPackTask extends MaidCheckRateTask {
 
     @Override
     protected boolean checkExtraStartConditions(ServerLevel level, EntityMaid maid) {
-        if (!super.checkExtraStartConditions(level, maid)) {
-            return false;
-        }
         try {
+            if (!super.checkExtraStartConditions(level, maid)) {
+                return false;
+            }
             return probe(level, maid);
         } catch (Throwable t) {
             resetLegState();
@@ -146,20 +147,31 @@ public class WaiterPackTask extends MaidCheckRateTask {
 
     @Override
     protected void start(ServerLevel level, EntityMaid maid, long gameTime) {
-        if (targetPos != null) {
-            MemoryUtil.setWalkAndLookTargetMemories(maid, targetPos, targetPos, MOVEMENT_SPEED, 0);
+        try {
+            if (targetPos != null) {
+                MemoryUtil.setWalkAndLookTargetMemories(maid, targetPos, targetPos, MOVEMENT_SPEED, 0);
+            }
+        } catch (Throwable t) {
+            resetLegState();
+            logGuard(level, "start", t);
         }
     }
 
     @Override
     protected boolean canStillUse(ServerLevel level, EntityMaid maid, long gameTime) {
-        if (leg == null || targetPos == null) {
-            return false;
+        try {
+            if (leg == null || targetPos == null) {
+                return false;
+            }
+            if (leg == Leg.DELIVER && findBellBagSlot(level, maid.getAvailableInv(false), orderId) < 0) {
+                return false; // 袋已不在手（竞态/失效退出腿已清）——终结由 stop 自然空跑
+            }
+            return !isCloseEnough(maid, targetPos, leg);
+        } catch (Throwable t) {
+            resetLegState();
+            logGuard(level, "canStillUse", t);
+            return false; // 降级=本拍不续，行为自然 stop
         }
-        if (leg == Leg.DELIVER && findBellBagSlot(level, maid.getAvailableInv(false), orderId) < 0) {
-            return false; // 袋已不在手（竞态/失效退出腿已清）——终结由 stop 自然空跑
-        }
-        return !isCloseEnough(maid, targetPos, leg);
     }
 
     @Override
@@ -196,16 +208,16 @@ public class WaiterPackTask extends MaidCheckRateTask {
         maid.setDeltaMovement(Vec3.ZERO);
     }
 
-    // ============ 单点护栏（T1/F-8257：三面 catch(Throwable) 共享复位+节流 ERROR——F-7974 族）============
+    // ============ 单点护栏（T1/F-8257+R3fix：五覆写 catch(Throwable) 共享复位+节流 ERROR——F-7974 族）============
 
-    /** 腿状态复位（状态配对：初始化=probe 成功臂，复位=stop 尾+guard catch 两处成对）。 */
+    /** 腿状态复位（状态配对：初始化=probe 成功臂，复位=stop 尾+五覆写 guard catch 成对）。 */
     private void resetLegState() {
         this.leg = null;
         this.targetPos = null;
         this.orderId = null;
     }
 
-    /** 护栏日志（键与文案按消费面分句 R26——face=probe/tick/stop；禁静默吞）。 */
+    /** 护栏日志（键与文案按消费面分句 R26——face=probe/start/tick/canStillUse/stop；禁静默吞）。 */
     private void logGuard(ServerLevel level, String face, Throwable t) {
         String key = throttleKey(level, 0L, "wp-guard-" + face);
         if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
@@ -518,9 +530,10 @@ public class WaiterPackTask extends MaidCheckRateTask {
     /**
      * 失效铃单袋退出（T3/F-8260）：持袋而托管条目已不在册（isActivePackage false——超时
      * 退款已闭环）时袋永留背包=PACK 腿实质死亡态，本腿 popResource 清出（世界掉落可捡回）
-     * +节流 WARN 留痕。判据=铃单袋 NBT 形态门（OrderId 非空+delivery_pos compound 在+
-     * order_machine.dimension 非空）且非在册；物品面门=isBellBag 单点（PIN-TYPE-GATE ×1
-     * 约束）——本腿靠形态门+失效判据，误清面=同构 NBT 原生袋手塞边角（登记不修）。
+     * +节流 WARN 留痕。判据=OrderId 非空+order_machine.dimension 非空+托管条目非活动
+     * （isActivePackage=false——条目已删/machineDim 失配/pending·SETTLED 非活动态均清出）；
+     * 本腿无物品面判定（判据=OrderId+dim 键面+托管活动态；误清面=OrderId+dim 同构 NBT
+     * 且条目非活动的物品手塞边角——含过期 fork 纸，清出=世界掉落可捡回+WARN 留痕，登记不修）。
      * shortcut: 精确物品面闭环需托管历史登记面，挂 WP6'。
      */
     private void dropDeadBellBag(ServerLevel level, EntityMaid maid, @Nullable IItemHandler inv) {
@@ -536,18 +549,17 @@ public class WaiterPackTask extends MaidCheckRateTask {
             String id = nbt.getString("OrderId");
             String dim = nbt.getString("order_machine.dimension");
             if (id.isEmpty() || dim.isEmpty()
-                    || !nbt.contains("delivery_pos", CompoundTag.TAG_COMPOUND)
                     || PlayerOrderPayment.get(level.getServer()).isActivePackage(id, dim)) {
-                continue; // 在册=活袋（两腿正常处置）；形态不全=非铃单袋零误拦
+                continue; // 在册=活袋（两腿正常处置）；id/dim 空=非铃单面物品零误拦
             }
             ItemStack dead = inv.extractItem(slot, stack.getCount(), false);
             if (dead.isEmpty()) {
                 continue;
             }
             Block.popResource(level, maid.blockPosition(), dead);
-            String key = throttleKey(level, id.hashCode(), "dead-bag-drop");
+            String key = throttleKey(level, 0L, "dead-bag-drop"); // 族别=失效袋清出（无店坐标键——F-7988：orderId 只进消息体，throttleAt 无淘汰面防随单数增长）
             if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
-                LOGGER.warn("[mrb] 失效铃单袋清出女仆背包（托管条目已不在册——超时退款已闭环）：orderId={} dim={}", id, dim);
+                LOGGER.warn("[mrb] 失效铃单袋清出女仆背包（托管条目不在册或已非活动态（超时退款闭环/维度失配））：orderId={} dim={}", id, dim);
             }
         }
     }

@@ -23,15 +23,17 @@ import java.util.List;
  * <li>PIN-MOUNT-TASK：createBrainTasks RETURN 臂追加 WaiterPackTask 的挂载行在位；</li>
  * <li>PIN-MOUNT-STRUCT（T7/F-8262 残余）：注入注解面结构锚四件——@Mixin 宿主/createBrainTasks
  *     方法锚/@At RETURN/handler 名（换宿主/换方法/换注入点即红）；</li>
- * <li>PIN-ID-SOURCE：WaiterPackTask 识别单源——isActivePackage 判定面 ≥3 消费点
- *     （dropDeadBellBag/counterLegCandidate/actPackTake/isBellBag）+R18 键面禁复制
+ * <li>PIN-ID-SOURCE：WaiterPackTask 识别单源——isActivePackage 判定面恰 4 消费点
+ *     4..4 窗（删任一即红——F-8270(c)）+R18 键面禁复制
  *     （entryInDim/machineDim.equals 零出现）；</li>
- * <li>PIN-GUARD（T1/F-8257）：三面 catch(Throwable) 计数窗 3..3+guard ERROR 日志整行锚
- *     （注释化即红——R25② 反例腿）；</li>
+ * <li>PIN-GUARD（T1/F-8257+R3fix/F-8269）：五覆写 catch(Throwable) 计数窗 5..5
+ *     +logGuard 调用 5..5+guard ERROR 日志整行锚（注释化即红——R25② 反例腿）
+ *     +try/super 序锚（super 移出 try 即红）；</li>
  * <li>PIN-DIM-GATE（T2/F-8259）：维门文本双锚+序锚（levelByDim 先于 deliveryPointOf 调用）
  *     +deliver-dim-mismatch WARN 整行锚；</li>
- * <li>PIN-DEAD-EXIT（T3/F-8260）：失效退出腿定义+调用双锚（M3a 归钉=调用锚可独立变红）
- *     +清出文案整行锚；</li>
+ * <li>PIN-DEAD-EXIT（T3/F-8260+R3fix/F-8268·F-8271）：失效退出腿定义+调用双锚（M3a 归钉
+ *     =调用锚可独立变红）+清出文案整行锚（A 修后三情形文案）+判据行整行锚+0L 键行锚
+ *     （含族别注）+id.hashCode 禁形（F-7988 族——哈希键回流即红）；</li>
  * <li>PIN-PROBE-FALLTHROUGH（T3）：probe 签名→「腿 2」标记区段内 return false==0
  *     （DELIVER 失败臂短路回归即红——M3c）；</li>
  * <li>PIN-PACK-ACTION（T7/F-8264 主体）：PACK simulate/实打/两取袋调用五锚计数窗
@@ -43,8 +45,11 @@ import java.util.List;
  *     行为腿撤除=fallback 备案，见类注 R21 登记节）；</li>
  * <li>PIN-TYPE-GATE（T6/F-8265）：isBellBag 物品面门+findBellBagSlot 判据单源复用双锚
  *     （M6a/M6b 两腿各自有钉）；</li>
- * <li>PIN-FAIL-OBS（T4/F-8267/R26）：pack-execute-fail 文案整行锚+waiter-pack-inv-full
- *     两腿计数 2..2（M3b/M4b 对称面互证）；</li>
+ * <li>PIN-FAIL-OBS（T4/F-8267/R26+R3fix/F-8270(a)）：pack-execute-fail 文案整行锚
+ *     +waiter-pack-inv-full 两腿计数 2..2（M3b/M4b 对称面互证）+两腿背包满 WARN 整行锚
+ *     ×2（注释化即红——键串计数钉的 R25② 缺口闭合）；</li>
+ * <li>PIN-NOPOS-OBS（R3fix/F-8270(b)·F-8268）：缺/坏 delivery_pos 拒送 WARN 整行锚
+ *     （注释化即红——原 36 断言唯一零锚观测面入册）；</li>
  * <li>PIN-SEAM：resolvePairedMachine public seam 在位（WaiterPackTask 消费前提）。</li>
  * </ul>
  * 红绿自检=R23 副本制（变异改临时副本重跑本钉，源树零接触；先红后绿=RRVPF V 步）。
@@ -73,7 +78,7 @@ public final class SelfCheckV5Wp6 {
         pin("PIN-SETTLE", "escrow.settle(orderId)", redirect, 1, 1);
         pin("PIN-MOUNT-JSON", "TaskWaiterMixin", json, 1, 1);
         pin("PIN-MOUNT-TASK", "tasks.add(Pair.of(MRB$PACK_TASK_PRIORITY, new WaiterPackTask()))", mountMixin, 1, 1);
-        pin("PIN-ID-SOURCE", "isActivePackage(", packTask, 3, Integer.MAX_VALUE);
+        pin("PIN-ID-SOURCE", "isActivePackage(", packTask, 4, 4);
         pinAbsent("PIN-ID-SOURCE", packTask, "entryInDim");
         pinAbsent("PIN-ID-SOURCE", packTask, "machineDim.equals");
         pin("PIN-SEAM", "public static MachineResolution resolvePairedMachine", redirect, 1, 1);
@@ -83,17 +88,23 @@ public final class SelfCheckV5Wp6 {
         pin("PIN-MOUNT-STRUCT", "@Inject(method = \"createBrainTasks\"", mountMixin, 1, 1);
         pin("PIN-MOUNT-STRUCT", "@At(\"RETURN\")", mountMixin, 1, 1);
         pin("PIN-MOUNT-STRUCT", "mrb$appendPackTask", mountMixin, 1, 2);
-        pin("PIN-GUARD", "catch (Throwable", packTask, 3, 3);
+        pin("PIN-GUARD", "catch (Throwable", packTask, 5, 5);
         pinLine("PIN-GUARD", "LOGGER.error(\"[mrb] WaiterPackTask {} 面异常拦截（行为终止，状态复位）\", face, t);", packTask);
+        pin("PIN-GUARD", "logGuard(level,", packTask, 5, 5);
+        pinOrder("PIN-GUARD", packTask, "try {", "super.checkExtraStartConditions");
         pin("PIN-DIM-GATE", "levelByDim(level.getServer(), bagDim)", packTask, 1, 1);
         pin("PIN-DIM-GATE", "shopLevel == level", packTask, 1, 1);
         pinOrder("PIN-DIM-GATE", packTask,
                 "levelByDim(level.getServer(), bagDim)",
                 "deliveryPointOf(level, dp.getInt(\"x\"), dp.getInt(\"z\"))");
         pinLine("PIN-DIM-GATE", "LOGGER.warn(\"[mrb] delivery 维度不可达或女仆异维——不送不落，返店后重探：orderId={} bagDim={} current={}\",", packTask);
+        pinLine("PIN-NOPOS-OBS", "LOGGER.warn(\"[mrb] 女仆持铃单袋缺/坏 delivery_pos 拒送（袋待超时退款后由失效退出腿清除）：orderId={}\",", packTask);
         pin("PIN-DEAD-EXIT", "private void dropDeadBellBag(ServerLevel level", packTask, 1, 1);
         pin("PIN-DEAD-EXIT", "dropDeadBellBag(level, maid, inv);", packTask, 1, 1);
-        pinLine("PIN-DEAD-EXIT", "LOGGER.warn(\"[mrb] 失效铃单袋清出女仆背包（托管条目已不在册——超时退款已闭环）：orderId={} dim={}\", id, dim);", packTask);
+        pinLine("PIN-DEAD-EXIT", "LOGGER.warn(\"[mrb] 失效铃单袋清出女仆背包（托管条目不在册或已非活动态（超时退款闭环/维度失配））：orderId={} dim={}\", id, dim);", packTask);
+        pinLine("PIN-DEAD-EXIT", "|| PlayerOrderPayment.get(level.getServer()).isActivePackage(id, dim)) {", packTask);
+        pinLine("PIN-DEAD-EXIT", "String key = throttleKey(level, 0L, \"dead-bag-drop\"); // 族别=失效袋清出（无店坐标键——F-7988：orderId 只进消息体，throttleAt 无淘汰面防随单数增长）", packTask);
+        pinAbsent("PIN-DEAD-EXIT", packTask, "id.hashCode()");
         pinRegion("PIN-PROBE-FALLTHROUGH", packTask,
                 "private boolean probe(ServerLevel level, EntityMaid maid)", "// 腿 2：本店操作台",
                 "return false", 0);
@@ -115,6 +126,8 @@ public final class SelfCheckV5Wp6 {
         pin("PIN-TYPE-GATE", "isBellBag(level, stack)", packTask, 1, 1);
         pinLine("PIN-FAIL-OBS", "LOGGER.warn(\"[mrb] 铃单打包实打失败（纸原样留下下拍重试）：status={} orderId={} counter={}\",", packTask);
         pin("PIN-FAIL-OBS", "waiter-pack-inv-full", packTask, 2, 2);
+        pinLine("PIN-FAIL-OBS", "LOGGER.warn(\"[mrb] 背包满——台上方袋留原位下拍重试：counter={}\", counterPos.toShortString());", packTask);
+        pinLine("PIN-FAIL-OBS", "LOGGER.warn(\"[mrb] 背包满——落地袋残量留实体下拍重试：counter={}\", counterPos.toShortString());", packTask);
 
         if (VIOLATIONS.isEmpty()) {
             System.out.println("SelfCheckV5Wp6 GREEN（WP6 送包裹腿钉面全过）");
