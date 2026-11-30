@@ -1,11 +1,13 @@
 package com.icewolf.maidrestaurant.business.adapter.block;
 
+import cn.breezeth.ordertocook.util.DataCompat;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OrderTranslator;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModItems;
 import com.mojang.serialization.MapCodec;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
@@ -151,17 +153,12 @@ public class OrderClipBlock extends BaseEntityBlock {
         return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
     }
 
-    /** 取回腿（1.21.1 useWithoutItem）：空手右键取回（F-8281：持订单纸任一手=存入意图 PASS 不转取回；非订单持物交回默认流程）——取回夹着的订单优先放回选中主手槽。 */
+    /** 取回腿（1.21.1 useWithoutItem）：空手/非订单持物回落臂——取回夹着的订单优先放回选中主手槽。 */
     @Override
     public InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
                                             Player player, BlockHitResult hit) {
         ItemStack held = player.getMainHandItem();
-        if (isOrderItem(held) || isOrderItem(player.getOffhandItem())) {
-            // F-8281：持订单纸（任一手）=存入意图——满夹存入失败经 PASS_TO_DEFAULT 回落至此
-            // 不得转取回（tooltip 契约=空手右键可取回）；PASS 交回引擎默认流程
-            return InteractionResult.PASS;
-        }
-        if (!held.isEmpty()) {
+        if (!held.isEmpty() && !isOrderItem(held)) {
             // 非订单持物不拦截（交回默认流程——1.20.1 useItemOn 同语义）
             return InteractionResult.PASS;
         }
@@ -215,13 +212,19 @@ public class OrderClipBlock extends BaseEntityBlock {
     }
 
     /**
-     * 判断物品栈是否为可捕获的订单纸（F-8282 写口判据收口：一行委托
-     * {@link OrderTranslator#isCapturablePaper} 捕获判据单源——原「写口键存在判据
-     * （FoodList‖OrderId 键在）宽于 capture 非空判据」宽进窄收消解：OrderId 空串/
-     * FoodList 无效的坏纸在写口即拒→use 走 PASS，has_order 假真+仅 DEBUG 留痕病灶除根；
-     * viewHandler.isItemValid 经本方法委托自动收紧）。
+     * 判断物品栈是否为下单了订单（带 FoodList 或 OrderId 自定义数据）。
+     * T3/F-9166 判据单源（R18）：类型闸委托 {@link OrderTranslator#isOtcOrderPaper}
+     * （与 captureExec 捕获判据单源——原「写口标签 contains 宽于 capture 的 instanceof 判据」
+     * 双源漂移消解：伪纸在写口即拒→use 走 PASS，has_order 伪真消失）+标签闸双保险；
+     * viewHandler.isItemValid 经本方法委托自动收紧。1.21.1 换形：getTag 退役→CUSTOM_DATA
+     * 载体（DataCompat.copy，null=无自定义数据）。
      */
     public static boolean isOrderItem(ItemStack stack) {
-        return OrderTranslator.isCapturablePaper(stack);
+        if (stack == null || stack.isEmpty()) {
+            return false;
+        }
+        CompoundTag tag = DataCompat.copy(stack);
+        return OrderTranslator.isOtcOrderPaper(stack) && tag != null
+                && (tag.contains("FoodList") || tag.contains("OrderId"));
     }
 }

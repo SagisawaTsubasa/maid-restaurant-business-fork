@@ -291,22 +291,6 @@ public final class OrderTranslator {
         return foods;
     }
 
-    /**
-     * OTC 纸「可捕获」判据单源（R17 源收口+R18 单源——F-8282：写口与 captureExec 判据
-     * 对齐；OrderId 空串/FoodList 无效=写口即拒，不落「has_order 假真+仅 DEBUG 留痕」）。
-     * null/empty 前置防 DataCompat.copy(null) NPE（DataCompat.java:15-18 实证：copy 直取
-     * stack.get(CUSTOM_DATA)）。
-     */
-    public static boolean isCapturablePaper(ItemStack stack) {
-        if (stack == null || stack.isEmpty()) {
-            return false;
-        }
-        CompoundTag nbt = DataCompat.copy(stack);
-        return isOtcOrderPaper(stack) && nbt != null
-                && !nbt.getString("OrderId").isEmpty()
-                && !readFoodList(nbt).isEmpty();
-    }
-
     private static String throttleKey(ServerLevel level, long posLong, String cause) {
         return RuntimeState.shopKey(level.dimension().location().toString(), posLong) + "|translate|" + cause;
     }

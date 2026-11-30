@@ -94,11 +94,9 @@ public class OrderClipBlockEntity extends BlockEntity {
 
     /**
      * 存入一张订单；已有订单或物品不是订单时失败（不吞物品，F-210 先验后扣）。
-     * 契约四态（T3 javadoc，F-8282 修订）：①拒（空/夹满/非可捕获纸——写口判据已收口到
-     * isCapturablePaper 单源）=false；②存+捕获成功=true；③存+未配对店（captureAtClip
-     * 内零动作语义）=仍存入 true——按设计保留（未配对店=纯前置店零动作，纸可随时取回
-     * 零损失）；③'存+配对店核心槽满=仍存入 true（与③在布尔返回上合并=知情取舍，
-     * 台账 F-8282 备注）；④捕获链异常=中止 false+ERROR 落日志（玩家纸未扣）。
+     * 契约四态（T3 javadoc）：①拒（空/夹满/非订单纸）=false；②存+捕获成功=true；
+     * ③存+未配对店（captureAtClip 内零动作语义）=仍存入 true——按设计保留（未配对店=
+     * 纯前置店零动作）；④捕获链异常=中止 false+ERROR 落日志（玩家纸未扣）。
      */
     public boolean storeOne(ItemStack stack) {
         if (stack == null || stack.isEmpty() || !order.isEmpty() || !OrderClipBlock.isOrderItem(stack)) {
