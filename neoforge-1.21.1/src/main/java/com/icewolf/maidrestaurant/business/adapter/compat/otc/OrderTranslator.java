@@ -103,8 +103,16 @@ public final class OrderTranslator {
             return false;
         }
         RestaurantCoreBlockEntity core = resolveCore(level, otcPaper, execPosLong);
-        if (core == null || core.getRestaurant() == null) {
-            return false; // 未配对/核心缺位=纯前置店语义（resolveCore 内观测面已留）
+        if (core == null) {
+            return false; // 核心缺位=纯前置店语义（resolveCore 内 debug 观测面已留：capture-cross-dim/no-machine/no-core/未配对）
+        }
+        if (core.getRestaurant() == null) {
+            // F-8291：错误必须响——核心在位而店未开业=20t 配对刷新窗内可达态，与 withdraw 侧
+            //「撤纸目标店未开业」对称（resolveCore 对此态无观测点，原合并臂注释失真已订正）
+            warnThrottled(level, execPosLong, "capture-no-shop",
+                    "配对核心未开业（restaurant==null，待 20t 配对刷新），捕获跳过：exec={} orderId={}",
+                    execPosLong, orderId);
+            return false;
         }
         // 幂等键=orderId：核心槽内已有同键配对纸→仅刷新执行位字段（夹→台搬运不重建）
         var inventory = core.getInventory();
@@ -178,9 +186,16 @@ public final class OrderTranslator {
     /**
      * 撤纸执行面（已知店机形态；配对解除清理链复用入口）。空 id 防御闸在位（R3-fix 主题 J；
      * requestSource 对空键大声抛的前置闸——Router 动作单源两臂绕过 withdrawForEvent 入口闸）。
+     * F-8289：level 形参可能为事件维（withdrawForEvent 传入——resolveMachine 本可返回他维机；
+     * Router 动作单源两臂传自维不受影响），方法首行重绑机器实际所在维。
      */
     public static boolean withdrawForMachine(ServerLevel level, OrderMachineBlockEntity machine,
                                              String orderId) {
+        // F-8289：调用方可能传事件维（withdrawForEvent——resolveMachine 本可返回他维机；
+        // Router 动作单源两臂传自维不受影响）——核心查找/双 Bus/节流键一律以机器实际所在维为准
+        if (machine.getLevel() instanceof ServerLevel machineLevel) {
+            level = machineLevel;
+        }
         if (orderId == null || orderId.isEmpty()) {
             debugThrottled(level, machine.getBlockPos().asLong(), "withdraw-no-id",
                     "撤纸 orderId 空（上游漂移防御面），本臂零动作：machineId={}", machine.getMachineId());

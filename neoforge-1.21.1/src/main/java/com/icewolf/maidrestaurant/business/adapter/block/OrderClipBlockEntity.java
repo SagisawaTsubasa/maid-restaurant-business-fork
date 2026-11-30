@@ -112,14 +112,20 @@ public class OrderClipBlockEntity extends BlockEntity {
             try {
                 // shortcut: captureAtClip 返回 boolean 压平「未配对/坏纸」两失败族，坏纸仅 WARN 不拒收, 若真机出现坏纸误夹反馈需求再三态化（挂账 F-8282 残余）
                 OrderTranslator.captureAtClip(serverLevel, stack, this.worldPosition);
+                // F-8290（旧#4）：提交腿纳入护栏——syncState 内 setBlock 抛出时状态已提交、外观未同步
+                //（半提交穿出面）；提交与捕获同受 try 保护，异常一律回滚
+                order = stack.copy();
+                syncState();
+                return true;
             } catch (Throwable t) {
                 LOGGER.error("[mrb] 挂单夹捕获链异常，存入中止（玩家纸未扣）", t);
+                order = ItemStack.EMPTY; // F-8290 半提交回滚（前置保证入口时 order 必 EMPTY，回滚即还原）
                 return false;
             }
         }
-        order = stack.copy();
-        syncState();
-        return true;
+        // F-8290：非服务端 level 臂不可达防御面——storeOne 唯一调用点=useItemOn 服务端臂
+        //（OrderClipBlock 交互入口；客户端臂先拦），原 fallthrough 在此本地提交 order 且无捕获语义=死路径缺陷面，顺带闭合
+        return false;
     }
 
     /**
@@ -127,6 +133,13 @@ public class OrderClipBlockEntity extends BlockEntity {
      */
     public ItemStack takeOne() {
         if (order.isEmpty()) {
+            // F-8292：空臂归一——方块态 has_order 残真（load 错型置空后槽态已空而方块态未同步）
+            // 在服务端交互点归一；只在「服务端+残真」时调 syncState，防空夹连点每击刷 setChanged
+            //（载入期归一不可达：loadAdditional 期 level 未注入，syncState 的 level!=null 守门空转）
+            if (this.level instanceof net.minecraft.server.level.ServerLevel
+                    && getBlockState().getValue(OrderClipBlock.HAS_ORDER)) {
+                syncState();
+            }
             return ItemStack.EMPTY;
         }
         ItemStack out = order.copy();
@@ -162,12 +175,15 @@ public class OrderClipBlockEntity extends BlockEntity {
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider provider) {
         super.loadAdditional(tag, provider);
-        // T4/F-9160：TAG_ORDER 精确判型——存在但错型（非 compound）→WARN+置空（丢单可见；
-        // has_order 外观面由下次交互 syncState 自愈）；原 getCompound 错型静默装空=静默丢单。
+        // T4/F-9160+F-8292：TAG_ORDER 精确判型——存在但错型（非 compound）→WARN+置空（丢单可见，
+        // 错型响面=上方 WARN）；原「has_order 外观面由下次交互 syncState 自愈」对空夹交互不成立——
+        // 外观归一点=takeOne 空臂（F-8292：载入期归一不可达——vanilla loadStatic 先 create 后
+        // loadWithComponents，loadAdditional 期 level 未注入，syncState 的 level!=null 守门空转；
+        // parseOptional 坏物品面=vanilla parse 自带 ERROR 留痕，mrb 不另 WARN）。
         if (tag.contains(TAG_ORDER, Tag.TAG_COMPOUND)) {
             this.order = ItemStack.parseOptional(provider, tag.getCompound(TAG_ORDER));
         } else if (tag.contains(TAG_ORDER)) {
-            LOGGER.warn("[mrb] 挂单夹订单数据错型（非 compound），订单已置空（外观由下次交互 syncState 自愈）");
+            LOGGER.warn("[mrb] 挂单夹订单数据错型（非 compound），订单已置空（外观由 takeOne 空臂归一自愈——F-8292）");
             this.order = ItemStack.EMPTY;
         } else {
             this.order = ItemStack.EMPTY;

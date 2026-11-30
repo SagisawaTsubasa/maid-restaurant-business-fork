@@ -5,6 +5,7 @@ import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.adapter.ledger.PlayerRefunds;
 import com.icewolf.maidrestaurant.business.adapter.ledger.SettlementGateway;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModBlockEntities;
+import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -50,9 +51,10 @@ import org.slf4j.LoggerFactory;
  * R2-fix F-8276：原 NeoForge FakePlayerFactory 补发形态已裁——金币实物随临时对象丢弃，注释「OTC 按 UUID 记账」被 jar 实证证伪）。<b>本批修复面（判断书 T2/T4）</b>：写口收紧——
  * {@link #canPlaceItem} 恒 false+{@link #setItem} 拒外部写入（T2/F-9158：漏斗插入启动
  * 配送/合并少付/失败清格三症状一处覆写全关）；owner==null 臂补退袋（先弹后清）；
- * NBT 判型族收口（T4/F-9159+F-9160+F-8278：Prestige 精确 TAG_INT+范围钳制（PRESTIGE_CAP）/
- * delivery_pos TAG_COMPOUND+x/z TAG_INT/upgradeLevel 精确 TAG_INT+越界拒收/load 尾
- * 「有物无计时」重初始化臂/totalDeliveryTimes 归零）。
+ * NBT 判型族收口（T4/F-9159+F-9160+F-8278+F-8288：Prestige 精确 TAG_INT+越界拒收回落默认
+ *（PRESTIGE_CAP，非钳制——F-8286 订正）/delivery_pos TAG_COMPOUND+x/z TAG_INT/upgradeLevel
+ * 精确 TAG_INT+越界拒收/Items+三数组+MachinePositions+OwnerUUIDs 四族精确判型+错型 WARN
+ *（F-8288）/load 尾「有物无计时或无收益」重初始化臂/totalDeliveryTimes 归零）。
  * 其余（Container 读面/tick 计时/结算/findNearbyStation 区块遍历）=原样直迁。</p>
  */
 public class JiuhuStationBlockEntity extends BlockEntity implements Container {
@@ -80,7 +82,7 @@ public class JiuhuStationBlockEntity extends BlockEntity implements Container {
     // 不再反射关联打单机取等级（速递站并未绑定打单机，旧逻辑永远取到 0 级）。
     private int upgradeLevel = 0;
     public static final String TAG_UPGRADE_LEVEL = "UpgradeLevel";
-    /** F-8278：Prestige 合法上界（OTC 生产者 OrderGenerator.calculateCoin 合法量级远低于此——钳制只打饱和攻击面，不误伤合法值）。 */
+    /** F-8278 上界闸（F-8286 订正：越界拒收回落默认 10，非钳制——OTC OrderGenerator.calculateCoin 默认配置合法 Prestige=个位数~低百位〔反编译实证 OrderGenerator:324-348+ModConfig:52-58〕，越界臂只命中伪造/坏档；钳制会把伪造数据付到 0.6×CAP 满帽，拒收回落才是防作弊侧正确形态。config 篡改面不做兼容——shortcut: 服主显式改倍率/baseCoin 使合法单>10000 会被本闸误伤，出现该服形态时再议 CAP 口径，挂台账遗留清单随批清偿）。 */
     private static final int PRESTIGE_CAP = 10_000;
 
     public static final String TAG_OWNER_UUIDS = "OwnerUUIDs";
@@ -288,8 +290,9 @@ public class JiuhuStationBlockEntity extends BlockEntity implements Container {
                     LOGGER.warn("酒狐速递站: 外卖袋中没有delivery_pos字段，使用默认距离 {} 格（slot={}）", deliveryDist, slot);
                 }
 
-                // 读取收益（字段名是Prestige，不是profit）——F-8278：精确 TAG_INT+范围钳制
-                //（原 TAG_ANY_NUMERIC+getInt=Double/Float 跨型静默截断，类注释承诺与实现漂移）
+                // 读取收益（字段名是Prestige，不是profit）——F-8278：精确 TAG_INT+越界拒收回落默认 10
+                //（F-8286 订正：非钳制——防伪造数据付满帽，详见 PRESTIGE_CAP javadoc；
+                //原 TAG_ANY_NUMERIC+getInt=Double/Float 跨型静默截断，类注释承诺与实现漂移）
                 if (tag.contains("Prestige", Tag.TAG_INT)) {
                     int raw = tag.getInt("Prestige");
                     if (raw >= 0 && raw <= PRESTIGE_CAP) {
@@ -381,7 +384,7 @@ public class JiuhuStationBlockEntity extends BlockEntity implements Container {
             PlayerRefunds refunds = PlayerRefunds.get(level.getServer());
             if (online != null) {
                 // 离线/在线统一护栏：giveCoinsLongSafe 单块抛=ERROR 留痕+返回已发数额，不再外抛
-                //（F-8277 崩服+槽位卡死病灶除根；外层无 try 需要）
+                //（F-8277 已知 thrower 病灶除根；外层 tick 级 Throwable 兜底仍留——F-8287：PlayerRefunds.get/refund 等腿无独立收口，兜底防新 thrower 复发崩服）
                 long given = SettlementGateway.giveCoinsLongSafe(online, profit);
                 if (given < profit) {
                     // 差额挂待领台账（登录自动补发；只传差额，幂等无双发）
@@ -389,8 +392,10 @@ public class JiuhuStationBlockEntity extends BlockEntity implements Container {
                     LOGGER.warn("酒狐速递站: 在线主人配送费部分发放，差额挂待领台账（登录自动补发）: owner={} profit={} given={}", owner, profit, given);
                 }
                 if (given > 0) {
+                    // F-8285：播报按实发数（given）非应付数（profit）——F-8250「消息按实发——禁谎报」纪律收口；
+                    // 部分发放时 PlayerRefunds 差额腿另行按其实发数播报，两条合计=实得
                     online.displayClientMessage(Component.translatable(
-                            "message.ordertocook.order_complete", profit).withStyle(ChatFormatting.GOLD), false);
+                            "message.ordertocook.order_complete", given).withStyle(ChatFormatting.GOLD), false);
                 }
             } else {
                 // F-8276：离线主人全额挂 PlayerRefunds 待领台账（SavedData 持久化+登录补发，
@@ -444,8 +449,21 @@ public class JiuhuStationBlockEntity extends BlockEntity implements Container {
                 station.deliveryTimes[i]--;
                 delivering = true;
                 if (station.deliveryTimes[i] <= 0) {
-                    station.completeDelivery(i); // 内部已 setChanged()
-                    completed = true;
+                    try {
+                        station.completeDelivery(i); // 内部已 setChanged()
+                        completed = true;
+                    } catch (Throwable t) {
+                        // F-8287：tick 级兜底护栏——:383 已知 thrower（giveCoinsLongSafe）之外，
+                        // PlayerRefunds.get/refund（SavedData 装载+发放+消息）等腿无独立收口，
+                        // 异常沿区块 ticker 上抛=崩服级；此处截断+强制清槽防「计时已减 0=永久卡槽」。
+                        // 清槽=袋与收益数据丢弃（支付状态未知禁重投防双付，币守恒优先于物守恒）。
+                        if (RuntimeState.get().shouldLog(RuntimeState.shopKey(
+                                level.dimension().location().toString(), pos.asLong()) + "|station-settle-crash",
+                                gt, 1200L)) {
+                            LOGGER.error("酒狐速递站: 槽位 {} 结算异常（tick 兜底接管，强制清槽），弃袋防双付", i, t);
+                        }
+                        station.clearDeliverySlot(i);
+                    }
                 }
             }
         }
@@ -482,7 +500,17 @@ public class JiuhuStationBlockEntity extends BlockEntity implements Container {
         } else {
             this.upgradeLevel = 0;
         }
-        ListTag itemsList = tag.getList(TAG_ITEMS, Tag.TAG_COMPOUND);
+        // F-8288：Items 外层精确闸——TAG_LIST 闸内取 getList；错型 WARN（五槽外卖袋按空载处理，
+        // 袋面数据丢失可见）；缺键静默空载（新站空载合法，对齐 UpgradeLevel 缺键静默先例）
+        ListTag itemsList;
+        if (tag.contains(TAG_ITEMS, Tag.TAG_LIST)) {
+            itemsList = tag.getList(TAG_ITEMS, Tag.TAG_COMPOUND);
+        } else if (tag.contains(TAG_ITEMS)) {
+            LOGGER.warn("酒狐速递站: Items 字段错型（非列表），五槽外卖袋按空载处理（袋面数据丢失可见）");
+            itemsList = new ListTag();
+        } else {
+            itemsList = new ListTag();
+        }
         for (int i = 0; i < SLOT_COUNT; i++) {
             items[i] = ItemStack.EMPTY;
             deliveryTimes[i] = 0;
@@ -496,47 +524,62 @@ public class JiuhuStationBlockEntity extends BlockEntity implements Container {
                 items[slot] = ItemStack.parseOptional(provider, itemTag);
             }
         }
-        if (tag.contains(TAG_DELIVERY_TIMES)) {
+        if (tag.contains(TAG_DELIVERY_TIMES, Tag.TAG_INT_ARRAY)) {
             int[] times = tag.getIntArray(TAG_DELIVERY_TIMES);
             for (int i = 0; i < times.length && i < SLOT_COUNT; i++) {
                 deliveryTimes[i] = times[i];
             }
+        } else if (tag.contains(TAG_DELIVERY_TIMES)) {
+            // F-8288：字段错型非 TAG_INT_ARRAY——按缺失处理（全零），有袋槽位由 load 尾重初始化兜底
+            LOGGER.warn("酒狐速递站: DeliveryTimes 字段错型（非 TAG_INT_ARRAY），按缺失处理（重初始化兜底）");
         }
-        if (tag.contains(TAG_TOTAL_DELIVERY_TIMES)) {
+        if (tag.contains(TAG_TOTAL_DELIVERY_TIMES, Tag.TAG_INT_ARRAY)) {
             int[] times = tag.getIntArray(TAG_TOTAL_DELIVERY_TIMES);
             for (int i = 0; i < times.length && i < SLOT_COUNT; i++) {
                 totalDeliveryTimes[i] = times[i];
             }
+        } else if (tag.contains(TAG_TOTAL_DELIVERY_TIMES)) {
+            LOGGER.warn("酒狐速递站: TotalDeliveryTimes 字段错型（非 TAG_INT_ARRAY），按缺失处理（进度比例丢失，重初始化兜底）");
         }
-        if (tag.contains(TAG_BASE_PROFITS)) {
+        if (tag.contains(TAG_BASE_PROFITS, Tag.TAG_INT_ARRAY)) {
             int[] profits = tag.getIntArray(TAG_BASE_PROFITS);
             for (int i = 0; i < profits.length && i < SLOT_COUNT; i++) {
                 baseProfits[i] = profits[i];
             }
+        } else if (tag.contains(TAG_BASE_PROFITS)) {
+            LOGGER.warn("酒狐速递站: BaseProfits 字段错型（非 TAG_INT_ARRAY），按缺失处理（重初始化兜底）");
         }
         // 每槽归属（新格式：按槽位存列表）
         java.util.Map<Integer, BlockPos> machineBySlot = new java.util.HashMap<>();
         java.util.Map<Integer, java.util.UUID> ownerBySlot = new java.util.HashMap<>();
         java.util.Map<Integer, java.util.UUID> maidBySlot = new java.util.HashMap<>();
-        if (tag.contains(TAG_MACHINE_POSITIONS)) {
+        if (tag.contains(TAG_MACHINE_POSITIONS, Tag.TAG_LIST)) {
             ListTag posList = tag.getList(TAG_MACHINE_POSITIONS, Tag.TAG_COMPOUND);
             for (int i = 0; i < posList.size(); i++) {
                 CompoundTag pt = posList.getCompound(i);
                 int s = pt.getByte("Slot");
-                if (s >= 0 && s < SLOT_COUNT && pt.contains("x") && pt.contains("y") && pt.contains("z")) {
+                if (s >= 0 && s < SLOT_COUNT && pt.contains("x", Tag.TAG_INT) && pt.contains("y", Tag.TAG_INT) && pt.contains("z", Tag.TAG_INT)) {
                     machineBySlot.put(s, new BlockPos(pt.getInt("x"), pt.getInt("y"), pt.getInt("z")));
                 }
             }
+        } else if (tag.contains(TAG_MACHINE_POSITIONS)) {
+            // F-8288：字段错型非列表——归属按缺失处理；条目级 x/y/z 错型静默跳过（对齐 MaidUuids 条目级形态；
+            // 该数组当前为只写字段，initDelivery 的 machinePos 形参零消费，条目级不告警=知情取舍）
+            LOGGER.warn("酒狐速递站: MachinePositions 字段错型（非列表），归属按缺失处理");
         }
-        if (tag.contains(TAG_OWNER_UUIDS)) {
+        if (tag.contains(TAG_OWNER_UUIDS, Tag.TAG_LIST)) {
             ListTag ownerList = tag.getList(TAG_OWNER_UUIDS, Tag.TAG_COMPOUND);
             for (int i = 0; i < ownerList.size(); i++) {
                 CompoundTag ot = ownerList.getCompound(i);
                 int s = ot.getByte("Slot");
-                if (s >= 0 && s < SLOT_COUNT && ot.contains("UUID")) {
+                // F-8288：hasUUID 安全形（原 contains+getUUID——错型条目抛 IAE→loadStatic catch(Throwable)
+                // →BE 丢弃站体瘫痪）；错型条目随 hasUUID=false 静默跳过，同 MaidUuids 形态
+                if (s >= 0 && s < SLOT_COUNT && ot.hasUUID("UUID")) {
                     ownerBySlot.put((int) s, ot.getUUID("UUID"));
                 }
             }
+        } else if (tag.contains(TAG_OWNER_UUIDS)) {
+            LOGGER.warn("酒狐速递站: OwnerUUIDs 字段错型（非列表），归属按缺失处理");
         }
         if (tag.contains(TAG_MAID_UUIDS)) {
             ListTag maidList = tag.getList(TAG_MAID_UUIDS, Tag.TAG_COMPOUND);
@@ -553,12 +596,12 @@ public class JiuhuStationBlockEntity extends BlockEntity implements Container {
             ownerUuids[s] = ownerBySlot.get(s);
             maidUuids[s] = maidBySlot.get(s); // F-277：无 MaidUuids 段的旧档=无女仆归属
         }
-        // T4/F-9160 收尾校验臂：「有物无计时」坏档（DeliveryTimes 缺失/错型→空数组/0）不再
-        // 永久卡槽（tick 只推进 >0、removeItem 恒 EMPTY 不可手取）——按袋自身 NBT 重初始化
-        // （与新鲜放入同一计算路径，非伪造数据）；进度比例丢失如实告警。
+        // T4/F-9160+F-8288 收尾校验臂：「有物无计时或无收益」坏档（DeliveryTimes/BaseProfits
+        // 缺失/错型→空数组/0）不再永久卡槽或到期 0 收益清格（tick 只推进 >0、removeItem 恒 EMPTY
+        // 不可手取）——按袋自身 NBT 重初始化（与新鲜放入同一计算路径，非伪造数据）；进度比例丢失如实告警。
         for (int i = 0; i < SLOT_COUNT; i++) {
-            if (!items[i].isEmpty() && deliveryTimes[i] <= 0) {
-                LOGGER.warn("酒狐速递站: 槽位 {} 有袋无计时数据（存档缺失/错型），按袋 NBT 重初始化配送计时（进度比例丢失）", i);
+            if (!items[i].isEmpty() && (deliveryTimes[i] <= 0 || baseProfits[i] <= 0)) {
+                LOGGER.warn("酒狐速递站: 槽位 {} 有袋无计时/无收益数据（存档缺失/错型），按袋 NBT 重初始化配送计时（进度比例丢失）", i);
                 initDelivery(i, items[i], machinePositions[i]);
             }
         }
