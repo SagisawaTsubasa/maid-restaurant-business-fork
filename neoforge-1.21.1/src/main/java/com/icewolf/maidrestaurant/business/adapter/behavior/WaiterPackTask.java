@@ -4,6 +4,7 @@ import cn.breezeth.ordertocook.api.CountertopAutomationApi;
 import cn.breezeth.ordertocook.block.TakeoutBagBlock;
 import cn.breezeth.ordertocook.block.entity.TakeoutBagBlockEntity;
 import cn.breezeth.ordertocook.block.entity.TakeoutBoxBlockEntity;
+import cn.breezeth.ordertocook.item.TakeoutBagItem;
 import cn.breezeth.ordertocook.registry.ModBlocks;
 import cn.breezeth.ordertocook.util.DataCompat;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
@@ -45,14 +46,19 @@ import org.slf4j.LoggerFactory;
  * 分支；V4.1 forge 树 v2/V2DeliveryBehavior stage3 直迁裁形+Neo 冻结树 WaiterLineBehavior
  * PACK 线铃单半边收窄）。挂载=TaskWaiterMixin 追加进前置 createBrainTasks（⑫已定）；
  * 基类=前置 MaidCheckRateTask（0.5.6 CheckRate 三件白拿；节流+60t 行为时长随前置惯例）。
+ * 护栏=R2-fix T1 三面 catch(Throwable)+送达守恒 finally（F-7974 族惯例——崩服级链闭合，
+ * 本类为同批唯一无护栏行为类缺口）。
  *
  * <p>三腿单循环（前置池拉惯例——行为无跨 tick 自留状态，腿=target 每拍由探针重推）：</p>
  * <ol>
  * <li><b>DELIVER</b>：女仆已持铃单袋（托管在册=isActivePackage 单源识别）→走买家选点
- *     （袋 NBT delivery_pos x/z+heightmap 解 y——OTC 原生同式 TakeoutBagItem:873）→
+ *     （袋 NBT delivery_pos x/z+heightmap 解 y——OTC 原生同式 TakeoutBagItem:873；x/z
+ *     精确判型={@link #deliveryPosUsable}（T5/F-8261 坏档静默装 0 防线）；维门=袋维
+ *     shopLevel==女仆当前维才启动（T2/F-8259——异维不送不落返店后重探））→
  *     到达≤3 格{@link #placePackageAt}（V4.1 PlayerOrderManager:393-410 直迁裁形：
  *     可替换面落 OTC 袋方块+setBagStack）；落点失败={@link PlayerOrderPayment#reportDeliveryFailure}
- *     （已打包半退，V4.1 :516-525 语义）+popResource 落袋守恒（V4.1 handleDeliveryFailure 形）。</li>
+ *     （已打包半退，V4.1 :516-525 语义）+popResource 落袋守恒（V4.1 handleDeliveryFailure 形；
+ *     T1 守恒 finally=抽袋→落袋段异常时袋回世界闭净丢件窗）。</li>
  * <li><b>PACK_TAKE</b>：本店操作台（ShopLedger 容器位表 positionsOfKind(COUNTERTOP)）——
  *     ①铃单纸可打包（probe=CountertopAutomationApi PACK simulate；实打=同 API 非模拟，
  *     袋落台上方方块或掉落 ItemEntity——OTC tryPackOrder:186-209 原生双态）→PACKED 事件
@@ -62,17 +68,24 @@ import org.slf4j.LoggerFactory;
  *
  * <p>识别单源（R18/T2）：袋/纸面 orderId+order_machine.dimension 进
  * {@link PlayerOrderPayment#isActivePackage}——原生 OTC 袋/纸无托管条目零误拦；
- * 女仆→店绑定=前置 WaiterScheduler.getRestaurantKey（侍者执照，0.5.2 实证 :23-29）→
- * {@link BellOrderRedirect#resolvePairedMachine} 店机解析（WP5 单源 seam 暴露；UNIQUE 才动——
- * BLOCKED 歧义不动=宁丢不误写同族）。范围声明：仅铃单袋——NPC 外卖单打包塞速递站腿=WP7
- * 速递站落位断点（0.5.2 结构树 WaiterPackTask 右半边）；袋 NBT 缺 delivery_pos=拒取+
- * 节流 WARN（袋留原地走超时退款闭环，禁默认点装正常）。</p>
+ * T6 物品面门=isBellBag 加 TakeoutBagItem 类型判定单点（订单纸同键同活动态可冒充袋过闸——
+ * OTC setBagStack 无类型校验 :31-33）；女仆→店绑定=前置 WaiterScheduler.getRestaurantKey
+ * （侍者执照，0.5.2 实证 :23-29）→{@link BellOrderRedirect#resolvePairedMachine} 店机解析
+ * （WP5 单源 seam 暴露；UNIQUE 才动——BLOCKED 歧义不动=宁丢不误写同族）。范围声明：仅铃单袋
+ * ——NPC 外卖单打包塞速递站腿=WP7 速递站落位断点（0.5.2 结构树 WaiterPackTask 右半边）；
+ * 袋 NBT 缺/坏 delivery_pos=拒送+节流 WARN（袋待超时退款后由失效退出腿清除，禁默认点装正常）。</p>
+ *
+ * <p>守恒前提（T6/F-8266 残余文书）：袋/纸均 stacksTo(1)（OTC ModItems:79/:73 反编译定谳）
+ * ——actDeliver 全量抽取恰 1 只零余量、insertItemStacked 整入整剩零半取；若未来袋可叠：
+ * 余量弃置（全量抽 vs 单只放）与部分插入复制窗（copy 插入 vs 仅空臂回写）即显形，届时须改
+ * extractItem(slot,1)+残量回写。</p>
  *
  * <p>shortcut: 容器入袋腿（V4.1 placePackageAt 容器 IItemHandler 分支）本批未迁——铃单
  * 选点=OrderBellItem 选点语义（heightmap 地面），容器面真机需求出现时随 WP6' 补。
- * shortcut: 过期袋皮革转置腿（V4.1 expiredBagToLeather，fork8 回收链）未迁——持袋过期
- * 竞态窗（送达途中超时）落 placePackageAt 正常路径（canUnpack 买家侧拒拆走退款闭环），
- * 袋本体随原生 onRemove/玩家处置；皮革转置挂 WP6' D 档洗碗/补货批。</p>
+ * shortcut: 过期袋皮革转置腿（V4.1 expiredBagToLeather，fork8 回收链）未迁——送达途中
+ * 超时=袋失格经失效退出腿（{@link #dropDeadBellBag}，popResource 世界掉落可捡回+WARN 留痕）
+ * 清除，不再落买家点位（R2-fix T3/T6 订正原「placePackageAt 正常路径」半边=清偿买家侧
+ * 不可拆袋方块残留缺陷）；皮革转置挂 WP6' D 档洗碗/补货批。</p>
  */
 public class WaiterPackTask extends MaidCheckRateTask {
 
@@ -122,7 +135,13 @@ public class WaiterPackTask extends MaidCheckRateTask {
         if (!super.checkExtraStartConditions(level, maid)) {
             return false;
         }
-        return probe(level, maid);
+        try {
+            return probe(level, maid);
+        } catch (Throwable t) {
+            resetLegState();
+            logGuard(level, "probe", t);
+            return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
+        }
     }
 
     @Override
@@ -137,28 +156,38 @@ public class WaiterPackTask extends MaidCheckRateTask {
         if (leg == null || targetPos == null) {
             return false;
         }
-        if (leg == Leg.DELIVER && findBellBagSlot(maid.getAvailableInv(false), orderId) < 0) {
-            return false; // 袋已不在手（竞态）——终结由 stop 自然空跑
+        if (leg == Leg.DELIVER && findBellBagSlot(level, maid.getAvailableInv(false), orderId) < 0) {
+            return false; // 袋已不在手（竞态/失效退出腿已清）——终结由 stop 自然空跑
         }
         return !isCloseEnough(maid, targetPos, leg);
     }
 
     @Override
     protected void tick(ServerLevel level, EntityMaid maid, long gameTime) {
-        if (gameTime % 10L == 0L && targetPos != null) {
-            maid.getBrain().setMemory(MemoryModuleType.WALK_TARGET,
-                    new WalkTarget(targetPos, MOVEMENT_SPEED, 0));
+        try {
+            if (gameTime % 10L == 0L && targetPos != null) {
+                maid.getBrain().setMemory(MemoryModuleType.WALK_TARGET,
+                        new WalkTarget(targetPos, MOVEMENT_SPEED, 0));
+            }
+        } catch (Throwable t) {
+            resetLegState(); // 复位使 canStillUse 下一拍转假→行为自然 stop，状态干净
+            logGuard(level, "tick", t);
         }
     }
 
     @Override
     protected void stop(ServerLevel level, EntityMaid maid, long gameTime) {
-        if (leg != null && targetPos != null && isCloseEnough(maid, targetPos, leg)) {
-            if (leg == Leg.DELIVER) {
-                actDeliver(level, maid);
-            } else {
-                actPackTake(level, maid, targetPos);
+        try {
+            if (leg != null && targetPos != null && isCloseEnough(maid, targetPos, leg)) {
+                if (leg == Leg.DELIVER) {
+                    actDeliver(level, maid);
+                } else {
+                    actPackTake(level, maid, targetPos);
+                }
             }
+        } catch (Throwable t) {
+            resetLegState(); // stop 尾本就复位，catch 复位覆盖异常中断点
+            logGuard(level, "stop", t);
         }
         this.leg = null;
         this.targetPos = null;
@@ -167,34 +196,68 @@ public class WaiterPackTask extends MaidCheckRateTask {
         maid.setDeltaMovement(Vec3.ZERO);
     }
 
+    // ============ 单点护栏（T1/F-8257：三面 catch(Throwable) 共享复位+节流 ERROR——F-7974 族）============
+
+    /** 腿状态复位（状态配对：初始化=probe 成功臂，复位=stop 尾+guard catch 两处成对）。 */
+    private void resetLegState() {
+        this.leg = null;
+        this.targetPos = null;
+        this.orderId = null;
+    }
+
+    /** 护栏日志（键与文案按消费面分句 R26——face=probe/tick/stop；禁静默吞）。 */
+    private void logGuard(ServerLevel level, String face, Throwable t) {
+        String key = throttleKey(level, 0L, "wp-guard-" + face);
+        if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
+            LOGGER.error("[mrb] WaiterPackTask {} 面异常拦截（行为终止，状态复位）", face, t);
+        }
+    }
+
     // ============ 探针（checkExtraStartConditions 内；腿+目标一次定齐）============
 
-    /** 腿探针：DELIVER（持袋）＞PACK_TAKE（本店操作台）。false=无差事（本拍跳过）。 */
+    /**
+     * 腿探针：失效袋退出（腿 0）→DELIVER（持袋；维门+判型双门内）＞PACK_TAKE（本店操作台）。
+     * DELIVER 段零早退（T3：未启动——区块未载/维门不过/缺坏 pos——一律落 PACK 腿续跑，
+     * 持不可送达袋时女仆保持生产力，PACK 腿实质死亡态消除）。
+     */
     private boolean probe(ServerLevel level, EntityMaid maid) {
-        // 腿 1：已持铃单袋→送达（店解绑——条目在册即送，配对翻新窗不阻断在途袋）
         IItemHandler inv = maid.getAvailableInv(false);
+        // 腿 0：失效铃单袋退出（T3——托管条目已不在册=超时退款闭环后的背包滞留清出口）
+        dropDeadBellBag(level, maid, inv);
+        // 腿 1：已持铃单袋→送达（店解绑——条目在册即送，配对翻新窗不阻断在途袋；
+        // T2 维门=袋维 shopLevel==女仆当前维才启动 DELIVER，异维/不可达不送不落）
         int carriedSlot = inv != null ? findCarriedBellBagSlot(level, inv) : -1;
         if (carriedSlot >= 0) {
             ItemStack bag = inv.getStackInSlot(carriedSlot);
             CompoundTag nbt = DataCompat.copy(bag);
-            if (nbt != null && nbt.contains("delivery_pos", CompoundTag.TAG_COMPOUND)) {
+            if (nbt != null && nbt.contains("delivery_pos", CompoundTag.TAG_COMPOUND)
+                    && deliveryPosUsable(nbt.getCompound("delivery_pos"))) {
                 CompoundTag dp = nbt.getCompound("delivery_pos");
-                BlockPos target = deliveryPointOf(level, dp.getInt("x"), dp.getInt("z"));
-                if (target != null) {
-                    this.leg = Leg.DELIVER;
-                    this.targetPos = target;
-                    this.orderId = nbt.getString("OrderId");
-                    return true;
+                String bagDim = nbt.getString("order_machine.dimension");
+                ServerLevel shopLevel = PlayerOrderPayment.levelByDim(level.getServer(), bagDim);
+                if (shopLevel != null && shopLevel == level) {
+                    BlockPos target = deliveryPointOf(level, dp.getInt("x"), dp.getInt("z"));
+                    if (target != null) {
+                        this.leg = Leg.DELIVER;
+                        this.targetPos = target;
+                        this.orderId = nbt.getString("OrderId");
+                        return true;
+                    }
+                    // 高度面不可解=瞬态，本拍落 PACK 腿续跑（禁默认点装正常）
+                } else {
+                    String dimKey = throttleKey(level, 0L, "deliver-dim-mismatch");
+                    if (RuntimeState.get().shouldLog(dimKey, level.getGameTime(), WARN_INTERVAL_TICKS)) {
+                        LOGGER.warn("[mrb] delivery 维度不可达或女仆异维——不送不落，返店后重探：orderId={} bagDim={} current={}",
+                                nbt.getString("OrderId"), bagDim, level.dimension().location().toString());
+                    }
                 }
-                // 高度面不可解（目标区块未载）=瞬态跳过，下拍重探（禁默认点装正常）
-                return false;
+            } else {
+                String key = throttleKey(level, 0L, "deliver-no-pos");
+                if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
+                    LOGGER.warn("[mrb] 女仆持铃单袋缺/坏 delivery_pos 拒送（袋待超时退款后由失效退出腿清除）：orderId={}",
+                            nbt == null ? "" : nbt.getString("OrderId"));
+                }
             }
-            String key = throttleKey(level, 0L, "deliver-no-pos");
-            if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
-                LOGGER.warn("[mrb] 女仆持铃单袋缺 delivery_pos（拒送留袋走超时退款闭环）：orderId={}",
-                        nbt == null ? "" : nbt.getString("OrderId"));
-            }
-            return false;
         }
         // 腿 2：本店操作台（执照→店机解析 UNIQUE→店账容器位表→台面两查）
         RestaurantKey restaurant = WaiterScheduler.getRestaurantKey(maid);
@@ -250,30 +313,49 @@ public class WaiterPackTask extends MaidCheckRateTask {
 
     // ============ 到达动作（stop 臂；前置 MaidServeDishTask.acceptTarget 同形）============
 
-    /** 送达臂：取袋→placePackageAt；失败=reportDeliveryFailure（半退）+落袋守恒。 */
+    /** 送达臂：取袋→placePackageAt；失败=reportDeliveryFailure（半退）+落袋守恒（T1 finally）。 */
     private void actDeliver(ServerLevel level, EntityMaid maid) {
         IItemHandler inv = maid.getAvailableInv(false);
-        int slot = findBellBagSlot(inv, orderId);
+        int slot = findBellBagSlot(level, inv, orderId);
         if (slot < 0) {
-            return; // 袋已不在手（竞态/过期清除）——自然终结
+            return; // 袋已不在手（竞态/失效退出腿已清）——自然终结
+        }
+        // T2 时点防线：启动后 60t 窗内女仆跨维=不送不落（袋留背包，下一拍 probe 维门兜住）
+        String entryDim = PlayerOrderPayment.get(level.getServer()).machineDimOf(orderId);
+        if (entryDim == null || !entryDim.equals(level.dimension().location().toString())) {
+            String dimKey = throttleKey(level, 0L, "deliver-dim-mismatch");
+            if (RuntimeState.get().shouldLog(dimKey, level.getGameTime(), WARN_INTERVAL_TICKS)) {
+                LOGGER.warn("[mrb] 铃单袋托管维度与女仆当前维不一致（不送不落，袋留背包下拍重探）：orderId={} entryDim={}",
+                        orderId, entryDim);
+            }
+            return;
         }
         ItemStack bag = inv.extractItem(slot, inv.getStackInSlot(slot).getCount(), false);
         if (bag.isEmpty()) {
             return;
         }
-        CompoundTag nbt = DataCompat.copy(bag);
-        String id = nbt != null ? nbt.getString("OrderId") : "";
-        if (placePackageAt(level, bag, targetPos)) {
-            LOGGER.info("[mrb] 铃单包裹已送达（买家拆包收口）：orderId={} at={}", id, targetPos.toShortString());
-            return;
-        }
-        // 落点失败（占位/不可替换）=送达失败：托管半退（V4.1 :516-525 语义）+袋落女仆脚下守恒
-        PlayerOrderPayment.reportDeliveryFailure(level, id);
-        Block.popResource(level, maid.blockPosition(), bag);
-        String key = throttleKey(level, targetPos.asLong(), "deliver-place-fail");
-        if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
-            LOGGER.warn("[mrb] 铃单包裹落点失败（送达失败半退+袋落女仆脚下）：orderId={} target={}",
-                    id, targetPos.toShortString());
+        boolean discharged = false;
+        try {
+            CompoundTag nbt = DataCompat.copy(bag);
+            String id = nbt != null ? nbt.getString("OrderId") : "";
+            if (placePackageAt(level, bag, targetPos)) {
+                discharged = true;
+                LOGGER.info("[mrb] 铃单包裹已送达（买家拆包收口）：orderId={} at={}", id, targetPos.toShortString());
+                return;
+            }
+            // 落点失败（占位/不可替换）=送达失败：托管半退（V4.1 :516-525 语义）+袋落女仆脚下守恒
+            PlayerOrderPayment.reportDeliveryFailure(level, id);
+            Block.popResource(level, maid.blockPosition(), bag);
+            discharged = true;
+            String key = throttleKey(level, targetPos.asLong(), "deliver-place-fail");
+            if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
+                LOGGER.warn("[mrb] 铃单包裹落点失败（送达失败半退+袋落女仆脚下）：orderId={} target={}",
+                        id, targetPos.toShortString());
+            }
+        } finally {
+            if (!discharged && !bag.isEmpty()) {
+                Block.popResource(level, maid.blockPosition(), bag); // 异常守恒（T1/F-8257）：袋回世界闭净丢件窗
+            }
         }
     }
 
@@ -288,11 +370,20 @@ public class WaiterPackTask extends MaidCheckRateTask {
             if (paperNbt != null) {
                 String id = paperNbt.getString("OrderId");
                 if (!id.isEmpty() && PlayerOrderPayment.get(level.getServer()).isActivePackage(id,
-                        paperNbt.getString("order_machine.dimension"))
-                        && CountertopAutomationApi.execute(level, counterPos,
-                                CountertopAutomationApi.Action.PACK, null, false).success()) {
-                    LOGGER.info("[mrb] 铃单打包成真（袋出台——PACKED 事件 Router 臂 markPacked 既有面）：orderId={} counter={}",
-                            id, counterPos.toShortString());
+                        paperNbt.getString("order_machine.dimension"))) {
+                    CountertopAutomationApi.Result result = CountertopAutomationApi.execute(level, counterPos,
+                            CountertopAutomationApi.Action.PACK, null, false);
+                    if (result.success()) {
+                        LOGGER.info("[mrb] 铃单打包成真（袋出台——PACKED 事件 Router 臂 markPacked 既有面）：orderId={} counter={}",
+                                id, counterPos.toShortString());
+                    } else {
+                        // T4/F-8267：实打失败观测（原生纸静默=正确形态，WARN 只给 fork 铃单纸——R26）
+                        String key = throttleKey(level, counterPos.asLong(), "pack-execute-fail");
+                        if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
+                            LOGGER.warn("[mrb] 铃单打包实打失败（纸原样留下下拍重试）：status={} orderId={} counter={}",
+                                    result.status(), id, counterPos.toShortString());
+                        }
+                    }
                 }
             }
         }
@@ -313,8 +404,13 @@ public class WaiterPackTask extends MaidCheckRateTask {
         if (left.isEmpty()) {
             bagBe.setBagStack(ItemStack.EMPTY);
             level.removeBlock(counterPos.above(), false);
+        } else {
+            // 背包满=袋留原位下拍重试（守恒，禁半取）——T4 失败观测对称（R26 两腿同键分句）
+            String key = throttleKey(level, counterPos.asLong(), "waiter-pack-inv-full");
+            if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
+                LOGGER.warn("[mrb] 背包满——台上方袋留原位下拍重试：counter={}", counterPos.toShortString());
+            }
         }
-        // left 非空=背包满——袋留原位下拍重试（守恒，禁半取）
     }
 
     /** 落地袋拾取（tryPackOrder 台上方被占=ItemEntity 掉落态 :203-209；同托管门）。 */
@@ -333,6 +429,10 @@ public class WaiterPackTask extends MaidCheckRateTask {
                 entity.discard();
             } else {
                 entity.setItem(left); // 部分入包=残量回写实体（守恒）
+                String key = throttleKey(level, counterPos.asLong(), "waiter-pack-inv-full");
+                if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
+                    LOGGER.warn("[mrb] 背包满——落地袋残量留实体下拍重试：counter={}", counterPos.toShortString());
+                }
             }
             return; // 每拍一袋（袋不叠——NBT 各异）
         }
@@ -371,10 +471,15 @@ public class WaiterPackTask extends MaidCheckRateTask {
 
     // ============ 识别与定位（单源面）============
 
-    /** 铃单袋判定（R18 单源：托管条目在册=isActivePackage——原生袋零误拦；标记键非门）。 */
+    /** 铃单袋判定（R18 单源：托管条目在册=isActivePackage——原生袋零误拦；标记键非门；
+     * T6 物品面门=TakeoutBagItem 类型判定单点落位本判据（订单纸同键同活动态可冒充袋过闸
+     * ——F-8265；字面单点性=PIN-TYPE-GATE ×1 约束，javadoc 不复写）。 */
     private static boolean isBellBag(ServerLevel level, ItemStack stack) {
         if (stack.isEmpty()) {
             return false;
+        }
+        if (!(stack.getItem() instanceof TakeoutBagItem)) {
+            return false; // T6/F-8265：物品面门——纸类堆叠虽复制同键 NBT 亦拒
         }
         CompoundTag nbt = DataCompat.copy(stack);
         if (nbt == null) {
@@ -395,19 +500,65 @@ public class WaiterPackTask extends MaidCheckRateTask {
         return -1;
     }
 
-    /** 按 orderId 定位持袋槽位（-1=无；送达臂防换槽竞态）。 */
-    private static int findBellBagSlot(@Nullable IItemHandler inv, @Nullable String id) {
+    /** 按 orderId 定位持袋槽位（-1=无；送达臂防换槽竞态；T6 类型门=isBellBag 判据单源复用）。 */
+    private static int findBellBagSlot(ServerLevel level, @Nullable IItemHandler inv, @Nullable String id) {
         if (inv == null || id == null || id.isEmpty()) {
             return -1;
         }
         for (int slot = 0; slot < inv.getSlots(); slot++) {
             ItemStack stack = inv.getStackInSlot(slot);
             CompoundTag nbt = DataCompat.copy(stack);
-            if (nbt != null && id.equals(nbt.getString("OrderId"))) {
+            if (nbt != null && id.equals(nbt.getString("OrderId")) && isBellBag(level, stack)) {
                 return slot;
             }
         }
         return -1;
+    }
+
+    /**
+     * 失效铃单袋退出（T3/F-8260）：持袋而托管条目已不在册（isActivePackage false——超时
+     * 退款已闭环）时袋永留背包=PACK 腿实质死亡态，本腿 popResource 清出（世界掉落可捡回）
+     * +节流 WARN 留痕。判据=铃单袋 NBT 形态门（OrderId 非空+delivery_pos compound 在+
+     * order_machine.dimension 非空）且非在册；物品面门=isBellBag 单点（PIN-TYPE-GATE ×1
+     * 约束）——本腿靠形态门+失效判据，误清面=同构 NBT 原生袋手塞边角（登记不修）。
+     * shortcut: 精确物品面闭环需托管历史登记面，挂 WP6'。
+     */
+    private void dropDeadBellBag(ServerLevel level, EntityMaid maid, @Nullable IItemHandler inv) {
+        if (inv == null) {
+            return;
+        }
+        for (int slot = 0; slot < inv.getSlots(); slot++) {
+            ItemStack stack = inv.getStackInSlot(slot);
+            CompoundTag nbt = DataCompat.copy(stack);
+            if (nbt == null) {
+                continue;
+            }
+            String id = nbt.getString("OrderId");
+            String dim = nbt.getString("order_machine.dimension");
+            if (id.isEmpty() || dim.isEmpty()
+                    || !nbt.contains("delivery_pos", CompoundTag.TAG_COMPOUND)
+                    || PlayerOrderPayment.get(level.getServer()).isActivePackage(id, dim)) {
+                continue; // 在册=活袋（两腿正常处置）；形态不全=非铃单袋零误拦
+            }
+            ItemStack dead = inv.extractItem(slot, stack.getCount(), false);
+            if (dead.isEmpty()) {
+                continue;
+            }
+            Block.popResource(level, maid.blockPosition(), dead);
+            String key = throttleKey(level, id.hashCode(), "dead-bag-drop");
+            if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
+                LOGGER.warn("[mrb] 失效铃单袋清出女仆背包（托管条目已不在册——超时退款已闭环）：orderId={} dim={}", id, dim);
+            }
+        }
+    }
+
+    /**
+     * delivery_pos x/z 精确判型（T5/F-8261：vanilla getInt 缺键/跨型静默装 0=坏档送世界
+     * 原点（F-7990 族）；contains(String,int) 精确型判定，与 probe TAG_COMPOUND 同 API 形。
+     * package-private static=SelfCheckV5Wp6 行为用例直调 seam（R25③ 跨型用例可红面）。
+     */
+    static boolean deliveryPosUsable(CompoundTag dp) {
+        return dp.contains("x", CompoundTag.TAG_INT) && dp.contains("z", CompoundTag.TAG_INT);
     }
 
     /**

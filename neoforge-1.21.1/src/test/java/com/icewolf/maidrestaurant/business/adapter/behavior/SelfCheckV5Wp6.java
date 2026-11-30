@@ -8,21 +8,46 @@ import java.util.List;
 
 /**
  * WP6 送包裹腿钉面（plain main 零框架依赖，build.gradle selfCheckV5Wp6 挂 check）。
+ * 钉面判别力声明（R21① 如实——按钉点写，不宣称超出实际钉点的防护面）：结构锚/整行锚/
+ * 区段计数/序锚=源文本在位性钉（删/换/序交换/注释化必红）；运行期 mixin apply 与行为
+ * 语义=runServer 集成门非本钉面宣称（残余防线=审查面+真机面）。T5 行为腿撤除=R2-fix
+ * fallback 备案（判断书 §3 T5 预置）：WaiterPackTask 类加载链=TLM/前置 release jar 与
+ * mojmap dev MC 的 final 方法映射冲突（IncompatibleClassChangeError，build_wp6-r2fix
+ * -v50neo.log 实证）——headless 直调不可载；M5a/M5b 判别力=x/z 文本双锚，行为面残余
+ * 防线=runServer/真机面。
  * 钉清单：
  * <ul>
  * <li>PIN-SETTLE（主题一守卫钉）：拆包确认→settle 终态化接线在位（tryUnpackBellPackage 内
  *     escrow.settle(orderId) 唯一生产调用面——R3-fix T2 落位回归守卫）；</li>
  * <li>PIN-MOUNT-JSON：TaskWaiterMixin 在 mixins.json common 节在册（缺=注入面整体不 apply）；</li>
  * <li>PIN-MOUNT-TASK：createBrainTasks RETURN 臂追加 WaiterPackTask 的挂载行在位；</li>
+ * <li>PIN-MOUNT-STRUCT（T7/F-8262 残余）：注入注解面结构锚四件——@Mixin 宿主/createBrainTasks
+ *     方法锚/@At RETURN/handler 名（换宿主/换方法/换注入点即红）；</li>
  * <li>PIN-ID-SOURCE：WaiterPackTask 识别单源——isActivePackage 判定面 ≥3 消费点
- *     （counterLegCandidate/actPackTake/isBellBag）+R18 键面禁复制（entryInDim/machineDim
- *     .equals 零出现）；</li>
- * <li>PIN-FAIL-LEG：送达失败腿接线在位（placePackageAt false 臂=reportDeliveryFailure+
- *     popResource 守恒双腿）；</li>
+ *     （dropDeadBellBag/counterLegCandidate/actPackTake/isBellBag）+R18 键面禁复制
+ *     （entryInDim/machineDim.equals 零出现）；</li>
+ * <li>PIN-GUARD（T1/F-8257）：三面 catch(Throwable) 计数窗 3..3+guard ERROR 日志整行锚
+ *     （注释化即红——R25② 反例腿）；</li>
+ * <li>PIN-DIM-GATE（T2/F-8259）：维门文本双锚+序锚（levelByDim 先于 deliveryPointOf 调用）
+ *     +deliver-dim-mismatch WARN 整行锚；</li>
+ * <li>PIN-DEAD-EXIT（T3/F-8260）：失效退出腿定义+调用双锚（M3a 归钉=调用锚可独立变红）
+ *     +清出文案整行锚；</li>
+ * <li>PIN-PROBE-FALLTHROUGH（T3）：probe 签名→「腿 2」标记区段内 return false==0
+ *     （DELIVER 失败臂短路回归即红——M3c）；</li>
+ * <li>PIN-PACK-ACTION（T7/F-8264 主体）：PACK simulate/实打/两取袋调用五锚计数窗
+ *     （simulate↔实打互换=双锚互红——M7b）；</li>
+ * <li>PIN-FAIL-LEG：送达失败腿有序三锚（placePackageAt→reportDeliveryFailure→popResource
+ *     首现递增——M7c 无条件退款重排即红）+守恒 pop 计数 2..2（失败臂+T1 finally——M1b）
+ *     +place-fail 文案整行锚；</li>
+ * <li>PIN-POS-USABLE（T5/F-8261）：x/z TAG_INT 精确判型文本双锚（M5a/M5b 文本锚——
+ *     行为腿撤除=fallback 备案，见类注 R21 登记节）；</li>
+ * <li>PIN-TYPE-GATE（T6/F-8265）：isBellBag 物品面门+findBellBagSlot 判据单源复用双锚
+ *     （M6a/M6b 两腿各自有钉）；</li>
+ * <li>PIN-FAIL-OBS（T4/F-8267/R26）：pack-execute-fail 文案整行锚+waiter-pack-inv-full
+ *     两腿计数 2..2（M3b/M4b 对称面互证）；</li>
  * <li>PIN-SEAM：resolvePairedMachine public seam 在位（WaiterPackTask 消费前提）。</li>
  * </ul>
- * 文本锚钉=既定形态（EntityMaid headless 不可构造=行为钉不可行，WP5 T7 同判先例）；
- * 红绿自检=R23 副本制（变异改临时副本重跑本钉，源树零接触）。
+ * 红绿自检=R23 副本制（变异改临时副本重跑本钉，源树零接触；先红后绿=RRVPF V 步）。
  */
 public final class SelfCheckV5Wp6 {
 
@@ -44,15 +69,52 @@ public final class SelfCheckV5Wp6 {
         String mountMixin = read(src, "com/icewolf/maidrestaurant/business/adapter/mixin/TaskWaiterMixin.java");
         String json = Files.readString(mixinsJson);
 
+        // ---- 既有钉保留（R2-fix 判断书 §3 T7：六钉原样）----
         pin("PIN-SETTLE", "escrow.settle(orderId)", redirect, 1, 1);
         pin("PIN-MOUNT-JSON", "TaskWaiterMixin", json, 1, 1);
         pin("PIN-MOUNT-TASK", "tasks.add(Pair.of(MRB$PACK_TASK_PRIORITY, new WaiterPackTask()))", mountMixin, 1, 1);
         pin("PIN-ID-SOURCE", "isActivePackage(", packTask, 3, Integer.MAX_VALUE);
         pinAbsent("PIN-ID-SOURCE", packTask, "entryInDim");
         pinAbsent("PIN-ID-SOURCE", packTask, "machineDim.equals");
-        pin("PIN-FAIL-LEG", "PlayerOrderPayment.reportDeliveryFailure(", packTask, 1, 1);
-        pin("PIN-FAIL-LEG", "Block.popResource(level, maid.blockPosition(), bag)", packTask, 1, 1);
         pin("PIN-SEAM", "public static MachineResolution resolvePairedMachine", redirect, 1, 1);
+
+        // ---- T7 新钉（钉面最后收口）----
+        pin("PIN-MOUNT-STRUCT", "@Mixin(TaskWaiter.class)", mountMixin, 1, 1);
+        pin("PIN-MOUNT-STRUCT", "@Inject(method = \"createBrainTasks\"", mountMixin, 1, 1);
+        pin("PIN-MOUNT-STRUCT", "@At(\"RETURN\")", mountMixin, 1, 1);
+        pin("PIN-MOUNT-STRUCT", "mrb$appendPackTask", mountMixin, 1, 2);
+        pin("PIN-GUARD", "catch (Throwable", packTask, 3, 3);
+        pinLine("PIN-GUARD", "LOGGER.error(\"[mrb] WaiterPackTask {} 面异常拦截（行为终止，状态复位）\", face, t);", packTask);
+        pin("PIN-DIM-GATE", "levelByDim(level.getServer(), bagDim)", packTask, 1, 1);
+        pin("PIN-DIM-GATE", "shopLevel == level", packTask, 1, 1);
+        pinOrder("PIN-DIM-GATE", packTask,
+                "levelByDim(level.getServer(), bagDim)",
+                "deliveryPointOf(level, dp.getInt(\"x\"), dp.getInt(\"z\"))");
+        pinLine("PIN-DIM-GATE", "LOGGER.warn(\"[mrb] delivery 维度不可达或女仆异维——不送不落，返店后重探：orderId={} bagDim={} current={}\",", packTask);
+        pin("PIN-DEAD-EXIT", "private void dropDeadBellBag(ServerLevel level", packTask, 1, 1);
+        pin("PIN-DEAD-EXIT", "dropDeadBellBag(level, maid, inv);", packTask, 1, 1);
+        pinLine("PIN-DEAD-EXIT", "LOGGER.warn(\"[mrb] 失效铃单袋清出女仆背包（托管条目已不在册——超时退款已闭环）：orderId={} dim={}\", id, dim);", packTask);
+        pinRegion("PIN-PROBE-FALLTHROUGH", packTask,
+                "private boolean probe(ServerLevel level, EntityMaid maid)", "// 腿 2：本店操作台",
+                "return false", 0);
+        pin("PIN-PACK-ACTION", "CountertopAutomationApi.execute(level, counterPos,", packTask, 2, 2);
+        pin("PIN-PACK-ACTION", "Action.PACK, null, true)", packTask, 1, 1);
+        pin("PIN-PACK-ACTION", "Action.PACK, null, false)", packTask, 1, 1);
+        pin("PIN-PACK-ACTION", "takeBellBagAbove(level, counterPos, inv)", packTask, 1, 1);
+        pin("PIN-PACK-ACTION", "takeBellBagItemEntity(level, counterPos, inv)", packTask, 1, 1);
+        pinOrder("PIN-FAIL-LEG", packTask,
+                "if (placePackageAt(",
+                "PlayerOrderPayment.reportDeliveryFailure(",
+                "Block.popResource(level, maid.blockPosition(), bag)");
+        pin("PIN-FAIL-LEG", "Block.popResource(level, maid.blockPosition(), bag)", packTask, 2, 2);
+        pin("PIN-FAIL-LEG", "PlayerOrderPayment.reportDeliveryFailure(", packTask, 1, 1);
+        pinLine("PIN-FAIL-LEG", "LOGGER.warn(\"[mrb] 铃单包裹落点失败（送达失败半退+袋落女仆脚下）：orderId={} target={}\",", packTask);
+        pin("PIN-POS-USABLE", "dp.contains(\"x\", CompoundTag.TAG_INT)", packTask, 1, 1);
+        pin("PIN-POS-USABLE", "dp.contains(\"z\", CompoundTag.TAG_INT)", packTask, 1, 1);
+        pin("PIN-TYPE-GATE", "instanceof TakeoutBagItem", packTask, 1, 1);
+        pin("PIN-TYPE-GATE", "isBellBag(level, stack)", packTask, 1, 1);
+        pinLine("PIN-FAIL-OBS", "LOGGER.warn(\"[mrb] 铃单打包实打失败（纸原样留下下拍重试）：status={} orderId={} counter={}\",", packTask);
+        pin("PIN-FAIL-OBS", "waiter-pack-inv-full", packTask, 2, 2);
 
         if (VIOLATIONS.isEmpty()) {
             System.out.println("SelfCheckV5Wp6 GREEN（WP6 送包裹腿钉面全过）");
@@ -83,6 +145,51 @@ public final class SelfCheckV5Wp6 {
             VIOLATIONS.add(name + "：禁形锚「" + anchor + "」出现 " + count + " 次（期望 0——键面禁复制）");
         } else {
             System.out.println("  " + name + " GREEN：禁形锚「" + anchor + "」×0");
+        }
+    }
+
+    /** 整行等值钉（Wp2 钉P3 hasExactLine 移植）：trim 后逐行精确等值——注释化/文案漂移即红（R25②）。 */
+    private static void pinLine(String name, String anchorLine, String body) {
+        for (String line : body.split("\\r?\\n", -1)) {
+            if (line.trim().equals(anchorLine)) {
+                System.out.println("  " + name + " GREEN：整行锚「" + anchorLine + "」在位");
+                return;
+            }
+        }
+        VIOLATIONS.add(name + "：整行锚「" + anchorLine + "」缺失（注释化/改写即红——R25②）");
+    }
+
+    /** 首现序钉：anchors 按参数序首现严格递增（失败臂挪前/守恒重排即红——M7c）。 */
+    private static void pinOrder(String name, String body, String... anchors) {
+        int prev = -1;
+        for (String a : anchors) {
+            int idx = body.indexOf(a);
+            if (idx < 0) {
+                VIOLATIONS.add(name + "：序锚「" + a + "」缺失");
+                return;
+            }
+            if (idx <= prev) {
+                VIOLATIONS.add(name + "：序锚「" + a + "」首现 " + idx + " 未晚于前一锚首现 " + prev + "（序破坏）");
+                return;
+            }
+            prev = idx;
+        }
+        System.out.println("  " + name + " GREEN：序锚 " + anchors.length + " 枚首现递增在位");
+    }
+
+    /** 区段计数钉：begin 首现与 end 首现之间锚出现次数恰为 expected（短路回归即红——M3c）。 */
+    private static void pinRegion(String name, String body, String begin, String end, String anchor, int expected) {
+        int b = body.indexOf(begin);
+        int e = b >= 0 ? body.indexOf(end, b) : -1;
+        if (b < 0 || e < 0) {
+            VIOLATIONS.add(name + "：区段界定锚缺失（begin=" + begin + " / end=" + end + "）");
+            return;
+        }
+        int count = countOccurrences(body.substring(b, e), anchor);
+        if (count != expected) {
+            VIOLATIONS.add(name + "：区段内锚「" + anchor + "」出现 " + count + " 次（期望恰 " + expected + "）");
+        } else {
+            System.out.println("  " + name + " GREEN：区段「" + begin + "」→「" + end + "」内锚「" + anchor + "」×" + count);
         }
     }
 
