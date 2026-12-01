@@ -57,9 +57,10 @@ import org.slf4j.LoggerFactory;
  * 自然送达），背包满=popResource 落地释放槽位（OrderItem 6000t 自消+买家退款由托管到期扫描
  * 兜底）；PUT 腿仍保桶闸）；责任归属=<b>厨师+侍者双族专属任务</b>（TaskChefMixin/TaskWaiterMixin
  * 同优先级 5 挂载——同优先级脑行为互斥单活，V4.1 厨师侍者同权直迁）〔F-8306 声明订正：侍者半面
- * zone/寻桶依赖厨师执照（ChefScheduler.getPrepZone/getStorageZone 先验 chef license——0.5.2
- * 反编译 :34-38 实证），纯侍者=机器源取纸+自包暂存有效、counter/clip 源与送桶惰性——登记挂账
- * WP9 批〕。</p>
+ * zone/寻桶依赖厨师执照（ChefScheduler.getPrepZone/getStorageZone 先验 chef license——
+ * getChefLicense :34-38 源头行，无执照=EMPTY→getStorageZone :53-55/getPrepZone :64-66
+ * license.isEmpty() 直判 null——0.5.2 反编译完整口径，F-8308 验真备注），纯侍者=机器源取纸
+ * +自包暂存有效、counter/clip 源与送桶惰性——登记挂账 WP9 批〕。</p>
  *
  * <p>形态=前置白拿基类 {@link MaidCheckRateTask} 子类（check/start/canStillUse/tick/stop 同构壳
  * +WALK_TARGET 三点记忆配对+F-9044 shouldLog 节流），无状态跨女仆共享（阶段自推导无字段态：
@@ -68,7 +69,7 @@ import org.slf4j.LoggerFactory;
  * Neo 线此前无厨师差事注入面，宿主 0.5.2-1.21.1 TaskChef.createBrainTasks 反编译 :46-55
  * Lists.newArrayList 可变 List 实证）。护栏=五覆写 catch(Throwable)+logGuard（Neo 线行为类
  * T1/R3fix 既定纪律，WaiterPackTask 同构——本类无字段态，护栏=纯日志拦截不另设复位面）。
- * 失败可见=节流 WARN（无桶/背包满/丢桶失败），禁静默回落。</p>
+ * 失败可见=节流 WARN（无桶/背包满/丢桶失败/类型漂移疑似），禁静默回落。</p>
  *
  * <p>Neo 1.21.1 API 适配（0.5.2-1.21.1 javap 归档 WP4-prime/javap/mr052-neo.txt+vanilla 1.21.1
  * decompile）：锁键=上游行为全家同款 {@code ModEntities.TARGET_POS} VALUE_ABSENT（Forge 设计
@@ -239,6 +240,10 @@ public class DisposeOrderTask extends MaidCheckRateTask {
             for (int i = 0; i < items.size(); i++) {
                 if (isExpiredOtcPaper(items.get(i), level)) {
                     return new Leg(Step.MACHINE, machine.getBlockPos(), machine, i, null, null);
+                } else if (OrderTranslator.isOtcTypeDriftSuspect(items.get(i))) {
+                    warnThrottled(level, maid, "type-drift",
+                            "打单机槽纸形栈非 OTC 纸类（疑似 OTC 换版类型面漂移，处置判据已跳过）：machine="
+                                    + machine.getBlockPos().toShortString() + " slot=" + i);
                 }
             }
         }
@@ -424,19 +429,21 @@ public class DisposeOrderTask extends MaidCheckRateTask {
         ZonedPaper acc = new ZonedPaper(null, null, null, null);
         AbstractZone prep = ChefScheduler.getPrepZone(maid);
         if (prep != null) {
-            acc = scanZoneInto(level, prep, acc);
+            acc = scanZoneInto(level, maid, prep, acc);
         }
         if (acc.counter() == null && acc.clip() == null) {
             AbstractZone storage = ChefScheduler.getStorageZone(maid);
             if (storage != null) {
-                acc = scanZoneInto(level, storage, acc);
+                acc = scanZoneInto(level, maid, storage, acc);
             }
         }
         return acc;
     }
 
-    /** 单 zone 扫描（槽 0 过期纸或夹上过期纸 first-hit——命中即短路不再推进）。 */
-    private static ZonedPaper scanZoneInto(ServerLevel level, AbstractZone zone, ZonedPaper acc) {
+    /** 单 zone 扫描（槽 0 过期纸或夹上过期纸 first-hit——命中即短路不再推进；maid=type-drift
+     * 观测锚告警键成员，F-8309/R3-T3）。 */
+    private static ZonedPaper scanZoneInto(ServerLevel level, EntityMaid maid, AbstractZone zone,
+                                           ZonedPaper acc) {
         for (BlockPos pos : zone) {
             if (!level.isLoaded(pos)) {
                 continue;
@@ -444,6 +451,11 @@ public class DisposeOrderTask extends MaidCheckRateTask {
             if (level.getBlockEntity(pos) instanceof TakeoutBoxBlockEntity counter
                     && isExpiredOtcPaper(counter.getItems().get(0), level)) {
                 return new ZonedPaper(counter, pos, acc.clip(), acc.clipPos());
+            } else if (level.getBlockEntity(pos) instanceof TakeoutBoxBlockEntity driftBox
+                    && OrderTranslator.isOtcTypeDriftSuspect(driftBox.getItems().get(0))) {
+                warnThrottled(level, maid, "type-drift",
+                        "操作台槽 0 纸形栈非 OTC 纸类（疑似 OTC 换版类型面漂移，处置判据已跳过）：counter="
+                                + pos.toShortString() + " 槽 0");
             }
             if (level.getBlockEntity(pos) instanceof OrderClipBlockEntity clip
                     && !clip.isEmpty() && isExpiredOtcPaper(clip.content(), level)) {
@@ -470,6 +482,12 @@ public class DisposeOrderTask extends MaidCheckRateTask {
         if (!TrashCanBridge.ensureKaleido()) {
             warnThrottled(level, maid, "no-kaleido",
                     "森罗未安装，过期纸处置链禁用（过期纸暂留背包/由背包满落地臂兜底）；安装森罗或手动清理：" + src);
+            return;
+        }
+        if (ChefScheduler.getPrepZone(maid) == null && ChefScheduler.getStorageZone(maid) == null) {
+            warnThrottled(level, maid, "no-zone",
+                    "该女仆无厨师执照或工作区未设（prep/storage zone 均无）——送桶腿扫描面为空，放置垃圾桶不生效"
+                            + "（过期纸暂留背包；背包满时新取纸落地释放槽位可捡回；侍者半面处置惰性已登记待清偿）：" + src);
             return;
         }
         warnThrottled(level, maid, "no-can",

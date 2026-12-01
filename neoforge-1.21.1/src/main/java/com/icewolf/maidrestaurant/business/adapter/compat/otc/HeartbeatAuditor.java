@@ -35,7 +35,7 @@ import org.slf4j.LoggerFactory;
  * 撤纸后纸面死亡→扫描到点必达）。过期纸处置腿=DisposeOrderTask（女仆送森罗垃圾桶——
  * OTC 纸不由 fork 直删，本臂只撤 fork 侧——从此与代码一致，F-8305）；ledger
  * ORDER_EXPIRED 清账仍归事件主锚（OrderLifecycleApi——本臂不做账面动作，与 Router
- * 「本钩不做资金动作」口径一致）。</p>
+ * 「本钩不做资金动作」口径一致）。GONE 疑因漂移观测=type-drift WARN（F-8309 观测腿）。</p>
  *
  * <p>半途边缘情况（锅拆/料截胡/女仆中断）<b>不触发失败</b>——前置原生重试自愈（机制 7 池拉
  * 下一拍自补产，缺口算式读纸面重算）：本钩只对消失/到时终态，在途请求不 cancel 不退款。
@@ -114,6 +114,16 @@ public final class HeartbeatAuditor {
             Probe probe = probeOtcOrder(level, machine, spec);
             if (probe == Probe.ALIVE) {
                 continue;
+            }
+            if (probe == Probe.GONE) {
+                for (ItemStack slot : machine.getItems()) {
+                    if (OrderTranslator.isOtcTypeDriftSuspect(slot)) {
+                        warnThrottled(level, core.getBlockPos().asLong(), "type-drift",
+                                "GONE 疑因 OTC 类型面漂移（机槽纸形栈非 OTC 纸类，配对/处置判据已跳过）：orderId={} core={}",
+                                spec.orderId(), core.getBlockPos());
+                        break;
+                    }
+                }
             }
             // 终态失败收尾链（⑭修订）：撤配对纸（直接销毁+cancel 双 Bus，返回值捕获——失败
             // 下拍重试非静默）；退款归托管台账到期扫描主锚（本臂零资金动作——F-8297 GONE 首拍

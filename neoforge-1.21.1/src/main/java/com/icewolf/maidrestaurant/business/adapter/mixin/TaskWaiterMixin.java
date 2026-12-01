@@ -32,8 +32,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * <p>WP4'：追加 DisposeOrderTask（过期纸处置=厨师+侍者双族挂载，施工定⑭责任归属；
  * 设计源=Forge b8d45ee 同名挂载行直迁——TaskChefMixin 同批新建承接厨师族）。
  * F-8306 声明订正（WP4p-fix）：侍者挂载有效面=机器源取纸+自包暂存；zone/寻桶依赖厨师执照
- * （ChefScheduler.getPrepZone/getStorageZone 先验 chef license——0.5.2 反编译 :34-38 实证），
- * 纯侍者 counter/clip 源与送桶惰性——登记挂账 WP9 批。</p>
+ * （ChefScheduler.getPrepZone/getStorageZone 先验 chef license（getChefLicense :34-38
+ * 源头行，无执照=EMPTY→getStorageZone :53-55/getPrepZone :64-66 license.isEmpty() 直判 null
+ * ——0.5.2 反编译完整口径，F-8308 验真备注）），纯侍者 counter/clip 源与送桶惰性——登记挂账
+ * WP9 批。</p>
  */
 @Mixin(TaskWaiter.class)
 public abstract class TaskWaiterMixin {

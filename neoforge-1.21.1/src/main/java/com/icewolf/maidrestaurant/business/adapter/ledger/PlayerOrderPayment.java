@@ -236,7 +236,8 @@ public final class PlayerOrderPayment extends SavedData {
 
     /**
      * 「存在+维配」单源判据（T1/F-8241+F-8245 R3-fix——R18：machineDim.equals 表达式
-     * 唯一落点，hasEscrowEntry/isActivePackage/markPacked 禁复制）：条目在册且其
+     * 唯一落点，hasEscrowEntry/isActivePackage/markPacked/reportDeliveryFailure
+     * 禁复制）：条目在册且其
      * machineDim 与给定维相等；无单/维不符=null。全态（含 pending/SETTLED）——存在性
      * 与维配语义在此单点，活动态语义由消费方叠加。初始化=Entry 构造（createOrder/load）
      * 消费=托管门/三锚抑制/打包标记（状态配对注记）。
@@ -312,14 +313,16 @@ public final class PlayerOrderPayment extends SavedData {
     /**
      * 送达失败（非超时，如送餐点被占 / 容器满 / 找不到送餐点）：未打包全退，已打包半退。
      * pending 态拒收（R1-fix B2 幂等守卫——防重复退款）+SETTLED 既有守卫。条目终结由本
-     * 方法终态化处删除（主题 A 删除职责上提——doRefund 永不碰 map）。
+     * 方法终态化处删除（主题 A 删除职责上提——doRefund 永不碰 map）。条目维度门=
+     * entryInDim 单源（F-8300 API 面/R1 判断书 §T1.c；条目不在本维=按无单拒退零动作
+     * ——唯一调用方 WaiterPackTask.actDeliver 维门前置，行为零变化）。
      */
     public static void reportDeliveryFailure(ServerLevel level, String orderId) {
         if (orderId == null || orderId.isEmpty()) {
             return;
         }
         PlayerOrderPayment escrow = get(level.getServer());
-        Entry e = escrow.entries.get(orderId);
+        Entry e = escrow.entryInDim(orderId, level.dimension().location().toString());
         if (e == null || e.state == STATE_SETTLED || isPendingState(e.state)) {
             return;
         }

@@ -109,6 +109,22 @@ public final class OrderTranslator {
     }
 
     /**
+     * OTC 纸形错型嫌疑（F-8309 漂移观测腿——非闸，只供观测锚；「带订单纸 NBT 形但非 OTC
+     * 纸类」=疑似 OTC 换版类型面漂移）。组合 {@link #isOtcOrderPaper} 单源——钉OTC-TYPE
+     * 三计数构造性不破：本谓词零新增类型字面判据、零同名签名（钉锚约束见 SelfCheckV5Wp7）。
+     * 消费方=DisposeOrderTask deriveLeg 机槽扫+scanZoneInto 槽 0、HeartbeatAuditor
+     * auditCore GONE 臂（R21 声明面）。背包面不消费（袋=合法载体防误报）。
+     */
+    public static boolean isOtcTypeDriftSuspect(@Nullable ItemStack stack) {
+        if (stack == null || stack.isEmpty() || isOtcOrderPaper(stack)) {
+            return false;
+        }
+        CompoundTag nbt = DataCompat.copy(stack);
+        return nbt != null && nbt.contains("ExpiryTick", CompoundTag.TAG_LONG)
+                && !nbt.getString("OrderId").isEmpty();
+    }
+
+    /**
      * 捕获执行位单源（三路合流）：无纸/非 OTC 纸=零动作；定位链=纸面 order_machine.* 字段
      * （1.3.6 双入口都补写：机线取纸 OrderMachineScreenHandler:171-174/walk-in 接待
      * OrderToCookMod:333-341 实证）→机位反查核心=OtcPairing.corePosOf 单源（对称腿，R3-fix 主题 I）；
