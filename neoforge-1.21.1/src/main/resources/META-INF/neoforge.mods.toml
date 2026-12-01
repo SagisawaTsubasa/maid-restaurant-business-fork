@@ -51,10 +51,10 @@ so maids can run a restaurant equipped with OTC machines.
     ordering = "AFTER"
     side = "BOTH"
 
-# 注入形态核心声明：前置 maid_restaurant [0.5.2,) required——本模组全部扩展挂前置公开
-# API（SpecialOrderItem/SpecialOrderRegistry/RestaurantCoreBlockEntity/CookingRequestBus
-# 等 0.5.2 反编译实证面，证据=D:/project/temp/v5-api-autopsy/src-maid_restaurant-0.5.2/），
-# 前置缺席=桥体无意义（大声失败优于静默降级）。版本下限 0.5.2=反编译副本实证版本。
+# 注入形态核心声明：前置 maid_restaurant [0.5.3,) required——本模组全部扩展挂前置公开
+# API（SpecialOrderItem/RestaurantCoreBlockEntity/CookingRequestBus 等 0.5.3 反编译实证面，
+# 证据=D:/project/temp/v5-api-autopsy/src-maid_restaurant-0.5.3/；0.5.2 混装必崩=WP9 C8 判定），
+# 前置缺席=桥体无意义（大声失败优于静默降级）。版本下限 0.5.3=WP9 适配批实证版本。
 # 【键面纪律（2026-11-27 R1 修复轮）：本文件依赖块一律用 FML 4.0.44 的 type 键声明依赖意图
 #   （required/optional）——Forge 世代的同义旧键 loader 零读取（写了等于没写），禁再回用。】
 # 【本文件纪律：经 processResources Groovy 模板展开，注释内禁用一切反斜杠字符——
@@ -63,7 +63,7 @@ so maids can run a restaurant equipped with OTC machines.
 [[dependencies.maid_restaurant_business]]
     modId = "maid_restaurant"
     type = "required"
-    versionRange = "[0.5.2,)"
+    versionRange = "[0.5.3,)"
     ordering = "AFTER"
     side = "BOTH"
 

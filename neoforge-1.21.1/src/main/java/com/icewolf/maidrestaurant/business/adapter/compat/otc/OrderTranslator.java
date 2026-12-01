@@ -17,7 +17,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
-import com.mastermarisa.maid_restaurant.uitls.ItemData;
+import com.mastermarisa.maid_restaurant.utils.ItemData;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -127,7 +127,8 @@ public final class OrderTranslator {
     /**
      * 捕获执行位单源（三路合流）：无纸/非 OTC 纸=零动作；定位链=纸面 order_machine.* 字段
      * （1.3.6 双入口都补写：机线取纸 OrderMachineScreenHandler:171-174/walk-in 接待
-     * OrderToCookMod:333-341 实证）→机位反查核心=OtcPairing.corePosOf 单源（对称腿，R3-fix 主题 I）；
+     * OrderToCookMod:333-341 实证）→机位反查核心=OtcPairing.wingCoreOf 单源（WP9 左右紧邻重绑定，
+     * R3-fix 主题 I 后继）；
      * 纸面字段缺失/跨维=OtcFaces.nearestPairedMachine 兜底（施工定⑪ counter→machine→core
      * 定位链）。未配对店=纯前置店零动作（全桥总开关语义）。
      */
@@ -253,11 +254,11 @@ public final class OrderTranslator {
                     "撤纸 orderId 空（上游漂移防御面），本臂零动作：machineId={}", machine.getMachineId());
             return false;
         }
-        if (!(level.getBlockEntity(OtcPairing.corePosOf(machine.getBlockPos()))
-                instanceof RestaurantCoreBlockEntity core)) {
+        RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machine.getBlockPos());
+        if (core == null) {
             // 错误必须响（R2-fix 主题 C 随批腿：静默 return false 违 withdrawForEvent「撤纸失败要响」口径）
             warnThrottled(level, machine.getBlockPos().asLong(), "withdraw-silent",
-                    "撤纸目标核心不在位（配对拓扑不成立），本臂零动作：machineId={} pos={}",
+                    "撤纸目标核心不在位（左右紧邻配对拓扑不成立），本臂零动作：machineId={} pos={}",
                     machine.getMachineId(), machine.getBlockPos().toShortString());
             return false;
         }
@@ -290,8 +291,8 @@ public final class OrderTranslator {
         }
         boolean cancelled = false;
         var source = OrderPaperPort.requestSource(orderId);
-        cancelled |= CookingRequestBus.getInstance(level).cancel(restaurant, source);
-        cancelled |= ServingRequestBus.getInstance(level).cancel(restaurant, source);
+        cancelled |= CookingRequestBus.getInstance(level).cancel(restaurant.uuid(), source);
+        cancelled |= ServingRequestBus.getInstance(level).cancel(restaurant.uuid(), source);
         if (removed || cancelled) {
             LOGGER.info("[mrb] 配对纸撤除（先毁 fork 侧再走 OTC 销毁）：orderId={} paperRemoved={} cancelled={}",
                     orderId, removed, cancelled);
@@ -329,10 +330,10 @@ public final class OrderTranslator {
                 return null;
             }
         }
-        if (!(level.getBlockEntity(OtcPairing.corePosOf(machine.getBlockPos()))
-                instanceof RestaurantCoreBlockEntity core)) {
+        RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machine.getBlockPos());
+        if (core == null) {
             debugThrottled(level, execPosLong, "capture-no-core",
-                    "店机正下方无餐厅核心（配对拓扑不成立），捕获跳过：exec={}", execPosLong);
+                    "店机无翼位餐厅核心（左右紧邻配对拓扑不成立），捕获跳过：exec={}", execPosLong);
             return null;
         }
         if (!core.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED)) {

@@ -77,11 +77,6 @@ public class ForkOrderProcessor implements ISpecialOrder {
     private static final long WARN_INTERVAL_TICKS = 1200L;
 
     @Override
-    public ResourceLocation getID() {
-        return ForkOrderPaper.ORDER_TYPE;
-    }
-
-    @Override
     public boolean process(ServerLevel level, RestaurantKey restaurant, ItemStack stack) {
         // 前置早退留护栏外（非 fork 纸/spec 解析失败臂自身 WARN+false 安全面；entryGuard
         // 节流键需 corePosLong——主题 D：F-7974 第 4 宿主回调消费点收口，前置宿主
@@ -110,8 +105,8 @@ public class ForkOrderProcessor implements ISpecialOrder {
                     "配对纸核心不在位（机制 1 清理链 WP5/WP6 收口前兜底跳过）：orderId={}", spec.orderId());
             return false;
         }
-        if (!(level.getBlockEntity(OtcPairing.pairingPos(BlockPos.of(spec.corePosLong())))
-                instanceof OrderMachineBlockEntity machine)) {
+        OrderMachineBlockEntity machine = OtcPairing.pairedMachineOf(level, core);
+        if (machine == null) {
             warnThrottled(level, throttleKey(level, spec.corePosLong(), "machine-gone"),
                     "配对纸店机不在位（配对职翻新中跳过本轮）：orderId={}", spec.orderId());
             return false;
@@ -148,7 +143,7 @@ public class ForkOrderProcessor implements ISpecialOrder {
             request.root.applyCount(LevelRecipeLookup.of(level), batch);
             ServingRequest bound = request.bindRequest(tree.getIngredient(), batch);
             bound.targets = targets;
-            CookingRequestBus.getInstance(level).enqueue(restaurant, request);
+            CookingRequestBus.getInstance(level).enqueue(restaurant.uuid(), request);
             LOGGER.debug("[mrb] 配对纸产请求（一菜一请求）：orderId={} dish={} batch={} exec={} toFridge={}",
                     spec.orderId(), gap.getKey(), batch, spec.execPosLong(), spec.toFridge());
             enqueued = true;
@@ -184,9 +179,9 @@ public class ForkOrderProcessor implements ISpecialOrder {
                     inflightByFood(level, core.getRestaurant(), OrderPaperPort.requestSource(spec.orderId())));
             if (gaps.isEmpty()) {
                 inventory.setStackInSlot(i, ItemStack.EMPTY);
-                CookingRequestBus.getInstance(level).cancel(core.getRestaurant(),
+                CookingRequestBus.getInstance(level).cancel(core.getRestaurant().uuid(),
                         OrderPaperPort.requestSource(spec.orderId()));
-                ServingRequestBus.getInstance(level).cancel(core.getRestaurant(),
+                ServingRequestBus.getInstance(level).cancel(core.getRestaurant().uuid(),
                         OrderPaperPort.requestSource(spec.orderId()));
                 LOGGER.info("[mrb] 预制纸履约核销（缺口归零）：orderId={} foods={}", spec.orderId(), spec.foods());
             } else {
@@ -300,16 +295,16 @@ public class ForkOrderProcessor implements ISpecialOrder {
         return total;
     }
 
-    /** 送达面：操作台捕获纸=执行位单 target；挂夹/预制纸=账本冰箱位集（≤16，type=0 入容器）。 */
+    /** 送达面：操作台捕获纸=执行位单 target；挂夹/预制纸=账本冰箱位集（≤16，Kind.STORAGE 入容器——0.5.3 Target 第二参 int→Kind 枚举，CODEC value 0=STORAGE 与旧 int 0 语义对齐）。 */
     private static List<ServingRequest.Target> deliveryTargets(ServerLevel level, ForkOrderPaper.PaperSpec spec,
                                                                ShopLedger ledger) {
         List<ServingRequest.Target> targets = new ArrayList<>();
         if (spec.isCounterCapture()) {
-            targets.add(new ServingRequest.Target(BlockPos.of(spec.execPosLong()), 0));
+            targets.add(new ServingRequest.Target(BlockPos.of(spec.execPosLong()), ServingRequest.Kind.STORAGE));
             return targets;
         }
         for (Long posLong : ledger.positionsOfKind(OtcStorage.ShopBlockKind.REFRIGERATOR.ledgerKey())) {
-            targets.add(new ServingRequest.Target(BlockPos.of(posLong), 0));
+            targets.add(new ServingRequest.Target(BlockPos.of(posLong), ServingRequest.Kind.STORAGE));
             if (targets.size() >= MAX_TARGETS) {
                 break;
             }
@@ -325,7 +320,7 @@ public class ForkOrderProcessor implements ISpecialOrder {
     private static Map<String, Integer> inflightByFood(ServerLevel level, RestaurantKey restaurant,
                                                        UUID source) {
         Map<String, Integer> inflight = new LinkedHashMap<>();
-        RequestPool<CookingRequest> cooking = CookingRequestBus.getInstance(level).pool(restaurant);
+        RequestPool<CookingRequest> cooking = CookingRequestBus.getInstance(level).pool(restaurant.uuid());
         if (cooking != null) {
             for (RequestPool<CookingRequest>.Entry entry : cooking.getEntries()) {
                 CookingRequest request = (CookingRequest) entry.getRequest();
@@ -342,7 +337,7 @@ public class ForkOrderProcessor implements ISpecialOrder {
                 }
             }
         }
-        RequestPool<ServingRequest> serving = ServingRequestBus.getInstance(level).pool(restaurant);
+        RequestPool<ServingRequest> serving = ServingRequestBus.getInstance(level).pool(restaurant.uuid());
         if (serving != null) {
             for (RequestPool<ServingRequest>.Entry entry : serving.getEntries()) {
                 ServingRequest request = (ServingRequest) entry.getRequest();

@@ -1,13 +1,12 @@
 package com.icewolf.maidrestaurant.business.adapter.compat.otc;
 
-import com.icewolf.maidrestaurant.business.MaidRestaurantBusiness;
+import com.mastermarisa.maid_restaurant.api.ISpecialOrder;
 import com.mastermarisa.maid_restaurant.item.SpecialOrderItem;
-import com.mastermarisa.maid_restaurant.uitls.ItemData;
+import com.mastermarisa.maid_restaurant.utils.ItemData;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
@@ -28,16 +27,17 @@ import org.slf4j.LoggerFactory;
  * （核心 serverTick process 返回 true 仅 setChanged 不删单，RestaurantCoreBlockEntity
  * :54-56 实证）。</p>
  *
- * <p>getOrderType 单源=处理器 ID（SpecialOrderRegistry 查找键——RestaurantCoreBlockEntity
- * :51-52 实证 orderType==processor ID 路由）。</p>
+ * <p>0.5.3 换形（C6 机械改）：处理器通道={@link #getProcessor()} 直返单例（宿主
+ * RestaurantCoreBlockEntity :54-55 直调 specialOrder.getProcessor().process——0.5.2
+ * SpecialOrderRegistry 注册步骤消失，fork 只注册物品）；行号实证=src-maid_restaurant-0.5.3
+ * RestaurantCoreBlockEntity.java。</p>
  */
 public class ForkOrderPaper extends SpecialOrderItem {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("mrb/ForkOrderPaper");
 
-    /** 处理器注册 ID（=getOrderType 单源；OtcSetup 组合根 SpecialOrderRegistry.register 键）。 */
-    public static final ResourceLocation ORDER_TYPE =
-            ResourceLocation.fromNamespaceAndPath(MaidRestaurantBusiness.MOD_ID, "fork_order");
+    /** 处理器单例（无状态——0.5.2 组合根 new ForkOrderProcessor() 语义原样移此）。 */
+    private static final ForkOrderProcessor PROCESSOR = new ForkOrderProcessor();
 
     /** NBT 键面单源（R18 键面纪律——读写两端禁另写字面量）。 */
     public static final String TAG_ORDER_ID = "fork_order_id";
@@ -51,8 +51,8 @@ public class ForkOrderPaper extends SpecialOrderItem {
     }
 
     @Override
-    public ResourceLocation getOrderType() {
-        return ORDER_TYPE;
+    public ISpecialOrder getProcessor() {
+        return PROCESSOR;
     }
 
     /** 纸面规格（解析结果纯数据；foods 保序=请求入池序确定）。 */

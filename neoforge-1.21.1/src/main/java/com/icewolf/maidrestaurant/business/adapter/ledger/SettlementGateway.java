@@ -172,9 +172,8 @@ public final class SettlementGateway {
         if (nbtId > 0 && machine.getMachineId() > 0 && nbtId != machine.getMachineId()) {
             return null;
         }
-        if (!(level.getBlockEntity(OtcPairing.corePosOf(machine.getBlockPos()))
-                instanceof RestaurantCoreBlockEntity core)
-                || !core.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED)) {
+        RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machine.getBlockPos());
+        if (core == null || !core.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED)) {
             return null; // 未配对=全桥总开关门外（截断不生效——纯前置店原样发钱）
         }
         return machine;

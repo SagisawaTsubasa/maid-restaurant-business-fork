@@ -70,13 +70,14 @@ public final class LedgerReconciler {
             return;
         }
         LedgerEventRouter.entryGuard("core-reconcile", level, corePos.asLong(),
-                () -> tickShop(level, corePos));
+                () -> tickShop(level, core, corePos));
     }
 
-    private static void tickShop(ServerLevel level, BlockPos corePos) {
-        // 配对位单源（R18 键面）=OtcPairing.pairingPos；机器与核心叠放同区块（above），
-        // 核心 tick 中即已加载——无 isLoaded 闸必要
-        if (!(level.getBlockEntity(OtcPairing.pairingPos(corePos)) instanceof OrderMachineBlockEntity machine)) {
+    private static void tickShop(ServerLevel level, RestaurantCoreBlockEntity core, BlockPos corePos) {
+        // 锁机位单源（R18 键面，WP9 左右紧邻重绑定）=OtcPairing.pairedMachineOf；机器与核心
+        // 左右紧邻（核心 FACING 翼位），核心 tick 中即已加载——无 isLoaded 闸必要
+        OrderMachineBlockEntity machine = OtcPairing.pairedMachineOf(level, core);
+        if (machine == null) {
             // 配对态翻新由配对职每 20t 评估；本拍机器缺席=无账本载体，静默跳过（观测面 DEBUG）
             if (RuntimeState.get().shouldLog(
                     RuntimeState.shopKey(level.dimension().location().toString(), corePos.asLong()) + "|reconcile-no-machine",
@@ -251,9 +252,8 @@ public final class LedgerReconciler {
     private static void runPrecookAudit(ServerLevel level, OrderMachineBlockEntity machine,
                                         ShopLedger ledger, String shopKey) {
         try {
-            if (!(level.getBlockEntity(OtcPairing.corePosOf(machine.getBlockPos())) instanceof
-                    com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity core)
-                    || core.getRestaurant() == null) {
+            RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machine.getBlockPos());
+            if (core == null || core.getRestaurant() == null) {
                 return;
             }
             ForkOrderProcessor.precookAudit(level, core, machine, ledger);

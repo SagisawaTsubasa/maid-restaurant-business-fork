@@ -112,7 +112,7 @@ public final class BellOrderRedirect {
             return null;
         }
         ItemStack stack = context.getItemInHand();
-        RestaurantKey restaurant = BellMenuItem.getRestaurantKey(stack);
+        RestaurantKey restaurant = RestaurantKey.get(stack);
         if (restaurant == null || restaurant.isEmpty()) {
             return null; // 未绑店菜单=纯前置面
         }
@@ -376,8 +376,7 @@ public final class BellOrderRedirect {
             // 店键关联候选计票（T4/F-8244——无论 otc_paired 是否置位+无论机 BE 是否有效：
             // core 在位且店键匹配=该店确有在册机器位；窗口三配对翻新/机 BE 异常面落
             // BLOCKED 不免单。此计票行禁挪到 matches 判定后——钉P6n 序锚守面）
-            RestaurantCoreBlockEntity core = level.getBlockEntity(OtcPairing.corePosOf(machinePos))
-                    instanceof RestaurantCoreBlockEntity c ? c : null;
+            RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machinePos);
             if (core != null && restaurant.equals(core.getRestaurant())) {
                 candidates++;
             }
@@ -393,7 +392,7 @@ public final class BellOrderRedirect {
             matches++;
         }
         if (matches > 1) {
-            String key = RuntimeState.shopKey(dimension, restaurant.owner().hashCode()) + "|bell-multi-machine";
+            String key = RuntimeState.shopKey(dimension, restaurant.uuid().hashCode()) + "|bell-multi-machine";
             if (RuntimeState.get().shouldLog(key, level.getGameTime(), THROTTLE_INTERVAL_TICKS)) {
                 LOGGER.warn("[mrb] 铃单店机解析歧义（同店键 {} 台配对机在册——FAIL 拒改道防错店，付费线拒绝非免费）：restaurant={} dim={}",
                         matches, restaurant.name(), dimension);
@@ -406,7 +405,7 @@ public final class BellOrderRedirect {
         if (candidates > 0) {
             // 零配对匹配但关联候选在册=已配对店当前不可解析（窗口三配对翻新/机 BE 异常/
             // 心跳未回填面）——FAIL+玩家可见提示，禁静默免单（T4/F-8244）
-            String key = RuntimeState.shopKey(dimension, restaurant.owner().hashCode()) + "|bell-unresolvable";
+            String key = RuntimeState.shopKey(dimension, restaurant.uuid().hashCode()) + "|bell-unresolvable";
             if (RuntimeState.get().shouldLog(key, level.getGameTime(), THROTTLE_INTERVAL_TICKS)) {
                 LOGGER.warn("[mrb] 铃单店机解析不可达（店键关联候选 {} 位在册而配对机不可解析——FAIL 拒改道，窗口三免单残留已堵）：restaurant={} dim={}",
                         candidates, restaurant.name(), dimension);

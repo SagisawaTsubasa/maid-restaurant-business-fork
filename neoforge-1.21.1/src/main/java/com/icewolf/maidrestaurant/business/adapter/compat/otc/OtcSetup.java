@@ -1,7 +1,6 @@
 package com.icewolf.maidrestaurant.business.adapter.compat.otc;
 
 import com.icewolf.maidrestaurant.business.MaidRestaurantBusiness;
-import com.mastermarisa.maid_restaurant.core.order.SpecialOrderRegistry;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
@@ -10,9 +9,9 @@ import org.slf4j.LoggerFactory;
 
 /**
  * OTC 桥件组合根接线（WP4 落位；前置 CommonRegistry.java:56-64 形态直迁——FMLCommonSetup
- * enqueueWork 串行域注册）。两挂载：①OtcStorage.registerAll（前置 StorageRegistry——取料/
- * 送达腿经前置源注册表触达 OTC 冰箱/操作台）；②SpecialOrderRegistry.register（核心槽轮询
- * →fork 处理器路由，前置 CommonRegistry.registerOrders :72-74 同构）。装配序依赖前置先行：
+ * enqueueWork 串行域注册）。挂载=OtcStorage.registerAll（前置 StorageRegistry——取料/
+ * 送达腿经前置源注册表触达 OTC 冰箱/操作台）；0.5.3 起处理器注册步骤消失（SpecialOrderRegistry
+ * 整类删，宿主 core 直调 specialOrder.getProcessor()——WP9 C6 机械改）。装配序依赖前置先行：
  * maid_restaurant 为本模组 required 前置，其 common setup 按依赖序先跑（StorageRegistry/
  * CapabilityRegistry 已就绪）。注册面隔离=OtcCompat 消费批承诺兑现（Enabled/Failed 三句式
  * 日志；OTC mandatory 无 Skipping 分支）；enqueueWork 串行域=注册表并发前提（主线程天然
@@ -32,7 +31,6 @@ public final class OtcSetup {
     @SubscribeEvent
     public static void onCommonSetup(FMLCommonSetupEvent event) {
         event.enqueueWork(OtcSetup::registerFaces);
-        event.enqueueWork(OtcSetup::registerProcessor);
     }
 
     private static void registerFaces() {
@@ -44,13 +42,4 @@ public final class OtcSetup {
         }
     }
 
-    private static void registerProcessor() {
-        try {
-            SpecialOrderRegistry.register(new ForkOrderProcessor());
-            LOGGER.info("Enabled integration order processor with OTC (SpecialOrderRegistry: {})",
-                    ForkOrderPaper.ORDER_TYPE);
-        } catch (Throwable t) {
-            LOGGER.error("Failed to initialise the fork order processor; continuing without it", t);
-        }
-    }
 }

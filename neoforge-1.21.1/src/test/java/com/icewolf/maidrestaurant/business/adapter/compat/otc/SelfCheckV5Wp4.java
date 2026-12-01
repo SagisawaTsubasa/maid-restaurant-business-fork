@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.ToIntFunction;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 
 /**
  * V5neo-WP4 OTC 桥件面判别钉自检（src/test plain main；gradle {@code selfCheckV5Wp4} 任务跑；
@@ -30,10 +31,12 @@ import net.minecraft.core.BlockPos;
  * 接线行+audit 核销双 cancel+产单行+圈楔死弃圈守卫）、读写分流（冰箱全开三闸/操作台禁取
  * 禁报/纸专槽拒收/槽 1..12/priority 6）、kinds 七键+七组 if↔return 相邻对（互换防，R3-fix
  * 主题 L 重建——原计数形态对互换零区分力见 F-8221）+每 return 恰 1 处计数（替换/重复防）、
- * 配对几何（corePosOf 逆算恒等式+translator 两改引行+faces/reconciler 收编行+四生产文件
- * 禁形 NOCOMPOSE，R3-fix 主题 I）、撤纸空 id 防御闸（R3-fix 主题 J）、入口 1/2（kind null
+ * 配对几何（WP9 机械同步=isWingNeighbor 翼几何恒等式+translator/faces/reconciler wingCoreOf
+ * 接线行+四生产文件禁形 NOCOMPOSE，R3-fix 主题 I 后继；PROC-getID/SETUP-处理器注册两钉随
+ * 0.5.3 C6 注册路由概念废除登记不重建——getProcessor 通道防线=runServer 门宿主直调生效）、
+ * 撤纸空 id 防御闸（R3-fix 主题 J）、入口 1/2（kind null
  * 早退/counter 臂/双架短路/店归属解析/次半早退/recordBusiness 接线）、注册面（ForkOrderPaper
- * 物品行/PRECOOK_TARGETS 行/OtcSetup 双 enqueueWork+mod bus 自动推断〔21.1.251〕）、纸面
+ * 物品行/PRECOOK_TARGETS 行/OtcSetup enqueueWork+mod bus 自动推断〔21.1.251〕）、纸面
  * NBT 键五常量+readSpec 幂等键校验+foods 精确判型+foods 跳过 DEBUG 观测腿（R3-fix 主题 K）、
  * 账本读面（positionsOfKind/countOfKind 双层声明+counts 精确判型）。不可静态钉面（残余，防线=runServer 集成门/真机清单）：生产面
  * mixin apply（SlotItemHandler 映射）、GUI 放/拿/换三动作与 creative 行为（施工定⑫真机）、
@@ -263,11 +266,16 @@ public final class SelfCheckV5Wp4 {
         check("钉PRECOOK 直迁件自检失守（读写/NBT 往返/坏档三型+数值但非 int 截断面任一红）", violations.isEmpty());
     }
 
-    /** 配对几何行为钉（R3-fix 主题 I——headless 纯数学直调；先例=Wp2 钉P2 pairingPos 直调形态）。 */
+    /** 配对几何行为钉（WP9 左右紧邻机械同步——headless 纯数学直调；先例=Wp2 钉P2 翼几何直调形态）。 */
     private static void pinPairingCorePos() {
-        check("钉COREPOS-INV 配对位逆算恒等式失守（主题 I——corePosOf(pairingPos(x))==x+直接值断言）",
-                OtcPairing.corePosOf(OtcPairing.pairingPos(new BlockPos(1, 2, 3))).equals(new BlockPos(1, 2, 3))
-                        && OtcPairing.corePosOf(new BlockPos(1, 3, 3)).equals(new BlockPos(1, 2, 3)));
+        BlockPos core = new BlockPos(1, 2, 3);
+        Direction facing = Direction.NORTH;
+        check("钉COREPOS-INV 翼几何恒等式失守（WP9——两翼位 true/旧叠放位 above 与同格与非翼邻 false）",
+                OtcPairing.isWingNeighbor(core, facing, core.relative(facing.getClockWise()))
+                        && OtcPairing.isWingNeighbor(core, facing, core.relative(facing.getCounterClockWise()))
+                        && !OtcPairing.isWingNeighbor(core, facing, core.above())
+                        && !OtcPairing.isWingNeighbor(core, facing, core)
+                        && !OtcPairing.isWingNeighbor(core, facing, core.relative(facing)));
     }
 
     // ============ ②桥件源钉（文本面）============
@@ -306,15 +314,15 @@ public final class SelfCheckV5Wp4 {
                 hasExactLine(faces, "if (machineId > 0 && machine.getMachineId() > 0 && machineId != machine.getMachineId()) {"));
         check("钉OtcFaces-冰箱反射单点探针缺失（upperInventory 私有字段名漂移）",
                 hasExactLine(faces, "upper = RefrigeratorBlockEntity.class.getDeclaredField(\"upperInventory\");"));
-        check("钉OtcFaces-店归属配对判据缺失（otc_paired 闸）",
-                hasExactLine(faces, "|| !core.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED)) {"));
+        check("钉OtcFaces-店归属配对判据缺失（otc_paired 闸；WP9 wingCoreOf 重绑定后判据合并单行形态）",
+                hasExactLine(faces, "if (core == null || !core.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED)) {"));
         check("钉OtcFaces-最近配对机平局取小 posLong 失守",
                 hasExactLine(faces, "if (dist < bestDist || (dist == bestDist && machinePosLong < bestPosLong)) {"));
         check("钉OtcFaces-RADIUS 归属卫生界缺失/漂移（主题 B——16 格过渡裁决非店界，越界不选）",
                 countLines(faces, "private static final int ATTRIBUTION_RADIUS_SQR = 16 * 16;") == 1
                         && countLines(faces, "if (dist > ATTRIBUTION_RADIUS_SQR) {") == 1);
-        check("钉COREPOS-FACES 归属校对反查改引失守（主题 I 同族收编——machine→core=corePosOf 单源）",
-                hasExactLine(faces, "if (!(level.getBlockEntity(OtcPairing.corePosOf(machinePos)) instanceof RestaurantCoreBlockEntity core)"));
+        check("钉COREPOS-FACES 归属校对反查改引失守（主题 I 同族收编后 WP9 机械同步——machine→core=wingCoreOf 单源）",
+                hasExactLine(faces, "RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machinePos);"));
         check("钉PAIRING-NOCOMPOSE-FACES 配对几何散写禁形失守（.below()/.above()/pairingPos(machine 字面——几何只住 OtcPairing）",
                 !faces.contains(".below()") && !faces.contains(".above()") && !faces.contains("pairingPos(machine"));
     }
@@ -439,13 +447,11 @@ public final class SelfCheckV5Wp4 {
                         && countLines(processor, "private boolean processInner(ServerLevel level, RestaurantKey restaurant, ItemStack stack,") == 1);
         check("钉PROC-SOURCE request.source 幂等键接线行缺失（在途匹配重入前提）",
                 hasExactLine(processor, "request.source = OrderPaperPort.requestSource(spec.orderId());"));
-        check("钉PROC-一菜一请求入池行缺失（BellMenuItem 先例接线）",
-                hasExactLine(processor, "CookingRequestBus.getInstance(level).enqueue(restaurant, request);"));
-        check("钉PROC-getID 注册键单源失守（getOrderType==processor ID）",
-                hasExactLine(processor, "return ForkOrderPaper.ORDER_TYPE;"));
-        check("钉AUDIT-核销双 cancel 行缺失（履约完成撤纸在途）",
-                countLines(processor, "CookingRequestBus.getInstance(level).cancel(core.getRestaurant(),") == 1
-                        && countLines(processor, "ServingRequestBus.getInstance(level).cancel(core.getRestaurant(),") == 1);
+        check("钉PROC-一菜一请求入池行缺失（BellMenuItem 先例接线；WP9 C3 键 UUID 化机械同步）",
+                hasExactLine(processor, "CookingRequestBus.getInstance(level).enqueue(restaurant.uuid(), request);"));
+        check("钉AUDIT-核销双 cancel 行缺失（履约完成撤纸在途；WP9 C3 键 UUID 化机械同步）",
+                countLines(processor, "CookingRequestBus.getInstance(level).cancel(core.getRestaurant().uuid(),") == 1
+                        && countLines(processor, "ServingRequestBus.getInstance(level).cancel(core.getRestaurant().uuid(),") == 1);
         check("钉AUDIT-产单行缺失（圈末缺口快照单）",
                 hasExactLine(processor, "ItemStack paper = ForkOrderPaper.createForPrecook(UUID.randomUUID(), snapshot,"));
         check("钉AUDIT-接缝接线行缺失（finishCircle→runPrecookAudit→precookAudit——禁另开 tick 钩的兑现行）",
@@ -457,8 +463,8 @@ public final class SelfCheckV5Wp4 {
                 hasExactLine(reconciler, "RuntimeState.get().dropCircle(shopKey);")
                         && countLines(reconciler, "RuntimeState.get().dropCircle(shopKey);") == 2
                         && countLines(reconciler, "} catch (Throwable circleFailure) {") == 1);
-        check("钉COREPOS-AUDIT 巡检反查改引失守（主题 I 同族收编——Reconciler machine→core=corePosOf 单源）",
-                hasExactLine(reconciler, "if (!(level.getBlockEntity(OtcPairing.corePosOf(machine.getBlockPos())) instanceof"));
+        check("钉COREPOS-AUDIT 巡检反查改引失守（主题 I 同族收编后 WP9 机械同步——machine→core=wingCoreOf 单源）",
+                hasExactLine(reconciler, "RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machine.getBlockPos());"));
         check("钉PAIRING-NOCOMPOSE-RECON 配对几何散写禁形失守（LedgerReconciler——几何只住 OtcPairing）",
                 !reconciler.contains(".below()") && !reconciler.contains(".above()") && !reconciler.contains("pairingPos(machine"));
         check("钉PAIRING-NOCOMPOSE-PROC 配对几何散写禁形失守（ForkOrderProcessor——几何只住 OtcPairing）",
@@ -494,11 +500,11 @@ public final class SelfCheckV5Wp4 {
                 countLines(translator, "warnThrottled(level, machine.getBlockPos().asLong(), \"withdraw-silent\",") == 2);
         check("钉WITHDRAW-摘纸循环行缺失（同 orderId 核心槽摘除）",
                 countLines(translator, "inventory.setStackInSlot(i, ItemStack.EMPTY);") == 1);
-        check("钉WITHDRAW-双 Bus cancel 行缺失（撤纸在途）",
-                hasExactLine(translator, "cancelled |= CookingRequestBus.getInstance(level).cancel(restaurant, source);")
-                        && hasExactLine(translator, "cancelled |= ServingRequestBus.getInstance(level).cancel(restaurant, source);"));
-        check("钉COREPOS-SITES 机位反查核心改引失守（主题 I——捕获/撤纸两条件行同文恰 2 处）",
-                countLines(translator, "if (!(level.getBlockEntity(OtcPairing.corePosOf(machine.getBlockPos()))") == 2);
+        check("钉WITHDRAW-双 Bus cancel 行缺失（撤纸在途；WP9 C3 键 UUID 化机械同步）",
+                hasExactLine(translator, "cancelled |= CookingRequestBus.getInstance(level).cancel(restaurant.uuid(), source);")
+                        && hasExactLine(translator, "cancelled |= ServingRequestBus.getInstance(level).cancel(restaurant.uuid(), source);"));
+        check("钉COREPOS-SITES 机位反查核心改引失守（主题 I 后 WP9 机械同步——捕获/撤纸两接线行同文恰 2 处）",
+                countLines(translator, "RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machine.getBlockPos());") == 2);
         check("钉PAIRING-NOCOMPOSE-TR 配对几何散写禁形失守（OrderTranslator——旧「pairingPos 逆=below」组合惯例禁形）",
                 !translator.contains(".below()") && !translator.contains(".above()") && !translator.contains("pairingPos(machine"));
         check("钉WITHDRAW-NOID-GUARD 空 id 防御闸缺失（主题 J——withdrawForEvent 既有闸+withdrawForMachine 原语闸同文恰 2 处）",
@@ -581,11 +587,8 @@ public final class SelfCheckV5Wp4 {
         }
         check("钉SETUP-注解行缺失（EventBusSubscriber modid 声明——FMLCommonSetup 归属；21.1.251 bus 自动推断=非废弃形态）",
                 hasExactLine(setup, "@EventBusSubscriber(modid = MaidRestaurantBusiness.MOD_ID)"));
-        check("钉SETUP-双 enqueueWork 缺失（串行域注册）",
-                hasExactLine(setup, "event.enqueueWork(OtcSetup::registerFaces);")
-                        && hasExactLine(setup, "event.enqueueWork(OtcSetup::registerProcessor);"));
-        check("钉SETUP-处理器注册行缺失（SpecialOrderRegistry 路由键）",
-                hasExactLine(setup, "SpecialOrderRegistry.register(new ForkOrderProcessor());"));
+        check("钉SETUP-enqueueWork 缺失（串行域注册；WP9 C6 机械同步=处理器注册步骤消失后单挂载）",
+                hasExactLine(setup, "event.enqueueWork(OtcSetup::registerFaces);"));
         check("钉REG-物品注册行缺失（fork_order_paper——BE 存档往返前提）",
                 hasExactLine(modItems, "ITEMS.registerItem(\"fork_order_paper\", com.icewolf.maidrestaurant.business.adapter.compat.otc.ForkOrderPaper::new,"));
         check("钉REG-附件注册行缺失（precook_targets——圈末巡检目标项载体）",

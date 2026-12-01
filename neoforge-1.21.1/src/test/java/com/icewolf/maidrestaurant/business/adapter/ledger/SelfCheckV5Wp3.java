@@ -145,7 +145,7 @@ public final class SelfCheckV5Wp3 {
                 + "钉Q2 shouldWarn 四形态+三把门行（F-8185） / 钉Q3 校对职数学+RuntimeState 行为 / "
                 + "钉B1 待补动作队列行为（入队/容量淘汰最老/≤0 拒收/出队身份/整清——R14 结构排除+R2-fix A 守卫） / "
                 + "钉B2 扫描判定核矩阵+drain 归属唯一门矩阵（pending 不落 expiry 臂/已知维→同维唯一/null→全局唯一〔唯一候选非归属证明，竞争窗残余=消费 WARN 观测〕） / "
-                + "钉Q4 校对职接线面（mixin onCoreTick+拍常量+pairingPos 公开单源+自报+相位门） / "
+                + "钉Q4 校对职接线面（mixin onCoreTick+拍常量+pairedMachineOf 公开单源+自报+相位门） / "
                 + "钉Q5 生命周期订阅面（register+listener id+守卫+整清两处计数+entryGuard+CANCELLED WARN） / "
                 + "钉Q6 附件与配置接线（shop_ledger+附件管线+流水开关） / "
                 + "钉Q7 托管台账 SavedData 名单源+RuntimeState 五表在册全断言（R2-fix F 补齐两表声明钉） / "
@@ -355,7 +355,7 @@ public final class SelfCheckV5Wp3 {
         return new PlayerOrderPayment.Entry(100, 5, PIN_BUYER, "Alice", 0L, "minecraft:overworld", state, expiryTick);
     }
 
-    /** 钉Q4：校对职接线面三把门行（mixin onCoreTick 接线/拍常量/pairingPos 公开单源/自报/相位门）。 */
+    /** 钉Q4：校对职接线面三把门行（mixin onCoreTick 接线/拍常量/pairedMachineOf 公开单源/自报/相位门）。 */
     private static void pinReconcileWiring(Path srcRoot) throws IOException {
         if (srcRoot == null) {
             VIOLATIONS.add("钉Q4 src 根路径缺参（args[0]）");
@@ -376,9 +376,9 @@ public final class SelfCheckV5Wp3 {
                     hasExactLine(reconcilerSrc, "public static final int BEAT_PERIOD = 30;"));
             check("钉Q4 每圈拍数常量整行漂移（20 拍）",
                     hasExactLine(reconcilerSrc, "public static final int BEATS_PER_CIRCLE = 20;"));
-            check("钉Q4 配对位单源接线整行缺失（R18 键面=OtcPairing.pairingPos）",
+            check("钉Q4 锁机位单源接线整行缺失（R18 键面=OtcPairing.pairedMachineOf，WP9 左右紧邻机械同步）",
                     hasExactLine(reconcilerSrc,
-                            "if (!(level.getBlockEntity(OtcPairing.pairingPos(corePos)) instanceof OrderMachineBlockEntity machine)) {"));
+                            "OrderMachineBlockEntity machine = OtcPairing.pairedMachineOf(level, core);"));
             check("钉Q4 店机自报整行缺失（订单事件路由数据源断供）",
                     hasExactLine(reconcilerSrc,
                             "RuntimeState.get().reportMachine(dimension, machine.getBlockPos().asLong(), machine.getMachineId());"));
@@ -389,8 +389,8 @@ public final class SelfCheckV5Wp3 {
         if (!Files.exists(pairingSrc)) {
             VIOLATIONS.add("钉Q4 OtcPairing 源缺失：" + PAIRING_REL);
         } else {
-            check("钉Q4 pairingPos 非公开单源（校对面跨包消费需 public——R18 键面）",
-                    hasExactLine(pairingSrc, "public static BlockPos pairingPos(BlockPos corePos) {"));
+            check("钉Q4 pairedMachinePos 非公开单源（校对面跨包消费需 public——R18 键面，WP9 机械同步）",
+                    hasExactLine(pairingSrc, "public static BlockPos pairedMachinePos(RestaurantCoreBlockEntity core) {"));
         }
     }
 

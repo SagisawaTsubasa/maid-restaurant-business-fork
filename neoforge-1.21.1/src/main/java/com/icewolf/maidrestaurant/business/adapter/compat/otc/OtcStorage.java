@@ -272,13 +272,6 @@ public final class OtcStorage {
         }
 
         @Override
-        public ItemStack getIcon() {
-            return new ItemStack(face == Face.REFRIGERATOR
-                    ? ModBlocks.REFRIGERATOR.get().asItem()
-                    : ModBlocks.COUNTERTOP.get().asItem());
-        }
-
-        @Override
         public int getPriority() {
             return 6; // 殿后 CommonStorage(5)/CreativeCrate(4)——采纳账
         }

@@ -87,7 +87,7 @@ dependencies {
     // 作为 mod 加载；geckolib=TLM 运行时依赖（本模组零直接 import）；maid_restaurant-0.2.9.jar
     // 留 libs 供历史参照（白名单制下天然不入 classpath）。
     implementation files(
-            'libs/maid_restaurant-0.5.2-1.21.1.jar',
+            'libs/maid_restaurant-0.5.3-1.21.1.jar',
             'libs/ordertocook-1.3.6-neoforge1.21.1.jar',
             'libs/touhoulittlemaid-1.5.3-neoforge+mc1.21.1.jar',
             'libs/geckolib-neoforge-1.21.1-4.9.3.jar',

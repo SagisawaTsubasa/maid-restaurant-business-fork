@@ -85,8 +85,8 @@ public final class HeartbeatAuditor {
 
     /** 对账执行体（护栏内）：配对纸逐张探针，终态臂=撤纸+cancel（退款归托管台账到期扫描主锚——F-8297 族收口）。 */
     private static void auditCore(ServerLevel level, RestaurantCoreBlockEntity core) {
-        if (!(level.getBlockEntity(OtcPairing.pairingPos(core.getBlockPos()))
-                instanceof OrderMachineBlockEntity machine)) {
+        OrderMachineBlockEntity machine = OtcPairing.pairedMachineOf(level, core);
+        if (machine == null) {
             // 配对态翻新由配对职每 20t 评估；机器缺席=瞬态跳过（LedgerReconciler 同口径观测面）
             debugThrottled(level, core.getBlockPos().asLong(), "audit-no-machine",
                     "心跳对账机器缺席跳过（配对评估翻新中）core={}", core.getBlockPos());

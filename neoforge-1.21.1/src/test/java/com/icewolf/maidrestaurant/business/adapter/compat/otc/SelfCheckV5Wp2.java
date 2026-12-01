@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 
 /**
  * V5neo-WP2 配对识别判别钉自检（src/test plain main；gradle {@code selfCheckV5Wp2} 任务跑）。
@@ -14,7 +15,8 @@ import net.minecraft.core.BlockPos;
  * （9b71981，wiki ★WP2 已验形态）+WP1 R1 审查 P3 教训清偿（把门行钉）。
  *
  * <p>防护面如实声明（R21）：本钉覆盖 ①ownerMatches 判据行为（五断言：双侧 null/核心空串/
- * 相等/不等/机器 null——判据体改动即红）；②pairingPos 配对位语义（above——方向改即红）；
+ * 相等/不等/机器 null——判据体改动即红）；②isWingNeighbor 翼几何语义（左右紧邻两翼位
+ * true/旧叠放位 above 与同格 false——几何改即红，WP9 机械同步）；
  * ③mixin 注册面+三把门行（mixins.json 声明 RestaurantCoreTickMixin+包正确；mods.toml
  * [[mixins]] 块整行+config 行整行；mixin 源 @Mixin/@Inject serverTick/@At HEAD/@Shadow
  * @Final 四锚+配对驱动 %20 门整行+evaluate 接线整行+otc_paired NBT 直写整行——删任一即红；
@@ -29,7 +31,7 @@ import net.minecraft.core.BlockPos;
  * 零接触）：</p>
  * <ul>
  * <li>P1m 红变异=ownerMatches 改 return true 常驻；</li>
- * <li>P2m 红变异=pairingPos 改 corePos.below()；</li>
+ * <li>P2m 红变异=isWingNeighbor 判据翻转（两翼位 false 化/旧叠放位 true 化）；</li>
  * <li>P3m 红变异=mods.toml 删 [[mixins]] 块与 config 行（或 mixins.json 撤
  *     RestaurantCoreTickMixin）；</li>
  * <li>P3m-门 红变异=mixin %20 门改 %10L；P3m-接线 红变异=删 evaluate 两行；
@@ -85,7 +87,7 @@ public final class SelfCheckV5Wp2 {
             }
             System.exit(1);
         }
-        System.out.println("SelfCheckV5Wp2 GREEN: 钉P1 ownerMatches 五断言 / 钉P2 pairingPos=above / "
+        System.out.println("SelfCheckV5Wp2 GREEN: 钉P1 ownerMatches 五断言 / 钉P2 翼几何（左右紧邻） / "
                 + "钉P6 shouldWarn 四形态（F-8185） / "
                 + "钉P3 mixin 注册面（mixins.json+mods.toml [[mixins]]+宿主四锚+%20 门+evaluate 接线"
                 + "+NBT 直写三把门行+package-info） / 钉P4 otc_paired 键面单源 / "
@@ -104,15 +106,20 @@ public final class SelfCheckV5Wp2 {
         check("钉P1 ownerMatches(有值,null) 应 false", !OtcPairing.ownerMatches("alice", null));
     }
 
-    /** 钉P2：pairingPos 配对位语义（P2m 红变异锚；BlockPos 纯数学类 headless 可载，失败转残余）。 */
+    /** 钉P2：isWingNeighbor 翼几何语义（WP9 左右紧邻机械同步——P2m 红变异锚；BlockPos/Direction 纯数学类 headless 可载，失败转残余）。 */
     private static void pinPairingPos() {
         try {
             BlockPos core = new BlockPos(1, 2, 3);
-            BlockPos expected = new BlockPos(1, 3, 3);
-            BlockPos actual = OtcPairing.pairingPos(core);
-            check("钉P2 pairingPos 应为核心正上方一格（实得 " + actual + "）", actual.equals(expected));
+            Direction facing = Direction.NORTH;
+            boolean wings = OtcPairing.isWingNeighbor(core, facing, core.relative(facing.getClockWise()))
+                    && OtcPairing.isWingNeighbor(core, facing, core.relative(facing.getCounterClockWise()));
+            boolean legacyStacked = OtcPairing.isWingNeighbor(core, facing, core.above());
+            boolean sameCell = OtcPairing.isWingNeighbor(core, facing, core);
+            check("钉P2 翼几何应两翼位 true 且旧叠放位/同格 false（实得 wings=" + wings
+                    + " legacyStacked=" + legacyStacked + " sameCell=" + sameCell + "）",
+                    wings && !legacyStacked && !sameCell);
         } catch (Throwable t) {
-            RESIDUALS.add("钉P2 BlockPos headless 不可载（" + t.getClass().getSimpleName() + "）——转真机/审查");
+            RESIDUALS.add("钉P2 BlockPos/Direction headless 不可载（" + t.getClass().getSimpleName() + "）——转真机/审查");
         }
     }
 
@@ -158,7 +165,7 @@ public final class SelfCheckV5Wp2 {
             check("钉P3 配对驱动 %20 门整行漂移（wiki 机制 1 红拍验证形态）",
                     hasExactLine(mixinSrc, "if (time % 20L == 0L) {"));
             check("钉P3 evaluate 接线整行缺失（配对职被摘）",
-                    hasExactLine(mixinSrc, "boolean paired = OtcPairing.evaluate(serverLevel, self.getBlockPos(),"));
+                    hasExactLine(mixinSrc, "BlockPos lockedMachine = OtcPairing.evaluate(serverLevel, self, previous);"));
             check("钉P3 otc_paired NBT 直写整行缺失",
                     hasExactLine(mixinSrc, "self.getPersistentData().putBoolean(OtcPairing.TAG_OTC_PAIRED, paired);"));
         }
