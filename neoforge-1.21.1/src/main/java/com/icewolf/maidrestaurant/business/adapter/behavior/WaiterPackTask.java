@@ -11,6 +11,7 @@ import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.google.common.collect.ImmutableMap;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.BellOrderRedirect;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcStorage;
+import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.adapter.ledger.PlayerOrderPayment;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModAttachments;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
@@ -318,9 +319,22 @@ public class WaiterPackTask extends MaidCheckRateTask {
                         paperNbt.getString("order_machine.dimension"))) {
             return false; // 非铃单纸（原生/预制纸零误拦=识别单源）
         }
-        return CountertopAutomationApi.execute(level, counterPos,
-                CountertopAutomationApi.Action.PACK, null, true).status()
-                == CountertopAutomationApi.Status.SUCCESS;
+        CountertopAutomationApi.Result result = CountertopAutomationApi.execute(level, counterPos,
+                CountertopAutomationApi.Action.PACK, null, true);
+        // WP10 侍者腿 2 probe 逐拍状态码（清单 verbose 档——SUCCESS/MISSING_FOOD/EXPIRED/NO_ORDER 逐拍节流观测）
+        mrbVerbose(level, counterPos.asLong(), "pack-probe",
+                "PACK probe：orderId={} status={}", orderId, result.status());
+        return result.status() == CountertopAutomationApi.Status.SUCCESS;
+    }
+
+    /** verbose 档观测行（清单 verbose 面——GlobalConfig.verboseLog 门+600t 节流）。 */
+    private static void mrbVerbose(ServerLevel level, long posLong, String cause, String format, Object... args) {
+        if (!GlobalConfig.verboseLog()) {
+            return;
+        }
+        if (RuntimeState.get().shouldLog(throttleKey(level, posLong, "v-" + cause), level.getGameTime(), 600L)) {
+            LOGGER.info("[mrb] [verbose] " + format, args);
+        }
     }
 
     // ============ 到达动作（stop 臂；前置 MaidServeDishTask.acceptTarget 同形）============

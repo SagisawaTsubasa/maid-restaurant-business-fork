@@ -23,6 +23,8 @@ import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -97,6 +99,14 @@ public class ScheduleBoardBlock extends BaseEntityBlock {
         return state.setValue(FACING, rotation.rotate(state.getValue(FACING)));
     }
 
+    /** 时段排班机 tick（WP10 主题④——0.3.0 原样 getTicker 服务端臂；泛型 lambda unchecked=0.3.0 原形态）。 */
+    @Nullable
+    @Override
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
+        return level.isClientSide ? null : (lvl, tickPos, tickState, tickBlockEntity) ->
+                ScheduleBoardBlockEntity.tick(lvl, tickPos, tickState, tickBlockEntity);
+    }
+
     @Override
     public BlockState mirror(BlockState state, Mirror mirror) {
         return state.rotate(mirror.getRotation(state.getValue(FACING)));
@@ -143,8 +153,11 @@ public class ScheduleBoardBlock extends BaseEntityBlock {
                         .withStyle(ChatFormatting.YELLOW));
             }
         }
-        // shortcut: V4.1 此处 openMenu 开排班编辑 GUI（菜单供给方法面）——呈现批缓建，
-        // 落位时恢复（开关组数据面已落 BE，绑机腿独立可用）
+        // WP10 主题④：GUI 腿恢复（0.3.x 排班表 UI 抽回——openMenu MenuProvider+buf 传位，
+        // client MenuType factory 解 buf 构造；前置 RestockOrderItem:58 同式）
+        if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+            serverPlayer.openMenu(board.getMenuProvider(), buf -> buf.writeBlockPos(pos));
+        }
         return InteractionResult.SUCCESS;
     }
 

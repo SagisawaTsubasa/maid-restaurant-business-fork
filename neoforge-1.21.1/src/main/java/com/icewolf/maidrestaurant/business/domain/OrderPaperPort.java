@@ -42,14 +42,6 @@ public final class OrderPaperPort {
         return out;
     }
 
-    /**
-     * 垫底让位判据（机制 2 预制垫底硬保证单点实现）：预制纸在本店存在未清 OTC 配对纸时
-     * 本轮让位（process 返回 false 不产请求，纸常驻等下轮）。「OTC 配对纸」识别=
-     * 带 OTC 执行位捕获坐标的配对纸（预制纸无）——识别面归调用方，本端口只做判据。
-     */
-    public static boolean precookYields(boolean isPrecookPaper, boolean shopHasUnresolvedOtcPaper) {
-        return isPrecookPaper && shopHasUnresolvedOtcPaper;
-    }
 
     /**
      * 幂等键→烹饪请求 source UUID（确定性派生单点）：合法 UUID 串直解析（预制纸自生成

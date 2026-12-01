@@ -3,6 +3,7 @@ package com.icewolf.maidrestaurant.business.adapter.mixin;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.icewolf.maidrestaurant.business.adapter.behavior.DisposeOrderTask;
 import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterPackTask;
+import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.maid.task.TaskWaiter;
 import com.mojang.datafixers.util.Pair;
@@ -46,11 +47,20 @@ public abstract class TaskWaiterMixin {
     @Unique
     private static final int MRB$PACK_TASK_PRIORITY = 5;
 
+    @Unique
+    private static boolean MRB$FIRST_SHOT = false;
+
     @Inject(method = "createBrainTasks",
             at = @At("RETURN"))
     private void mrb$appendPackTask(EntityMaid maid,
                                     CallbackInfoReturnable<List<Pair<Integer, BehaviorControl<? super EntityMaid>>>> cir) {
         try {
+            if (!MRB$FIRST_SHOT) {
+                MRB$FIRST_SHOT = true;
+                if (GlobalConfig.verboseLog()) {
+                    MRB$LOGGER.info("[mrb] [verbose] TaskWaiterMixin 注入体首拍自证（server mixin apply 真机可证面——WP10 日志清单）：pack+dispose 差事已追加");
+                }
+            }
             List<Pair<Integer, BehaviorControl<? super EntityMaid>>> tasks = cir.getReturnValue();
             if (tasks != null) {
                 tasks.add(Pair.of(MRB$PACK_TASK_PRIORITY, new WaiterPackTask()));

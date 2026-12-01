@@ -40,6 +40,13 @@ public final class OtcSetup {
         } catch (Throwable t) {
             LOGGER.error("Failed to initialise the OTC storage faces; continuing without them", t);
         }
+        // WP10 立牌桥：指南→成品菜营养菜单兼容规则（拍板①④——立牌模板营养门与 OTC 菜单
+        // 面同源放行；同 id 重复注册抛=每 JVM 一次装配面，与 registerAll 同域串行）
+        try {
+            OtcBoardBridge.registerMenuRule();
+        } catch (Throwable t) {
+            LOGGER.error("Failed to register the cooking-guide menu rule; guide dishes will be excluded from OTC menus", t);
+        }
     }
 
 }

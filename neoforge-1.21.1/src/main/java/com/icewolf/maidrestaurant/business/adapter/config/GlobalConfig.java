@@ -6,10 +6,11 @@ import net.neoforged.neoforge.common.ModConfigSpec;
  * 全局配置面（V5.0 注入形态——直迁自 V4.1 {@code adapter/config/GlobalConfig}，键集按
  * V5 规格重裁）。
  *
- * <p>键裁定账（V4.1 13 键 → V5：现役 2 / 退役 10 / 挂账 1，10+2+1=13 自洽——R1[6]/
+ * <p>键裁定账（V4.1 13 键 → V5+WP10：现役 3 / 退役 10 / 挂账 1，10+3+1=14 自洽——R1[6]/
  * F-8195 两犯同源清偿，2026-11-28 R1-fix；回植键时据账核对键并同步本段）：</p>
  * <ul>
- * <li>现役 2：deliveryFeeFactor（挑纸公式参数——定稿批 §二「deliveryFeeFactor 从
+ * <li>现役 3：verboseLog（全链详细日志 verbose 档开关——WP10 日志清单 2026-12-02 用户裁，
+ *     默认关；主链恒开 INFO 不依赖本开关）+deliveryFeeFactor（挑纸公式参数——定稿批 §二「deliveryFeeFactor 从
  *     GlobalConfig 按次读入传入（禁缓存）」；唯一使用点=OrderScore 配送加权，消费批
  *     WP5）+ earningsFlowDetail（收益流水粒度开关——WP3 已回植，见
  *     {@link #EARNINGS_FLOW_DETAIL}，主类 installFlowDetail 接线）。</li>
@@ -54,6 +55,39 @@ public final class GlobalConfig {
                     "on = per-transaction flows (amount + source label, ring buffer, oldest dropped).",
                     "Escrow entries are always kept regardless of this switch.")
             .define("earningsFlowDetail", false);
+
+    /**
+     * 全链详细日志 verbose 档开关（WP10 日志清单 2026-12-02 用户裁，默认关）：关=主链
+     * 恒开 INFO 照常（配对/捕获/入队/拒绝臂/PACK/DELIVER/心跳动作+配对对话框通知）；
+     * 开=verbose 档逐拍观测（轮槽探针/定位链逐级/池快照/处置三腿/mixin 注入首拍自证）。
+     * 消费=GlobalConfig.verboseLog() 按次读禁缓存。
+     */
+    public static final ModConfigSpec.BooleanValue VERBOSE_LOG = BUILDER
+            .comment(
+                    "Verbose log switch (default off): on = per-tick verbose observations",
+                    "(slot probes, resolve chains, pool snapshots, dispose legs, mixin first-shot).",
+                    "Main-chain INFO lines are always on regardless of this switch.")
+            .define("verboseLog", false);
+
+    private static boolean verboseUnloadWarned = false;
+
+    /**
+     * verboseLog 按次读（配置未加载窗【headless 自检/极早 tick】=默认关+一次性 WARN——
+     * 禁抛炸调用链；加载后正常读取。静态可变时间戳=lastRejectionWarnGameTime 同款豁免形
+     * （R14：自限告警闩非状态缓存，陈旧无害）。
+     */
+    public static boolean verboseLog() {
+        try {
+            return VERBOSE_LOG.get();
+        } catch (Throwable unloaded) {
+            if (!verboseUnloadWarned) {
+                verboseUnloadWarned = true;
+                org.slf4j.LoggerFactory.getLogger("mrb/GlobalConfig")
+                        .warn("[mrb] verboseLog 配置未加载（极早调用窗），本会话 verbose 档默认关", unloaded);
+            }
+            return false;
+        }
+    }
 
     // ==== takeout 面（V5-WP7：V4.1 TakeoutConfig 独立 toml 8 键直迁——默认值/范围同源，
     // ConfigValue 按次读禁缓存；消费=JiuhuStationBlockEntity initDelivery/tryUpgrade。

@@ -1,13 +1,18 @@
 package com.icewolf.maidrestaurant.business.adapter.ledger;
 
 import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
-import com.icewolf.maidrestaurant.business.adapter.compat.otc.ForkOrderProcessor;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcRestockCards;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcPairing;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcStorage;
+import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModAttachments;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.icewolf.maidrestaurant.business.domain.ledger.ShopLedger;
 import com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity;
+import com.mastermarisa.maid_restaurant.core.request.CookingRequest;
+import com.mastermarisa.maid_restaurant.core.request.CookingRequestBus;
+import com.mastermarisa.maid_restaurant.core.request.ServingRequest;
+import com.mastermarisa.maid_restaurant.core.request.ServingRequestBus;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -220,7 +225,7 @@ public final class LedgerReconciler {
     /**
      * 圈末结算：整圈累计报告（判据⑧；tracked=账本在册数与实扫切片数分列）+失败圈连续
      * 告警（F-7998 圈级口径：本圈含位置级/读取级异常→连续失败圈 +1 跨圈持久，净圈清零）
-     * +圈末巡检职（WP4 接缝兑现——机制 6「600t 圈末单一产单点」：ForkOrderProcessor.
+     * +圈末巡检职（WP4 接缝兑现——机制 6「600t 圈末单一产单点」：OtcRestockCards.
      * precookAudit 调入，四职单点纪律禁另开 tick 钩；巡检异常 per-circle 隔离=本圈跳过
      * 下圈重试，禁沿 tickShop 链上抛）。
      */
@@ -256,13 +261,52 @@ public final class LedgerReconciler {
             if (core == null || core.getRestaurant() == null) {
                 return;
             }
-            ForkOrderProcessor.precookAudit(level, core, machine, ledger);
+            // WP10 池快照（清单 verbose 面——600t 圈顺带：烹饪/送达池请求数/份数/队首 source）
+            if (GlobalConfig.verboseLog()) {
+                mrbVerbosePool(level, core, shopKey);
+            }
+            OtcRestockCards.precookAudit(level, core, machine, ledger);
         } catch (Throwable t) {
             // 错误必须响：巡检异常=圈级异常（毒块同族）——节流 ERROR 后本圈跳过（下圈重试）
             if (RuntimeState.get().shouldLog(shopKey + "|precook-audit-throw", level.getGameTime(), 1200)) {
                 LOGGER.error("[mrb] 预制巡检异常（本圈跳过，600t 后重试）：shop={}", shopKey, t);
             }
         }
+    }
+
+    /** 池快照 verbose（清单 verbose 面——GlobalConfig.verboseLog 门已在调用侧判定；600t 节流）。 */
+    private static void mrbVerbosePool(ServerLevel level, RestaurantCoreBlockEntity core, String shopKey) {
+        var restaurant = core.getRestaurant();
+        if (restaurant == null
+                || !RuntimeState.get().shouldLog(shopKey + "|pool-snapshot", level.getGameTime(), 600L)) {
+            return;
+        }
+        var cooking = CookingRequestBus.getInstance(level).pool(restaurant.uuid());
+        int cookingRequests = 0;
+        int cookingDishes = 0;
+        String firstSource = "?";
+        if (cooking != null) {
+            for (var entry : cooking.getEntries()) {
+                CookingRequest request = (CookingRequest) entry.getRequest();
+                cookingRequests++;
+                cookingDishes += request.root.getCount();
+                if ("?".equals(firstSource)) {
+                    firstSource = String.valueOf(request.source);
+                }
+            }
+        }
+        var serving = ServingRequestBus.getInstance(level).pool(restaurant.uuid());
+        int servingRequests = 0;
+        int servingDishes = 0;
+        if (serving != null) {
+            for (var entry : serving.getEntries()) {
+                ServingRequest request = (ServingRequest) entry.getRequest();
+                servingRequests++;
+                servingDishes += request.count;
+            }
+        }
+        LOGGER.info("[mrb] [verbose] 烹饪/送达池快照（600t 圈顺带）：cookingRequests={} cookingDishes={} servingRequests={} servingDishes={} firstSource={} shop={}",
+                cookingRequests, cookingDishes, servingRequests, servingDishes, firstSource, shopKey);
     }
 
     /**

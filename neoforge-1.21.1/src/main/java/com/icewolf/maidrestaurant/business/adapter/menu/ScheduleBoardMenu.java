@@ -1,0 +1,69 @@
+package com.icewolf.maidrestaurant.business.adapter.menu;
+
+import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntity;
+import com.icewolf.maidrestaurant.business.adapter.registry.ModMenuTypes;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import javax.annotation.Nullable;
+
+/**
+ * 排班表菜单（V5-WP10 主题④排班表恢复——0.3.0 同名类直迁换形：撤 0.3.0 客户端静态
+ * pendingBlockPos 网段黑科技，双端统一 (id, inv, blockPos) 构造（buf 传位 BE 现场解析
+ * ——IMenuTypeExtension 标准网络菜单形态）。落在 presentation=门面层（GUI/呈现面归属，
+ * 结构树 v3）。
+ *
+ * <p>0.3.0 裁形：getMinPlatesToWash 配读行裁除（两阈值载体=打单机附件，V5 裁定
+ * 2026-11-10 R3#10；GUI 无阈值行）；其余开关/时段读面 0.3.0 原样。</p>
+ */
+public class ScheduleBoardMenu extends AbstractContainerMenu {
+
+    private final ScheduleBoardBlockEntity blockEntity;
+    private final BlockPos blockPos;
+
+    /** 双端统一构造：服务端=MenuProvider.createMenu 传位；客户端=MenuType factory 解 buf 传位。 */
+    public ScheduleBoardMenu(int id, Inventory inventory, BlockPos blockPos) {
+        super(ModMenuTypes.SCHEDULE_BOARD.get(), id);
+        this.blockPos = blockPos;
+        BlockEntity be = inventory.player.level().getBlockEntity(blockPos);
+        this.blockEntity = be instanceof ScheduleBoardBlockEntity board ? board : null;
+    }
+
+    public BlockPos getBlockPos() {
+        return this.blockPos;
+    }
+
+    @Nullable
+    public ScheduleBoardBlockEntity getBlockEntity() {
+        return this.blockEntity;
+    }
+
+    @Override
+    public boolean stillValid(Player player) {
+        if (this.blockEntity != null) {
+            return this.blockEntity.getLevel().getBlockEntity(this.blockEntity.getBlockPos()) == this.blockEntity;
+        }
+        return true; // BE 缺位（跨维/未加载）也允许打开——0.3.0 原样语义
+    }
+
+    @Override
+    public ItemStack quickMoveStack(Player player, int index) {
+        return ItemStack.EMPTY;
+    }
+
+    // 配置读取方法（优先从 BE 读，客户端 BE 缺位返回默认值——0.3.0 原样）
+    public boolean isAutoEnabled() { return blockEntity != null && blockEntity.isAutoEnabled(); }
+    public boolean isAutoDelivery() { return blockEntity != null && blockEntity.isAutoDelivery(); }
+    public boolean isAutoPackaging() { return blockEntity != null && blockEntity.isAutoPackaging(); }
+    public boolean isAutoCooking() { return blockEntity != null && blockEntity.isAutoCooking(); }
+    public boolean isAutoPreCooking() { return blockEntity != null && blockEntity.isAutoPreCooking(); }
+    public boolean isAutoCollect() { return blockEntity != null && blockEntity.isAutoCollect(); }
+    public boolean isAutoWash() { return blockEntity != null && blockEntity.isAutoWash(); }
+    public int getWorkSchedule() { return blockEntity != null ? blockEntity.getWorkSchedule() : 2; }
+    public boolean isBellEnabled() { return blockEntity != null && blockEntity.isBellEnabled(); }
+    public boolean isAutoAccept() { return blockEntity != null && blockEntity.isAutoAccept(); }
+    public String getScheduleName() { return blockEntity != null ? blockEntity.getScheduleName() : "全天"; }
+}

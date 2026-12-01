@@ -39,12 +39,14 @@ import org.slf4j.LoggerFactory;
  * 菜品——禁取存储不进前置 source 候选，防「先删 source 再取失败」的静默蒸发链）；
  * ③双半方块次半判定（F-7980：冰箱 BE 只挂下半，次半不扫不记）。
  *
- * <p>OTC 全 BE 无 IItemHandler capability（1.3.6 反编译实证——前置 CommonStorage.isValid
- * 恒 miss），故前置取料/送达腿（GATHER_MATERIAL/SERVE type=0）须经本类注册才触达 OTC
- * 冰箱/操作台。冰箱物理读写走 {@link OtcFaces#fridgeInventories} 反射单点探针（无公开
- * 全槽 API）；操作台槽面 {@code getItems()} 公开（槽 0=纸、1-12=菜）。分流矩阵=施工定⑨
- * 裁决记录（见类尾注释表）。priority=6（采纳账「OtcStorage 殿后 CommonStorage(5)」，
- * tryGetAt 升序枚举殿后语义）。</p>
+     * <p>OTC 全 BE 无 IItemHandler capability（1.3.6 反编译实证——前置 CommonStorage.isValid
+     * 恒 miss），故前置取料/送达腿（GATHER_MATERIAL/SERVE type=0）须经本类注册才触达 OTC
+     * 冰箱/操作台。冰箱物理读写走 {@link OtcFaces#fridgeInventories} 反射单点探针（无公开
+     * 全槽 API）；操作台槽面 {@code getItems()} 公开（槽 0=纸、1-12=菜）。分流矩阵=施工定⑨
+     * 裁决记录（见类尾注释表；WP10 修订：操作台 count 面 0→菜槽实数——机制 2 B 方案
+     * RestockOrderProcessor 缺口算式 current=Σstorage.count 前提，EXTRACT 禁取半边不变，
+     * 申报面见 OtcRestockCards 类注+计划书 §3c 门行）。priority=6（采纳账「OtcStorage
+     * 殿后 CommonStorage(5)」，tryGetAt 升序枚举殿后语义）。</p>
  */
 public final class OtcStorage {
 
@@ -378,8 +380,28 @@ public final class OtcStorage {
 
         @Override
         public int count(Level level, BlockPos pos, Ingredient ingredient) {
-            if (face != Face.REFRIGERATOR || !(level instanceof ServerLevel serverLevel)) {
-                return 0; // 操作台不报告可服务菜品 count（禁取存储不进前置 source 候选——防静默蒸发链）
+            if (!(level instanceof ServerLevel serverLevel)) {
+                return 0;
+            }
+            // WP10 修订（B 方案缺口算式前提，申报面见类注）：操作台 count=菜槽 1..12 实数
+            // （RestockOrderProcessor.current 直消费；EXTRACT 仍关=DS I-4 禁取半边不变——
+            // 只读计数不产生取走面）
+            if (face == Face.COUNTERTOP) {
+                if (!isValid(serverLevel, pos)) {
+                    return 0;
+                }
+                if (!(serverLevel.getBlockEntity(pos) instanceof TakeoutBoxBlockEntity countertop)) {
+                    return 0;
+                }
+                int total = 0;
+                var slots = countertop.getItems();
+                for (int i = 1; i < slots.size(); i++) { // 槽 0=纸专槽不计
+                    ItemStack stack = slots.get(i);
+                    if (!stack.isEmpty() && ingredient.test(stack)) {
+                        total += stack.getCount();
+                    }
+                }
+                return total;
             }
             List<NonNullList<ItemStack>> invs = OtcFaces.fridgeInventories(serverLevel, pos);
             if (invs == null) {
@@ -429,7 +451,10 @@ public final class OtcStorage {
         }
     }
 
-    // ============ 分流矩阵（施工定⑨裁决记录）============
+    // ============ 分流矩阵（施工定⑨裁决记录；WP10 修订面申报见类注/OtcRestockCards）============
     // 冰箱:     INSERT ✓（食物闸） | COUNT ✓ | EXTRACT ✓ | 前置 source 候选 ✓（原料面）
-    // 操作台:   INSERT ✓（菜槽 1..12，纸专槽 0 永拒） | COUNT 恒 0（不报告） | EXTRACT ✗ | 前置 source 候选 ✗（防静默蒸发链）；SERVE type=0 target ✓
+    // 操作台:   INSERT ✓（菜槽 1..12，纸专槽 0 永拒） | COUNT ✓（WP10 修订：菜槽实数——B 方案
+    //           RestockOrderProcessor 缺口算式前提；EXTRACT ✗ 禁取不变） | 前置 source 候选
+    //           =残余风险登记（countertop∈storageZone 且原料匹配台上成品时候选化——申报面）；
+    //           SERVE type=0 target ✓
 }

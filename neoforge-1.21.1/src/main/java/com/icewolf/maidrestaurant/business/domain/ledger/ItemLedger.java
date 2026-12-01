@@ -60,8 +60,8 @@ final class ItemLedger implements INBTSerializable<CompoundTag> {
     }
 
     /**
-     * 指定 kind 容器位集（WP4 预制存量读面回植——V4.1 positionsOfKind 直迁形；送达面
-     * 构造消费【ForkOrderProcessor.deliveryTargets】）。
+     * 指定 kind 容器位集（WP4 预制存量读面回植——V4.1 positionsOfKind 直迁形；补货卡
+     * 区面构造消费【OtcRestockCards.precookAudit 冰箱位集】——WP10 B 方案）。
      */
     java.util.List<Long> positionsOfKind(String kind) {
         java.util.List<Long> out = new java.util.ArrayList<>();

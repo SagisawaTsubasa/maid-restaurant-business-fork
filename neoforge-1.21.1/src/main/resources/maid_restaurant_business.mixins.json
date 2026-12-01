@@ -9,11 +9,15 @@
     "TakeoutBagItemMixin",
     "TakeoutBoxBlockEntityMixin",
     "TaskChefMixin",
-    "TaskWaiterMixin"
+    "TaskWaiterMixin",
+    "BoardBlockEntityMixin",
+    "RestaurantCoreDropMixin",
+    "RestockOrderProcessorMixin"
   ],
   "client": [
     "OrderMachineScreenMixin",
-    "ScreenWidgetInvoker"
+    "ScreenWidgetInvoker",
+    "BoardScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -7,6 +7,7 @@ import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.google.common.collect.ImmutableMap;
 import com.icewolf.maidrestaurant.business.adapter.block.OrderClipBlockEntity;
 import com.icewolf.maidrestaurant.business.adapter.compat.kaleido.TrashCanBridge;
+import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OrderTranslator;
 import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
@@ -43,7 +44,7 @@ import org.slf4j.LoggerFactory;
  * 自己的包」fork8.1 语义）；②打单机槽（机制主源——EXPIRED 纸常驻打单机，2026-11-29 用户实证
  * 勘误）；③在册操作台槽 0（铃单/堂食过期死纸占专槽=「防死纸堆积卡槽」面）；④挂单夹（toFridge
  * 纸过期面）。容器源裁除（V4.1 fork8.1 SRC_CONTAINER 不迁——V5 合法纸面无容器通道，捕获三路
- * +bll 改道只落台/夹/机）。配对纸（ForkOrderPaper）不经本任务（fork 自产记账品=HeartbeatAuditor
+ * +bll 改道只落台/夹/机）。fork 补货卡（B 方案承载面）不经本任务（fork 自产记账品=HeartbeatAuditor
  * 终态臂直接销毁）。stop-gap 取代注记：Neo 线开工时 grep 实证零 stop-gap 残留（无 ChefTakeOrderTask
  * /无过期纸出包掉落臂/无 shortcut 声明位——Forge 线 F-9147 stop-gap 系其线先行面，本类即该
  * 声明的正式承接），本批=纯新增非取代。</p>
@@ -261,6 +262,8 @@ public class DisposeOrderTask extends MaidCheckRateTask {
 
     /** 动作分发（act 前必经 deriveLeg 同拍重验=先验后扣）。 */
     private void act(ServerLevel level, EntityMaid maid, Leg leg) {
+        mrbVerbose(level, maid, "act-" + leg.step().name(),
+                "处置腿动作：step={} pos={}", leg.step(), leg.pos().toShortString());
         switch (leg.step()) {
             case PUT -> putCarriedIntoTrashCan(level, maid, leg.pos());
             case MACHINE -> takeFromMachine(level, maid, leg.machine(), leg.slot());
@@ -510,6 +513,18 @@ public class DisposeOrderTask extends MaidCheckRateTask {
         if (com.icewolf.maidrestaurant.business.domain.RuntimeState.get()
                 .shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
             LOGGER.warn("[mrb] 过期纸处置暂缓：{}（可见告警，下窗重试非静默回落）", detail);
+        }
+    }
+
+    /** verbose 档观测行（清单 verbose 面——GlobalConfig.verboseLog 门+600t 节流；键族与 warnThrottled 同构）。 */
+    private static void mrbVerbose(ServerLevel level, EntityMaid maid, String causeKey, String format, Object... args) {
+        if (!GlobalConfig.verboseLog()) {
+            return;
+        }
+        String key = level.dimension().location() + "|behavior|" + UID + "|v|" + maid.getUUID() + "|" + causeKey;
+        if (com.icewolf.maidrestaurant.business.domain.RuntimeState.get()
+                .shouldLog(key, level.getGameTime(), 600L)) {
+            LOGGER.info("[mrb] [verbose] " + format, args);
         }
     }
 

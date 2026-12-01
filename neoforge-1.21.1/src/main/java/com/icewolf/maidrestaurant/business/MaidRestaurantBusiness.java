@@ -47,12 +47,17 @@ public final class MaidRestaurantBusiness {
         ModBlockEntities.BLOCK_ENTITIES.register(modEventBus);
         ModCreativeTabs.CREATIVE_TABS.register(modEventBus);
         ModAttachments.ATTACHMENT_TYPES.register(modEventBus);
+        // V5 WP10 主题④：排班表恢复面注册两管（菜单类型+声音事件——0.3.x 下班铃/GUI 抽回）
+        com.icewolf.maidrestaurant.business.adapter.registry.ModMenuTypes.MENU_TYPES.register(modEventBus);
+        com.icewolf.maidrestaurant.business.adapter.registry.ModSounds.SOUND_EVENTS.register(modEventBus);
         // V5 WP7：挂单夹只读 view capability 注册（NeoForge 1.21 capabilities rework——
         // RegisterCapabilitiesEvent.registerBlockEntity；供给器=OrderClipBlockEntity.getViewHandler，
         // 探测模组展示面；漏斗等自动化无闸可走=只读拒绝语义在 handler 内）
         modEventBus.addListener(this::registerCapabilities);
         // V5 WP5：收款栏网络面注册（RegisterPayloadHandlersEvent——三载荷握手 wire v13，常量=WireVersion.IMPLEMENTATION）
         modEventBus.addListener(com.icewolf.maidrestaurant.business.adapter.network.CollectNetwork::register);
+        // V5 WP10 主题④：排班表更新包注册（playToServer——wire 同握手串叠加面）
+        modEventBus.addListener(com.icewolf.maidrestaurant.business.adapter.network.ScheduleBoardNetwork::register);
         // V5 WP1：开 OTC 总闸（注册五件之后——组合根序；OTC 为 neoforge.mods.toml
         // type=required 依赖，缺席即构造期 IllegalStateException 大声失败崩=响，
         // 禁半桥静默启动）

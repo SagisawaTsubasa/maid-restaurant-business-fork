@@ -1,19 +1,26 @@
 package com.icewolf.maidrestaurant.business.adapter.block;
 
+import com.icewolf.maidrestaurant.business.adapter.menu.ScheduleBoardMenu;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModBlockEntities;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import com.icewolf.maidrestaurant.business.adapter.registry.ModMenuTypes;
+import com.icewolf.maidrestaurant.business.adapter.registry.ModSounds;
+import com.icewolf.maidrestaurant.business.domain.RuntimeState;
+import java.lang.reflect.Field;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.MenuProvider;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -22,28 +29,33 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * 排班表方块实体：开关组载体（wiki 0.5.8 定稿批裁决——排班开关组存排班表 BE，维持开关
- * 粒度不做时段排班）+绑打单机（沿 0.3 机制：自动绑最近一台，一台一表）。
+ * 排班表方块实体（V5-WP10 主题④排班表恢复——0.3.x fork 版排班表 UI+时段排班功能原样抽回，
+ * 用户裁 2026-12-02「排班表我没说要退役，按老版本的 UI 和功能抽回来」；Forge 线 WP7 裁除的
+ * 时段机本批恢复，修法单源=双线同批抽回）。合并不变面=V5 开关组+绑机（chunk 级单遍扫
+ * T6/F-9162+绑机坐标 TAG_INT 三连精确判型 T4/F-9160）。
  *
- * <p>Forge 线 WP7（81f4d14）同源移植换形（NeoForge 1.21.1；本批按 Forge 首审修复后形态
- * 落码，修法单源=综合判断书-WP7-R1-20261130.md）：①时段排班机整体裁除（tick 时段机/
- * 反射 OTC active 字段/激活缓存与激活通知两腿/下班铃声——V5 全桥总开关=女仆营业模式
- * 〔配对〕，时段排班=0.5.8 明确不做，V4.1 依赖类全部退役）；②<b>T5/F-9161 裁除残留收净</b>
- * （2026-11-30 R2-fix 裁净）：时段排班数据面成员全链删除（NBT 键两枚+枚举常量四枚+字段
- * 两枚+读写方法五枚+load/saveAdditional 对应读写行——成员名逐项清单=判断书 §T5，字面
- * 不入本 javadoc〔钉LEGACY-NEG 负臂=字面零回流〕；原宣告裁除只删了机制类=死数据写进
- * V5 存档）；
- * ③两阈值（minPlatesToWash/preCookUnits）字段与 NBT 键裁除——载体拆分已定
- * 〔2026-11-10 R3#10〕：两阈值数据随打单机附件，排班表 GUI=编辑视图（呈现批落位）；
- * ④扫描半径键（V4.1 PerformanceConfig.scanRangeH/V）退役→常量
- * {@link #SCAN_RANGE_H}/{@link #SCAN_RANGE_V}（同默认值 16）；⑤GUI 菜单供给方法裁除；
- * ⑥<b>T6/F-9162 绑机嵌套全扫重写</b>：chunk 级单遍扫（仓内既有形态=findNearbyStation）
- * ——原「候选机数×33³ 次 getBlockEntity」主线程右键路径消解，机占用检查整方法删除
- * （占用集与候选集同一遍收集后按距选最近∉占用集）；⑦<b>T4/F-9160</b>：绑机
- * 坐标 TAG_INT 三连精确判型（缺一/错型→WARN+按未绑定处理，拒绝 (0,0,0) 空绑定）；
- * ⑧新增类 logger（mrb/ScheduleBoard——T4 响面载体，既有变量不够用理由=本类原无 logger）；
- * ⑨1.21.1 BE update 面（HolderLookup.Provider 形）。开关组消费面（行为线开关接线）=
- * 后续 WP 断点，字段=NBT 数据面先落。</p>
+ * <p>抽回面（0.3.0 26eaf57 同名类逐段保形）：①时段机=TAG_WORK_SCHEDULE 四态（0=白天/1=黑天/
+ * 2=全天/3=歇业）+DAY_START/DAY_END 时间节点+isInWorkTime/getDayPhase/checkAndUpdateMachineState
+ * （100t 检查+跨日出/日落相位切换才设态+切换到休息时间响下班铃 playBellSound=closing_bell
+ * 仙女铃铛）；②反射单点=setMachineActive 经 {@link Field} 直写 OTC 打单机 active 私有字段
+ * （OrderMachineBlockEntity :73 private boolean active，1.3.6 反编译零公开 setter 实证——
+ * 未公开接口集中一处反射探本类单点，失败节流 WARN 禁静默〔0.3.0 静默 catch 家规升级=错误必须响〕）；
+ * ③NBT=WorkSchedule 精确 TAG_INT（缺键/错型=缺省 SCHEDULE_ALL+WARN——T4/F-9160 判型家规同构）
+ * +BellEnabled（contains-getBoolean 缺省 true）；④GUI 供给=getMenuProvider（vanilla MenuProvider，
+ * adapter 不 import 门面屏幕类=处置账 #4 形态，Menu 落 adapter/menu 同层）。</p>
+ *
+ * <p>0.3.0 裁形（V5 语义裁除面不回）：①激活缓存与激活通知两腿（V4.1-WP7 裁除的两类——
+ * bindMachine/setAutoEnabled/setRemoved/onLoad 四处的 activate/deactivate/notify 调用面消失；
+ * 时段机直接反射写打单机 active=功能语义本身）；②minPlatesToWash
+ * 两阈值不抽（载体=打单机附件，V5 裁定 2026-11-10 R3#10，GUI 呈现归编辑视图批）；③
+ * cycleWorkSchedule 死码裁除（0.3.0 GUI 自算 newVal 不经此法）；④绑机腿保持 V5 chunk 级
+ * 单遍扫（不回 0.3.0 全扫）。</p>
+ *
+ * <p>0.3.0 静默 catch 两处升级=错误必须响（家规）：safeSetMachineActive/setMachineActive
+ * 异常=节流 WARN（重复设态幂等短路保持=lastMachineActive 防抖原样——外部改 active 时
+ * 防抖陈旧窗=0.3.0 原语义，相位切换/force 切换会校正）。静态反射缓存=reflectionInitialized/
+ * activeField 两枚（0.3.0 原样，进程级一次性探针非跨存档状态=RuntimeState 治理面外，同
+ * OtcFaces fridgeUpper/fridgeLower 先例）。</p>
  */
 public class ScheduleBoardBlockEntity extends BlockEntity {
     private static final Logger LOGGER = LoggerFactory.getLogger("mrb/ScheduleBoard");
@@ -62,6 +74,26 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
     public static final String TAG_AUTO_COLLECT = "AutoCollect";
     public static final String TAG_AUTO_WASH = "AutoWash";
     public static final String TAG_AUTO_ACCEPT = "AutoAccept";
+
+    // ===== WP10 时段排班抽回面（0.3.0 原样键面/常量）=====
+    /** 时段排班 NBT 键（0.3.0 原样）。 */
+    public static final String TAG_WORK_SCHEDULE = "WorkSchedule";
+    /** 下班铃开关 NBT 键（0.3.0 原样）。 */
+    public static final String TAG_BELL_ENABLED = "BellEnabled";
+
+    /** 时段四态：白天（0.3.0 原样常量）。 */
+    public static final int SCHEDULE_DAY = 0;
+    /** 时段四态：黑天。 */
+    public static final int SCHEDULE_NIGHT = 1;
+    /** 时段四态：全天。 */
+    public static final int SCHEDULE_ALL = 2;
+    /** 时段四态：歇业。 */
+    public static final int SCHEDULE_CLOSED = 3;
+
+    /** 时间节点：日出（Minecraft dayTime，0.3.0 原样）。 */
+    public static final int DAY_START = 1000;
+    /** 时间节点：日落（0.3.0 原样）。 */
+    public static final int DAY_END = 12000;
 
     /** 水平扫描半径常量（V4.1 PerformanceConfig.scanRangeH 默认值 16；键面随 0.4 配置族退役，shortcut: 若真机出现大店布局需求再议配置键）。 */
     public static final int SCAN_RANGE_H = 16;
@@ -83,6 +115,22 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
 
     // 自动接单配置（默认关闭，需要玩家手动开启）
     private boolean autoAccept = false;
+
+    // ===== WP10 时段排班抽回面字段（0.3.0 原样）=====
+    /** 营业时间配置（默认全天）。 */
+    private int workSchedule = SCHEDULE_ALL;
+    /** 下班铃开关（默认开）。 */
+    private boolean bellEnabled = true;
+    /** 上一次的时间段：0=白天, 1=黑夜, -1=未初始化（tick 状态——BE 实例字段随存档往返外=瞬态防抖，0.3.0 原样）。 */
+    private int lastDayPhase = -1;
+    /** 上一次设置的打单机状态，避免重复设置（防抖，0.3.0 原样）。 */
+    private boolean lastMachineActive = true;
+    /** tick 节拍（100t 检查窗口锚——0.3.0 原样）。 */
+    private long lastCheckTick = 0;
+
+    /** 反射缓存：OTC 打单机 active 私有字段（进程级一次性探针——RuntimeState 治理面外，OtcFaces fridge 反射先例同族）。 */
+    private static java.lang.reflect.Field activeField = null;
+    private static boolean reflectionInitialized = false;
 
     public ScheduleBoardBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.SCHEDULE_BOARD.get(), pos, state);
@@ -116,8 +164,8 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
             return false;
         }
         // 一遍收集：候选打单机集（距本方 SCAN_RANGE_H/V 内）+占用集（他表绑定机坐标）
-        List<BlockPos> candidates = new ArrayList<>();
-        Set<BlockPos> boundSet = new HashSet<>();
+        java.util.List<BlockPos> candidates = new java.util.ArrayList<>();
+        java.util.Set<BlockPos> boundSet = new java.util.HashSet<>();
         int minCX = (this.worldPosition.getX() - 2 * SCAN_RANGE_H) >> 4;
         int maxCX = (this.worldPosition.getX() + 2 * SCAN_RANGE_H) >> 4;
         int minCZ = (this.worldPosition.getZ() - 2 * SCAN_RANGE_H) >> 4;
@@ -188,12 +236,218 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
     public boolean isAutoAccept() { return autoAccept; }
     public void setAutoAccept(boolean v) { this.autoAccept = v; syncToClient(); }
 
-    // 同步配置到客户端（BE data 同步——探测模组/呈现批消费）
+    // ===== WP10 时段排班抽回面（0.3.0 原样方法段）=====
+
+    public int getWorkSchedule() { return workSchedule; }
+
+    public void setWorkSchedule(int v) {
+        this.workSchedule = Math.max(0, Math.min(3, v));
+        syncToClient();
+        // 切换模式时立即检查并调整营业状态（0.3.0 原样）
+        if (this.level != null && !this.level.isClientSide) {
+            checkAndUpdateMachineState(true);
+        }
+    }
+
+    public boolean isBellEnabled() { return bellEnabled; }
+    public void setBellEnabled(boolean v) { this.bellEnabled = v; syncToClient(); }
+
+    /** 获取营业时间显示名称（0.3.0 原样——GUI 直显中文）。 */
+    public String getScheduleName() {
+        return switch (this.workSchedule) {
+            case SCHEDULE_DAY -> "白天";
+            case SCHEDULE_NIGHT -> "黑天";
+            case SCHEDULE_ALL -> "全天";
+            case SCHEDULE_CLOSED -> "歇业";
+            default -> "全天";
+        };
+    }
+
+    /** 检查当前是否在工作时间内（0.3.0 原样）。 */
+    public boolean isInWorkTime(int dayTime) {
+        int time = dayTime % 24000;
+        boolean isDay = time >= DAY_START && time < DAY_END;
+        return switch (this.workSchedule) {
+            case SCHEDULE_DAY -> isDay;
+            case SCHEDULE_NIGHT -> !isDay;
+            case SCHEDULE_ALL -> true;
+            case SCHEDULE_CLOSED -> false;
+            default -> true;
+        };
+    }
+
+    /** 获取当前时间段：0=白天, 1=黑夜（0.3.0 原样）。 */
+    private int getDayPhase(int dayTime) {
+        int time = dayTime % 24000;
+        return (time >= DAY_START && time < DAY_END) ? 0 : 1;
+    }
+
+    /**
+     * 安全设置打单机状态（0.3.0 原样防抖+异常面升级=节流 WARN 禁静默——错误必须响家规）。
+     */
+    private void safeSetMachineActive(boolean active) {
+        try {
+            if (active == lastMachineActive) return; // 避免重复设置
+            setMachineActive(active);
+            lastMachineActive = active;
+        } catch (Exception e) {
+            LOGGER.warn("[mrb] 排班表设置打单机营业状态失败（防抖态不更新，下轮重试）：pos={} active={}",
+                    this.worldPosition, active, e);
+        }
+    }
+
+    /**
+     * 检查并更新打单机营业状态（0.3.0 原样全新时间段比较方案）：
+     * 全天/歇业=切换时设一次，平时不干预；白天/黑天=只在跨日出/日落相位时设一次（到休息时间响铃）。
+     */
+    private void checkAndUpdateMachineState(boolean force) {
+        if (this.level == null || this.level.isClientSide) return;
+        if (!this.hasBoundMachine || this.boundMachinePos == null) return;
+
+        // 全天模式：切换时设置为营业，平时不干预
+        if (this.workSchedule == SCHEDULE_ALL) {
+            if (force) {
+                safeSetMachineActive(true);
+            }
+            lastDayPhase = -1; // 重置时间段缓存
+            return;
+        }
+
+        // 歇业模式：切换时设置为停业，平时不干预
+        if (this.workSchedule == SCHEDULE_CLOSED) {
+            if (force) {
+                safeSetMachineActive(false);
+            }
+            lastDayPhase = -1;
+            return;
+        }
+
+        // 白天/黑天模式：使用时间段比较检测时间节点
+        int dayTime = (int)(this.level.getDayTime() % 24000);
+        int currentPhase = getDayPhase(dayTime);
+
+        if (force) {
+            // 切换模式时立即设置一次
+            boolean inWorkTime = isInWorkTime(dayTime);
+            safeSetMachineActive(inWorkTime);
+        } else if (lastDayPhase >= 0 && lastDayPhase != currentPhase) {
+            // 时间段发生变化（跨过了日出或日落），才设置打单机状态
+            boolean inWorkTime = isInWorkTime(dayTime);
+            safeSetMachineActive(inWorkTime);
+            // 如果刚到休息时间（不在工作时间），响铃
+            if (!inWorkTime) {
+                playBellSound();
+            }
+        }
+
+        lastDayPhase = currentPhase;
+    }
+
+    /** 初始化反射（0.3.0 原样单点——失败节流 WARN 升级面，禁静默装正常）。 */
+    private void initReflection() {
+        if (reflectionInitialized) return;
+        try {
+            Class<?> machineClass = Class.forName("cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity");
+            activeField = machineClass.getDeclaredField("active");
+            activeField.setAccessible(true);
+            reflectionInitialized = true;
+        } catch (Exception e) {
+            reflectionInitialized = true; // 标记为已尝试，避免重复尝试
+            LOGGER.warn("[mrb] OTC 打单机 active 反射探失败（时段排班机不可用，OTC 换版漂移面）：pos={}",
+                    this.worldPosition, e);
+        }
+    }
+
+    /**
+     * 设置打单机营业状态（0.3.0 原样反射写面；失败节流 WARN 升级=错误必须响——0.3.0 静默
+     * catch 家规升级申报）。
+     */
+    private void setMachineActive(boolean active) {
+        if (!this.hasBoundMachine || this.boundMachinePos == null) return;
+        if (this.level == null || this.level.isClientSide) return;
+
+        BlockEntity be = this.level.getBlockEntity(this.boundMachinePos);
+        if (be == null) return;
+
+        initReflection();
+        if (activeField == null) return;
+
+        try {
+            boolean current = activeField.getBoolean(be);
+            if (current != active) {
+                activeField.setBoolean(be, active);
+                be.setChanged();
+                // 同步到客户端
+                this.level.sendBlockUpdated(this.boundMachinePos, be.getBlockState(), be.getBlockState(), 3);
+                LOGGER.info("[mrb] 排班表时段切换打单机营业状态：machine={} active={} schedule={} pos={}",
+                        this.boundMachinePos.toShortString(), active, getScheduleName(),
+                        this.worldPosition.toShortString());
+            }
+        } catch (Exception e) {
+            LOGGER.warn("[mrb] 排班表反射设置打单机 active 失败（下轮相位切换重试）：pos={}",
+                    this.worldPosition, e);
+        }
+    }
+
+    /** 播放下班铃声（仙女铃铛，柔和梦幻——0.3.0 原样；closing_bell=ModSounds 注册+assets 随批直迁）。 */
+    private void playBellSound() {
+        if (!this.bellEnabled) return;
+        if (this.level == null || this.level.isClientSide) return;
+        this.level.playSound(null, this.worldPosition, ModSounds.CLOSING_BELL.get(), SoundSource.BLOCKS, 0.8f, 1.0f);
+    }
+
+    /** tick 方法（0.3.0 原样 100t 检查+全天/未绑定早退；调用点=ScheduleBoardBlock.getTicker 服务端臂）。 */
+    public static <T extends BlockEntity> void tick(Level level, BlockPos pos, BlockState state, T blockEntity) {
+        if (!(blockEntity instanceof ScheduleBoardBlockEntity board)) return;
+        if (level.isClientSide) return;
+
+        try {
+            long gameTime = level.getGameTime();
+            // 每 100tick（5 秒）检查一次，日出/日落检测不需要秒级精度
+            if (gameTime - board.lastCheckTick < 100) return;
+            board.lastCheckTick = gameTime;
+
+            // 全天模式或未绑定打单机时，完全不干预，直接返回
+            if (board.workSchedule == SCHEDULE_ALL || !board.hasBoundMachine) {
+                return;
+            }
+
+            // 检查并更新营业状态
+            board.checkAndUpdateMachineState(false);
+        } catch (Exception e) {
+            // 最外层保护：任何异常都不扩散，避免影响女仆 AI 或其他模组（节流 WARN——错误必须响）
+            String key = "schedule-tick-guard|" + level.dimension().location() + "|" + pos.asLong();
+            if (RuntimeState.get().shouldLog(key, level.getGameTime(), 1200L)) {
+                LOGGER.warn("[mrb] 排班表 tick 异常拦截（本拍跳过，100t 后重检）", e);
+            }
+        }
+    }
+
+    // 同步配置到客户端
     private void syncToClient() {
         this.setChanged();
         if (this.level != null && !this.level.isClientSide) {
             this.level.sendBlockUpdated(this.worldPosition, this.getBlockState(), this.getBlockState(), 3);
         }
+    }
+
+    /**
+     * GUI 菜单供给（WP10 主题④抽回——WP7 裁除面恢复；vanilla MenuProvider 形态=处置账 #4
+     * 「adapter 向门面注册 MenuProvider 不 import 屏幕类」：Menu 落 adapter/menu 同层，
+     * Screen 在 presentation 正向引用）。调用点=ScheduleBoardBlock GUI 腿 openMenu。
+     */
+    public MenuProvider getMenuProvider() {
+        return new MenuProvider() {
+            @Override
+            public Component getDisplayName() {
+                return Component.literal("排班表");
+            }
+
+            @Override
+            public AbstractContainerMenu createMenu(int id, Inventory inventory, Player player) {
+                return new ScheduleBoardMenu(id, inventory, ScheduleBoardBlockEntity.this.worldPosition);
+            }
+        };
     }
 
     @Override
@@ -223,6 +477,16 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
         this.autoCollect = tag.contains(TAG_AUTO_COLLECT) ? tag.getBoolean(TAG_AUTO_COLLECT) : true;
         this.autoWash = tag.contains(TAG_AUTO_WASH) ? tag.getBoolean(TAG_AUTO_WASH) : true;
         this.autoAccept = tag.contains(TAG_AUTO_ACCEPT) ? tag.getBoolean(TAG_AUTO_ACCEPT) : false;
+        // WP10 时段排班抽回面 NBT（WorkSchedule 精确 TAG_INT 判型——T4/F-9160 家规同构）
+        if (tag.contains(TAG_WORK_SCHEDULE, Tag.TAG_INT)) {
+            this.workSchedule = Math.max(0, Math.min(3, tag.getInt(TAG_WORK_SCHEDULE)));
+        } else {
+            if (tag.contains(TAG_WORK_SCHEDULE)) {
+                LOGGER.warn("[mrb] 排班表 WorkSchedule 错型（需 TAG_INT），按缺省全天处理：raw={}", tag.get(TAG_WORK_SCHEDULE));
+            }
+            this.workSchedule = SCHEDULE_ALL;
+        }
+        this.bellEnabled = tag.contains(TAG_BELL_ENABLED) ? tag.getBoolean(TAG_BELL_ENABLED) : true;
     }
 
     @Override
@@ -242,6 +506,8 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
         tag.putBoolean(TAG_AUTO_COLLECT, this.autoCollect);
         tag.putBoolean(TAG_AUTO_WASH, this.autoWash);
         tag.putBoolean(TAG_AUTO_ACCEPT, this.autoAccept);
+        tag.putInt(TAG_WORK_SCHEDULE, this.workSchedule);
+        tag.putBoolean(TAG_BELL_ENABLED, this.bellEnabled);
     }
 
     // ========== 客户端同步方法（1.21.1 Provider 形——OTC OrderMachineBlockEntity:1129/:1138 同形）==========

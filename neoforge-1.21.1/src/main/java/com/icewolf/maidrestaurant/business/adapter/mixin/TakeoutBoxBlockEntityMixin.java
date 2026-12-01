@@ -59,7 +59,7 @@ public abstract class TakeoutBoxBlockEntityMixin {
                 // getItems 公开面）+客户端识别标记；tryPlateOrder 分离路径（装盘）不走本 wrap
                 CompoundTag paperNbt = DataCompat.copy(((TakeoutBoxBlockEntity) (Object) this).getItems().get(0));
                 // D1/F-8231：标记随拷贝成败（foodsOk 门——TAG_COMPOUND 精确判型+非空键，
-                // ForkOrderPaper :91/:95 自家先例同款；失败不标记+WARN）
+                // F-7993 精确判型家规同款〔原 ForkOrderPaper 先例面已随 WP10 退役〕；失败不标记+WARN）
                 boolean foodsOk = paperNbt != null
                         && paperNbt.contains("FoodList", CompoundTag.TAG_COMPOUND)
                         && !paperNbt.getCompound("FoodList").getAllKeys().isEmpty();

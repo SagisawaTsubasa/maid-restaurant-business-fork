@@ -71,6 +71,7 @@ public abstract class RestaurantCoreTickMixin {
                 LedgerEventRouter.entryGuard("core-pairing", serverLevel, self.getBlockPos().asLong(),
                         () -> {
                             boolean previous = self.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED);
+                            BlockPos previousMachinePos = OtcPairing.pairedMachinePos(self);
                             BlockPos lockedMachine = OtcPairing.evaluate(serverLevel, self, previous);
                             boolean paired = lockedMachine != null;
                             CompoundTag data = self.getPersistentData();
@@ -91,6 +92,12 @@ public abstract class RestaurantCoreTickMixin {
                             }
                             if (changed) {
                                 self.setChanged();
+                            }
+                            // WP10 配对状态对话框通知（用户点名恒开——成功/解除/换边自愈三型）
+                            if (changed || (paired && lockedMachine != null
+                                    && !lockedMachine.equals(previousMachinePos))) {
+                                OtcPairing.notifyPairingChange(serverLevel, self, previous, paired,
+                                        previousMachinePos, lockedMachine);
                             }
                         });
             }

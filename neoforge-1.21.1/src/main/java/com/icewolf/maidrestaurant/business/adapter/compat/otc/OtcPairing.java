@@ -7,10 +7,13 @@ import com.mastermarisa.maid_restaurant.data.restaurant.RestaurantKey;
 import com.mojang.authlib.GameProfile;
 import java.util.Optional;
 import java.util.UUID;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -123,7 +126,7 @@ public final class OtcPairing {
 
     /**
      * 锁定店机解析单源（WP9；核心→机器方向，LedgerReconciler 校对/HeartbeatAuditor 心跳
-     * /ForkOrderProcessor process 三消费点共用）：锁机位 BE 判型，锁缺/机不在位=null
+     * /RestockOrderProcessor process（B 方案前置白拿）三消费点共用）：锁机位 BE 判型，锁缺/机不在位=null
      * （观测面各消费点自留「机器缺席」节流腿——配对评估 20t 翻新中）。机器与核心左右
      * 紧邻，核心 tick 中即已加载——无 isLoaded 闸必要。
      */
@@ -231,6 +234,36 @@ public final class OtcPairing {
             warnThrottled(level.getGameTime(), "Order machine pairing rejected at {}: {}", corePos, rejection);
         }
         return null;
+    }
+
+    /**
+     * 配对状态对话框通知（WP10 日志清单 2026-12-02 用户裁「配对状态对话框通知」——配对成功/
+     * 解除/换边自愈向所有者发聊天可见消息，恒开不依赖 verbose 开关）：调用点=RestaurantCoreTickMixin
+     * 配对职（changed 或机位换边时——previous/newMachine 双件来自职内现算变量，零重算）。所有者
+     * 离线=跳过（一次性语义不排队——上线后配对职 20t 翻新对稳态零迁移=不再触发，登记遗留）。
+     */
+    public static void notifyPairingChange(ServerLevel level, RestaurantCoreBlockEntity core,
+                                           boolean previousPaired, boolean paired,
+                                           @Nullable BlockPos previousMachine, @Nullable BlockPos newMachine) {
+        UUID owner = core.getOwner();
+        if (owner == null) {
+            return;
+        }
+        ServerPlayer player = level.getServer().getPlayerList().getPlayer(owner);
+        if (player == null) {
+            return; // 所有者离线——一次性语义不排队
+        }
+        if (paired && !previousPaired) {
+            player.sendSystemMessage(Component.literal(
+                    "[女仆餐厅] 打单机已与餐厅核心配对（左右紧邻），女仆营业模式开启").withStyle(ChatFormatting.GREEN));
+        } else if (!paired && previousPaired) {
+            player.sendSystemMessage(Component.literal(
+                    "[女仆餐厅] 打单机配对已解除（机器失联/移位/易主），女仆营业模式关闭").withStyle(ChatFormatting.YELLOW));
+        } else if (paired && previousPaired && newMachine != null && !newMachine.equals(previousMachine)) {
+            player.sendSystemMessage(Component.literal(
+                    "[女仆餐厅] 打单机配对换边自愈：" + (previousMachine == null ? "?" : previousMachine.toShortString())
+                            + " → " + newMachine.toShortString()).withStyle(ChatFormatting.YELLOW));
+        }
     }
 
     /** owner 判据单源（R18）：两侧名字串直比；核心侧 null/空串（无 owner/解析失败）一律 false。 */

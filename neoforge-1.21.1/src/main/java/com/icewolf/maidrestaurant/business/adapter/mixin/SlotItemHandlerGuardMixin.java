@@ -1,6 +1,6 @@
 package com.icewolf.maidrestaurant.business.adapter.mixin;
 
-import com.icewolf.maidrestaurant.business.adapter.compat.otc.ForkOrderPaper;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcRestockCards;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.IItemHandler;
@@ -23,8 +23,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * <p>锚点实证（NeoForge 21.1.251 sources jar 字面）：SlotItemHandler.mayPlace(ItemStack)
  * :26-30/mayPickup(Player) :65-67（单参形态——vanilla 1.21.1 Slot.mayPickup(Player)，
  * 非 (Player,int) 旧签名）；itemHandler=private final :16、index=protected final :17——
- * @Shadow 精确锚定，apply 期失配=大声失败。守卫面收窄=物品身份判定（ForkOrderPaper 仅
- * fork 构造+仅核心槽合法栖身——拆机掉落=ItemEntity 非槽位面，机制 1 清理链兜底）；
+ * @Shadow 精确锚定，apply 期失配=大声失败。守卫面收窄=物品身份判定（fork 补货卡仅
+ * fork 构造+仅核心槽合法栖身——拆机掉落=ItemEntity 非槽位面，RestaurantCoreDropMixin
+ * 保护态兜底；玩家原生 RestockOrderItem（无 fork_card_kind 键）恒放行零误伤）；
  * 漏斗/管道摸不到核心槽（核心方块与 BE 无 capability 注册——机制 2 重推问六②实证）。
  * creative 模式：菜单内点击路径同走 mayPickup/mayPlace（AbstractContainerMenu 无 creative
  * 旁路——数字键换位走 mayPlace、中键克隆不落槽面）=双拦同样生效；真机复核项归 WP8 清单
@@ -43,14 +44,14 @@ public abstract class SlotItemHandlerGuardMixin {
 
     @Inject(method = "mayPlace", at = @At("HEAD"), cancellable = true)
     private void mrb$blockPaperPlace(ItemStack stack, CallbackInfoReturnable<Boolean> cir) {
-        if (stack.getItem() instanceof ForkOrderPaper) {
+        if (OtcRestockCards.isForkCard(stack)) {
             cir.setReturnValue(false);
         }
     }
 
     @Inject(method = "mayPickup", at = @At("HEAD"), cancellable = true)
     private void mrb$blockPaperPickup(Player player, CallbackInfoReturnable<Boolean> cir) {
-        if (this.itemHandler.getStackInSlot(this.index).getItem() instanceof ForkOrderPaper) {
+        if (OtcRestockCards.isForkCard(this.itemHandler.getStackInSlot(this.index))) {
             cir.setReturnValue(false);
         }
     }

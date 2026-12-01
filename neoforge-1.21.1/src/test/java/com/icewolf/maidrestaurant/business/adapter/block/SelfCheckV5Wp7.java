@@ -107,14 +107,14 @@ public final class SelfCheckV5Wp7 {
                 count(modBlocks, "BLOCKS.register(\"jiuhu_station\", JiuhuStationBlock::new)") == 1
                         && count(modBlocks, "BLOCKS.register(\"schedule_board\", ScheduleBoardBlock::new)") == 1
                         && count(modBlocks, "BLOCKS.register(\"order_clip\", OrderClipBlock::new)") == 1);
-        check("钉REG-ITEMS 三 BlockItem 注册条目失守（registerItem 名锚三件各恰 1+tooltip 键各恰 1+FORK_ORDER_PAPER 现存不受扰）",
+        check("钉REG-ITEMS 三 BlockItem 注册条目失守（registerItem 名锚三件各恰 1+tooltip 键各恰 1+fork_order_paper 退役面零回流〔WP10 B 方案〕）",
                 count(modItems, "ITEMS.registerItem(\"jiuhu_station\"") == 1
                         && count(modItems, "ITEMS.registerItem(\"schedule_board\"") == 1
                         && count(modItems, "ITEMS.registerItem(\"order_clip\"") == 1
                         && count(modItems, "tooltips.maid_restaurant_business.jiuhu_station") == 1
                         && count(modItems, "tooltips.maid_restaurant_business.schedule_board") == 1
                         && count(modItems, "tooltips.maid_restaurant_business.order_clip") == 1
-                        && count(modItems, "\"fork_order_paper\"") == 1);
+                        && count(modItems, "ITEMS.registerItem(\"fork_order_paper\"") == 0);
         check("钉REG-BES 三 BE builder 条目失守（注册名锚三件各恰 1+Builder.of 三行各恰 1）",
                 count(modBEs, "BLOCK_ENTITIES.register(\"schedule_board\"") == 1
                         && count(modBEs, "BLOCK_ENTITIES.register(\"jiuhu_station\"") == 1
@@ -280,21 +280,30 @@ public final class SelfCheckV5Wp7 {
                         && count(langEn, "tooltips.maid_restaurant_business.order_clip") == 1
                         && count(langEn, "tooltips.maid_restaurant_business.jiuhu_station") == 1);
 
-        // ---- 主题 7：V4.1 裁除腿+T5 裁除残留零回流（负向钉——T5 六串+六裁除腿） ----
-        String clipBlockAll = clipBlock + clipBE + stationBlock + stationBE + boardBlock + boardBE;
-        check("钉LEGACY-NEG V4.1 裁除腿零回流（OrderExpiryScheduler/反射 CoinUtils Class.forName/MenuProvider 面/MaidPayout/RestockBridge/ActivationCache 六串+T5 裁除残留 workSchedule/WorkSchedule/bellEnabled/getScheduleName/SCHEDULE_DAY/SCHEDULE_CLOSED 六串——六 block/BE 文件全零命中，回流即红；实然范围非全源=CollectBarBridge S2C 反射桥/注册名 SCHEDULE_BOARD 撞车面已排除）",
+        // ---- 主题 7：V4.1 裁除腿+T5 裁除残留零回流（WP10 主题④排班表恢复重锚：时段排班六串与
+        // MenuProvider/Class.forName 在排班表两文件=恢复合法面〔用户裁「0.3.x UI+功能抽回」〕——
+        // 负臂收窄=四裁除腿六文件全零+其余七串 clip·station 四文件全零+恢复面正向两锚） ----
+        String clipBlockAll = clipBlock + clipBE + stationBlock + stationBE;
+        String boardAll = boardBlock + boardBE;
+        check("钉LEGACY-NEG V4.1 裁除腿零回流（WP10 重锚版——OrderExpiryScheduler/MaidPayout/RestockBridge/ActivationCache 四串六文件全零+Class.forName/MenuProvider/T5 六串 clip·station 四文件全零〔排班表两文件=主题④恢复合法面：GUI 供给/时段机反射/时段数据〕，回流即红）",
                 !clipBlockAll.contains("OrderExpiryScheduler")
                         && !clipBlockAll.contains("Class.forName")
                         && !clipBlockAll.contains("MenuProvider")
                         && !clipBlockAll.contains("MaidPayout")
                         && !clipBlockAll.contains("RestockBridge")
                         && !clipBlockAll.contains("ActivationCache")
+                        && !(boardBlock + boardBE).contains("OrderExpiryScheduler")
+                        && !(boardBlock + boardBE).contains("MaidPayout")
+                        && !(boardBlock + boardBE).contains("RestockBridge")
+                        && !(boardBlock + boardBE).contains("ActivationCache")
                         && !clipBlockAll.contains("workSchedule")
                         && !clipBlockAll.contains("WorkSchedule")
                         && !clipBlockAll.contains("bellEnabled")
                         && !clipBlockAll.contains("getScheduleName")
                         && !clipBlockAll.contains("SCHEDULE_DAY")
-                        && !clipBlockAll.contains("SCHEDULE_CLOSED"));
+                        && !clipBlockAll.contains("SCHEDULE_CLOSED")
+                        && boardAll.contains("checkAndUpdateMachineState")
+                        && boardAll.contains("getMenuProvider"));
 
         // ---- 接线钉 ----
         check("钉GRADLE 接线面失守（check.dependsOn 行/任务块注册行任一缺——WP1 先例形态）",

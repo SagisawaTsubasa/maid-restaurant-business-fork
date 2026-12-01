@@ -1,0 +1,429 @@
+package com.icewolf.maidrestaurant.business.adapter.compat.otc;
+
+import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
+import com.icewolf.maidrestaurant.business.adapter.registry.ModAttachments;
+import com.icewolf.maidrestaurant.business.domain.OrderPaperPort;
+import com.icewolf.maidrestaurant.business.domain.PrecookTargets;
+import com.icewolf.maidrestaurant.business.domain.RuntimeState;
+import com.icewolf.maidrestaurant.business.domain.ledger.ShopLedger;
+import com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity;
+import com.mastermarisa.maid_restaurant.data.restaurant.RestaurantKey;
+import com.mastermarisa.maid_restaurant.data.zone.PointsetZone;
+import com.mastermarisa.maid_restaurant.init.ModItems;
+import com.mastermarisa.maid_restaurant.item.CookingGuideItem;
+import com.mastermarisa.maid_restaurant.item.PointsetZoneDefinitionItem;
+import com.mastermarisa.maid_restaurant.item.RestockOrderItem;
+import com.mastermarisa.maid_restaurant.item.ZoneDefinitionItem;
+import com.mastermarisa.maid_restaurant.core.request.CookingRequest;
+import com.mastermarisa.maid_restaurant.core.request.CookingRequestBus;
+import com.mastermarisa.maid_restaurant.core.request.RequestPool;
+import com.mastermarisa.maid_restaurant.core.request.ServingRequest;
+import com.mastermarisa.maid_restaurant.core.request.ServingRequestBus;
+import com.mastermarisa.maid_restaurant.utils.ItemData;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.neoforged.neoforge.items.ItemStackHandler;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * 补货卡桥（机制 2 重构=补货卡驱动 B 方案，计划书 §3c 2026-12-02 用户裁——WP10 落位）：
+ * OTC 单捕获后生成<b>前置原生补货卡</b>（RestockOrderItem：格 0=程序生成 PointsetZone
+ * 操作台区卡+格 1=烹饪指南经立牌桥查表装载 recipe_root；{@code getRecipe} 只读格 1 实证
+ * =src-maid_restaurant-0.5.3 RestockOrderItem.java:130-138），核心槽处理全前置白拿
+ * （RestockOrderProcessor.INSTANCE——缺口=target−current(storage.count)−inflight(orderId
+ * 汇总)，同文件 :38-91 实证）。ForkOrderPaper/ForkOrderProcessor 入队段随本类落位退役
+ * （捕获/托管/心跳对账锚换补货卡+OTC 单号；配送/资金/对账三段 fork 件不动）。
+ *
+ * <p><b>派生单号（多菜拆卡）</b>：单菜单=一卡，子单号=OTC 原单号直派生
+ * （{@link OrderPaperPort#requestSource}——「dd%06d」串非 UUID，nameUUIDFromBytes 确定性
+ * 派生，OtcRuntimeIdState 实证）；多菜单=N 卡，每菜子单号=requestSource(orderId+"#"
+ * +dishId)——RestockOrderProcessor.inflight 按 orderId 汇总（:164-192 实证），同单多菜
+ * 共号会让 deficit 跨菜互扣（deficit=target−current−inflight :65），故逐菜独立子号。子号
+ * 确定性派生=「OTC 单号→N 子单」归属映射零新表（卡面 {@link #TAG_PARENT} 自带父单号，
+ * 撤卡/对账按父单号扫核心槽即得 N 子单，R14 无新可变集合）。托管/退款/对账仍锚 OTC
+ * 原单号（Router/托管台账接口零变化）。</p>
+ *
+ * <p><b>fork 标记键面（R18 单源=本类常量）</b>：{@link #TAG_KIND}=fork 识别（玩家原生
+ * 补货卡无此键——双拦只拦 fork 卡，玩家自卡零误伤）；{@link #TAG_PARENT}=OTC 父单号
+ * （OTC 卡专属）；{@link #TAG_EXEC}=执行位 posLong（OTC 卡专属——心跳探针定位链语义，
+ * 与退役 ForkOrderPaper fork_exec 同义）。前置侧 order_id 键=RestockOrderItem 私有常量
+ * "order_id"（:36 实证无公开 setter），fork 读写收 {@link #ORDER_ID_TAG} 一点（R18：
+ * 无公开 API 可代，字面量唯一出现处声明于此）。</p>
+ *
+ * <p><b>格 0 区域卡=操作台区</b>（用户裁）：PointsetZone=ShopLedger
+ * positionsOfKind(COUNTERTOP) 全量操作台 pos 集合（zone.size()≤128 上限=RestockOrderItem
+ * tooltip/RestockOrderProcessor :42 双实证，超限=卡死面→捕获时节流 WARN 预警）；
+ * {@link ZoneDefinitionItem#setZone} 公开接口写卡（ZoneDefinitionItem.java:24-28 实证），
+ * 载体物品=POINTSET_ZONE_DEFINITION（ModItems.java:28 实证）。预制卡区=冰箱位集
+ * （ShopLedger REFRIGERATOR——otc_fridge count 真数=缺口算式成立面）。</p>
+ *
+ * <p><b>count 缺口对齐（本批施工定申报面）</b>：RestockOrderProcessor.current=Σ
+ * StorageRegistry.tryGetAt(操作台).storage.count（:61/:130-141 实证）——操作台 count 面
+ * 由 OtcStorage.FaceStorage.COUNTERTOP 真数承接（原施工定⑨ count 恒 0 为旧纸方案
+ * satisfiedOf 直读台槽语境的产物，B 方案「count 汇总零额外设计」前提=count 真数；
+ * EXTRACT 仍关，DS I-4 禁取半边不变）。残余风险与备选（区=冰箱+OTC radius-24 拉取）
+ * 登记计划书门行，归主会话/用户复裁。</p>
+ */
+public final class OtcRestockCards {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("mrb/OtcRestockCards");
+
+    /** fork 卡识别键（双拦/退役扫描判据；玩家原生卡无此键零误伤）。 */
+    public static final String TAG_KIND = "fork_card_kind";
+    /** OTC 卡父单号（托管/退款/对账锚=原单号，卡面只作归属映射与撤卡扫描）。 */
+    public static final String TAG_PARENT = "fork_parent_order";
+    /** OTC 卡执行位 posLong（心跳探针定位链——captureExec 幂等刷新臂维护）。 */
+    public static final String TAG_EXEC = "fork_exec";
+
+    /** 卡种：OTC 捕获卡。 */
+    public static final String KIND_OTC = "otc";
+    /** 卡种：预制快照卡（圈末巡检产——机制 6）。 */
+    public static final String KIND_PRECOOK = "precook";
+
+    /** 前置 order_id 键（RestockOrderItem TAG_ORDER_ID 私有 :36——fork 唯一写读点）。 */
+    public static final String ORDER_ID_TAG = "order_id";
+
+    /** 前置区域卡尺寸上界（RestockOrderProcessor MAX_VOLUME=128 :33 实证；captureExec 超限预警引用）。 */
+    public static final int MAX_ZONE_SIZE = 128;
+
+    private static final long WARN_INTERVAL_TICKS = 1200L;
+
+    private OtcRestockCards() {
+    }
+
+    // ============ 判据与读面（R18 键面单源）============
+
+    /**
+     * fork 补货卡判据（SlotItemHandlerGuardMixin 双拦/各退役扫描唯一入口——玩家原生卡
+     * （无 fork 标记键）恒 false 零误伤；null/空栈=false）。读面=ItemData.peek（只读，
+     * 禁 get 落写链）。
+     */
+    public static boolean isForkCard(@Nullable ItemStack stack) {
+        return stack != null && !stack.isEmpty()
+                && stack.getItem() instanceof RestockOrderItem
+                && ItemData.peek(stack).contains(TAG_KIND);
+    }
+
+    /** 卡面 kind 读（非 fork 卡/未知值=null）。 */
+    @Nullable
+    public static String kindOf(@Nullable ItemStack stack) {
+        if (!isForkCard(stack)) {
+            return null;
+        }
+        String kind = ItemData.peek(stack).getString(TAG_KIND);
+        return KIND_OTC.equals(kind) || KIND_PRECOOK.equals(kind) ? kind : null;
+    }
+
+    /** 卡面父单号读（OTC 卡=非空串；预制卡/非卡=空串）。 */
+    public static String parentOf(ItemStack stack) {
+        return ItemData.peek(stack).getString(TAG_PARENT);
+    }
+
+    /** 卡面子单 UUID 读（缺键=null——撤卡 cancel/心跳探针面）。 */
+    @Nullable
+    public static UUID childIdOf(ItemStack stack) {
+        CompoundTag tag = ItemData.peek(stack);
+        return tag.hasUUID(ORDER_ID_TAG) ? tag.getUUID(ORDER_ID_TAG) : null;
+    }
+
+    /** 卡面执行位在否（OTC 卡幂等刷新臂判据）。 */
+    public static boolean hasExec(ItemStack stack) {
+        return ItemData.peek(stack).contains(TAG_EXEC, CompoundTag.TAG_LONG);
+    }
+
+    public static long execOf(ItemStack stack) {
+        return ItemData.peek(stack).getLong(TAG_EXEC);
+    }
+
+    /** 子单号确定性派生（单菜=原单号直派生；多菜=单号+"#"+菜 id——见类注）。 */
+    public static UUID deriveChildId(String parentOrderId, boolean multiDish, @Nullable String dishId) {
+        return multiDish
+                ? OrderPaperPort.requestSource(parentOrderId + "#" + dishId)
+                : OrderPaperPort.requestSource(parentOrderId);
+    }
+
+    // ============ 卡构造 ============
+
+    /**
+     * OTC 捕获卡构造：格 0=操作台区卡（ledger 全量 COUNTERTOP pos）+格 1=指南（立牌桥
+     * 查表所得 CookingGuideItem 栈）+count=份数+order_id=子单号。null=指南面非法
+     * （调用方 captureExec 拒绝臂）。
+     */
+    @Nullable
+    public static ItemStack buildOtcCard(UUID childId, String parentOrderId, long execPosLong,
+                                         ItemStack guide, List<Long> countertopPosLongs, int count) {
+        return buildCard(KIND_OTC, childId, parentOrderId, execPosLong, guide, countertopPosLongs, count);
+    }
+
+    /** 预制快照卡构造（圈末巡检产单；无父单号/执行位——对账排除面识别互补）。 */
+    @Nullable
+    public static ItemStack buildPrecookCard(UUID childId, ItemStack guide,
+                                             List<Long> fridgePosLongs, int count) {
+        return buildCard(KIND_PRECOOK, childId, null, null, guide, fridgePosLongs, count);
+    }
+
+    @Nullable
+    private static ItemStack buildCard(String kind, UUID childId, @Nullable String parentOrderId,
+                                       @Nullable Long execPosLong, ItemStack guide,
+                                       List<Long> zonePosLongs, int count) {
+        if (!(guide.getItem() instanceof CookingGuideItem) || CookingGuideItem.getRecipeRoot(guide).isEmpty()) {
+            // 错误必须响（调用方各节流拒绝臂；此处防御臂再响一声）
+            LOGGER.warn("[mrb] 补货卡构造拒绝（格 1 非带配方烹饪指南）");
+            return null;
+        }
+        ItemStack stack = new ItemStack(ModItems.RESTOCK_ORDER.get());
+        ItemStackHandler inventory = new ItemStackHandler(2);
+        PointsetZone zone = new PointsetZone();
+        for (Long posLong : zonePosLongs) {
+            zone.add(BlockPos.of(posLong));
+        }
+        ItemStack zoneCard = new ItemStack(ModItems.POINTSET_ZONE_DEFINITION.get());
+        ZoneDefinitionItem.setZone(zoneCard, zone);
+        inventory.setStackInSlot(RestockOrderItem.SLOT_ZONE, zoneCard);
+        inventory.setStackInSlot(RestockOrderItem.SLOT_RECIPE, guide.copy());
+        RestockOrderItem.setInventory(stack, inventory);
+        RestockOrderItem.setCount(stack, count);
+        CompoundTag tag = ItemData.get(stack);
+        tag.putUUID(ORDER_ID_TAG, childId);
+        tag.putString(TAG_KIND, kind);
+        if (parentOrderId != null) {
+            tag.putString(TAG_PARENT, parentOrderId);
+        }
+        if (execPosLong != null) {
+            tag.putLong(TAG_EXEC, execPosLong);
+        }
+        ItemData.save(stack, tag);
+        return stack;
+    }
+
+    /**
+     * 指南成品菜 id 读（立牌桥查表判据——recipe_root ingredient 首样品注册键；无配方/空
+     * ingredient=null）。RestockOrderItem.getTarget 同构面（:109-127 实证）但 target 只回
+     * 栈，此处直接判 id 免建栈。
+     */
+    @Nullable
+    public static String guideOutputId(ItemStack guide) {
+        Ingredient ingredient = CookingGuideItem.getRecipeIngredient(guide);
+        ItemStack[] items = ingredient == null ? new ItemStack[0] : ingredient.getItems();
+        return items.length > 0 ? BuiltInRegistries.ITEM.getKey(items[0].getItem()).toString() : null;
+    }
+
+    /**
+     * 卡面成品菜 id 读（预制盘点/日志自证——格 1 指南成品判据；读不出=null）。读面走
+     * {@link RestockOrderItem#getInventory} 重建 handler（上游公开 API，无直写面）。
+     */
+    @Nullable
+    public static String cardTargetId(ItemStack card) {
+        ItemStack guide = RestockOrderItem.getInventory(card).getStackInSlot(RestockOrderItem.SLOT_RECIPE);
+        return guide.isEmpty() ? null : guideOutputId(guide);
+    }
+
+    // ============ 核心槽入卡/撤卡（ForkOrderProcessor.insertPaper 让位语义等价承载）============
+
+    /**
+     * 补货卡入核心空槽。垫底语义 OTC 先行（机制 6 用户裁「预制饿死=设计意图」）：OTC 卡
+     * 无空槽时让位一张 <b>fork 预制卡</b> 原位替换（预制=可再生态，下圈巡检自动补产）；
+     * 玩家原生卡（无 fork 标记）不可剥夺。预制卡无空槽=节流 WARN 滞留核心外（退役前
+     * 原行为不变）。
+     */
+    static boolean insertCard(ServerLevel level, RestaurantCoreBlockEntity core, ItemStack card) {
+        var inventory = core.getInventory();
+        for (int i = 0; i < inventory.getSlots(); i++) {
+            if (inventory.getStackInSlot(i).isEmpty()) {
+                inventory.setStackInSlot(i, card); // onContentsChanged→core.setChanged（前置匿名 handler）
+                LOGGER.info("[mrb] 补货卡入核心槽 {}（kind={}）：子单={} parent={}", i,
+                        kindOf(card), childIdOf(card), parentOf(card));
+                return true;
+            }
+        }
+        if (KIND_OTC.equals(kindOf(card))) {
+            for (int i = 0; i < inventory.getSlots(); i++) {
+                ItemStack current = inventory.getStackInSlot(i);
+                if (KIND_PRECOOK.equals(kindOf(current))) {
+                    inventory.setStackInSlot(i, card); // 原位替换（onContentsChanged→core.setChanged）
+                    LOGGER.info("[mrb] OTC 捕获卡让位预制卡入核心槽 {}：parent={} 让位子单={}",
+                            i, parentOf(card), childIdOf(current));
+                    return true;
+                }
+            }
+        }
+        warnThrottled(level, core.getBlockPos().asLong(), "card-slot-full",
+                "核心槽满补货卡滞留（OTC 捕获卡优先占用语义）：parent={}", parentOf(card));
+        return false;
+    }
+
+    /**
+     * 撤 OTC 父单号名下全部 fork 卡（撤纸锚单源=OrderTranslator.withdrawForMachine 调入）：
+     * 逐卡摘除+逐卡子单号双 Bus cancel 在途（幂等：卡不在=零动作）。返回摘除数。
+     */
+    static int withdrawCardsForParent(ServerLevel level, RestaurantCoreBlockEntity core, String parentOrderId) {
+        int removed = 0;
+        var inventory = core.getInventory();
+        for (int i = 0; i < inventory.getSlots(); i++) {
+            ItemStack card = inventory.getStackInSlot(i);
+            if (!KIND_OTC.equals(kindOf(card)) || !parentOrderId.equals(parentOf(card))) {
+                continue;
+            }
+            inventory.setStackInSlot(i, ItemStack.EMPTY);
+            removed++;
+            UUID childId = childIdOf(card);
+            if (childId != null) {
+                cancelBoth(level, core, childId);
+            }
+        }
+        if (removed > 0) {
+            core.setChanged();
+        }
+        return removed;
+    }
+
+    /** 预制卡核销（圈末巡检履约完成臂——摘卡+cancel 在途）。 */
+    static void retirePrecookCard(ServerLevel level, RestaurantCoreBlockEntity core, int slot, ItemStack card) {
+        core.getInventory().setStackInSlot(slot, ItemStack.EMPTY);
+        core.setChanged();
+        UUID childId = childIdOf(card);
+        if (childId != null) {
+            cancelBoth(level, core, childId);
+        }
+        LOGGER.info("[mrb] 预制卡履约核销（缺口归零）：子单={} dish={}",
+                childId, safeTargetId(card));
+    }
+
+    /**
+     * 双 Bus cancel（restaurant 键取核心店；店关窗 null=跳过 cancel 只摘卡——撤纸
+     * F-8299「restaurant==null 仅闸 cancel 腿」同族口径）。
+     */
+    private static void cancelBoth(ServerLevel level, RestaurantCoreBlockEntity core, UUID source) {
+        RestaurantKey restaurant = core.getRestaurant();
+        if (restaurant == null) {
+            return;
+        }
+        CookingRequestBus.getInstance(level).cancel(restaurant.uuid(), source);
+        ServingRequestBus.getInstance(level).cancel(restaurant.uuid(), source);
+    }
+
+    /** 本店某子单号在途份数（预制核销闸——Cooking 根数+绑定送达已取数+Serving 请求量，inflight 汇总同构）。 */
+    private static int inflightCount(ServerLevel level, RestaurantKey restaurant, UUID source) {
+        int total = 0;
+        RequestPool<CookingRequest> cooking = CookingRequestBus.getInstance(level).pool(restaurant.uuid());
+        if (cooking != null) {
+            for (RequestPool<CookingRequest>.Entry entry : cooking.getEntries()) {
+                CookingRequest request = (CookingRequest) entry.getRequest();
+                if (source.equals(request.source)) {
+                    total += request.root.getCount();
+                    if (request.boundRequest != null) {
+                        for (ServingRequest.Source served : request.boundRequest.sources) {
+                            total += served.count();
+                        }
+                    }
+                }
+            }
+        }
+        RequestPool<ServingRequest> serving = ServingRequestBus.getInstance(level).pool(restaurant.uuid());
+        if (serving != null) {
+            for (RequestPool<ServingRequest>.Entry entry : serving.getEntries()) {
+                ServingRequest request = (ServingRequest) entry.getRequest();
+                if (source.equals(request.source)) {
+                    total += request.count;
+                }
+            }
+        }
+        return total;
+    }
+
+    // ============ 圈末巡检（机制 6；LedgerReconciler.finishCircle 接缝调入——四职单点纪律）============
+
+    /**
+     * 预制补货圈末巡检（退役前 ForkOrderProcessor.precookAudit 补货卡等价承载）：
+     * ①在卡盘点（缺口归零=N−存量−在途≤0→核销摘卡+cancel；坏卡观测待清理）；②缺口产单
+     * （快照卡：区=冰箱位集，count=缺口；并发度 1=同菜在卡即跳过；指南=立牌桥查表，
+     * 无指南=节流 WARN 跳过——立牌放指南后下圈自动补产）。垫底=insertCard 让位臂承载
+     * （OTC 先行），本面零额外闸。
+     */
+    public static void precookAudit(ServerLevel level, RestaurantCoreBlockEntity core,
+                                    OrderMachineBlockEntity machine, ShopLedger ledger) {
+        PrecookTargets targets = machine.getData(ModAttachments.PRECOOK_TARGETS);
+        if (targets.size() == 0 || core.getRestaurant() == null) {
+            return;
+        }
+        String fridgeKey = OtcStorage.ShopBlockKind.REFRIGERATOR.ledgerKey();
+        List<Long> fridgePosLongs = ledger.positionsOfKind(fridgeKey);
+        Set<String> stockedDishes = new HashSet<>();
+        // ①在卡盘点（kind=precook 逐卡核销/占菜记账）
+        var inventory = core.getInventory();
+        for (int i = 0; i < inventory.getSlots(); i++) {
+            ItemStack card = inventory.getStackInSlot(i);
+            if (!KIND_PRECOOK.equals(kindOf(card))) {
+                continue;
+            }
+            String dishId = cardTargetId(card);
+            if (dishId == null) {
+                // 坏卡（指南面读不出菜）占槽——观测面待玩家/拆机清理（F-8298 同族口径）
+                warnThrottled(level, core.getBlockPos().asLong(), "precook-bad-card",
+                        "预制卡指南面菜 id 读不出（坏卡占槽无自动清理，待玩家/拆机清理）：slot={}", i);
+                continue;
+            }
+            UUID childId = childIdOf(card);
+            int n = targets.precookNOf(dishId);
+            int stock = ledger.countOfKind(fridgeKey, dishId);
+            int inflight = childId == null ? 0
+                    : inflightCount(level, core.getRestaurant(), childId);
+            Map<String, Integer> gaps = OrderPaperPort.gap(Map.of(dishId, n),
+                    foodId -> stock,
+                    Map.of(dishId, inflight));
+            if (gaps.isEmpty() || n <= 0) {
+                retirePrecookCard(level, core, i, card);
+            } else {
+                stockedDishes.add(dishId);
+            }
+        }
+        // ②缺口产单（快照卡；产后不随库存浮动——核销由下圈盘点臂承接）
+        for (Map.Entry<String, Integer> target : targets.entries()) {
+            if (target.getValue() <= 0 || stockedDishes.contains(target.getKey())) {
+                continue;
+            }
+            Map<String, Integer> gaps = OrderPaperPort.gap(Map.of(target.getKey(), target.getValue()),
+                    foodId -> ledger.countOfKind(fridgeKey, foodId),
+                    Map.of());
+            if (gaps.isEmpty()) {
+                continue;
+            }
+            ItemStack guide = OtcBoardBridge.findGuideForDish(level, machine, target.getKey());
+            if (guide == null) {
+                warnThrottled(level, core.getBlockPos().asLong(), "precook-no-guide",
+                        "预制菜无立牌指南（无法装载菜谱卡，本菜本圈跳过；立牌放指南后下圈自动补产）：dish={}",
+                        target.getKey());
+                continue;
+            }
+            ItemStack card = buildPrecookCard(UUID.randomUUID(), guide, fridgePosLongs,
+                    gaps.get(target.getKey()));
+            if (card != null) {
+                insertCard(level, core, card);
+            }
+        }
+    }
+
+    /** 日志用菜 id（null 安全）。 */
+    private static String safeTargetId(ItemStack card) {
+        String id = cardTargetId(card);
+        return id == null ? "?" : id;
+    }
+
+    private static void warnThrottled(ServerLevel level, long posLong, String cause, String format, Object... args) {
+        String key = RuntimeState.shopKey(level.dimension().location().toString(), posLong) + "|card|" + cause;
+        if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
+            LOGGER.warn("[mrb] " + format, args);
+        }
+    }
+}

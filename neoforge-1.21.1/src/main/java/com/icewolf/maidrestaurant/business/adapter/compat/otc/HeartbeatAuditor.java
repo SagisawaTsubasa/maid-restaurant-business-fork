@@ -7,6 +7,7 @@ import com.icewolf.maidrestaurant.business.adapter.block.OrderClipBlockEntity;
 import com.icewolf.maidrestaurant.business.adapter.ledger.LedgerEventRouter;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity;
+import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -17,39 +18,37 @@ import org.slf4j.LoggerFactory;
 
 /**
  * 心跳对账（wiki 0.5.4 机制 2 失败收尾段 ⑭定案——核心心跳第四职；RestaurantCoreTick 100t
- * 周期对每张在册配对纸查对应 OTC 订单的存在性与状态，订单消失或已到时=终态失败收尾）。
+ * 周期对每张在册 OTC 捕获补货卡查对应 OTC 订单的存在性与状态，订单消失或已到时=终态失败
+ * 收尾。机制 2 B 方案重写：对账锚=核心槽 fork 补货卡（{@code TAG_KIND=otc}——父单号+
+ * 执行位卡面自带，{@link OtcRestockCards} 类注）；预制卡（kind=precook）不属 OTC 对账面
+ * （幂等键=自生成 UUID 不属 OTC 订单表，归圈末巡检核销面，<b>必须排除</b>否则每拍误判
+ * 消失全灭）。
  *
- * <p>对账面（配对纸驱动）：核心槽内带执行位的 fork 配对纸（{@code spec.hasExec()}=OTC 捕获
- * 面——预制纸无执行位，幂等键=自生成 UUID 不属 OTC 订单表，归圈末巡检核销面，<b>必须排除</b>
- * 否则每拍误判消失全灭）。探针={@link #probeOtcOrder}：先查执行位（操作台全槽/挂单夹 content
- * ——捕获时点纸所在地=定位链语义，orderId 精确匹配），纸在=ALIVE/到时（isOtcPaperExpired
- * 单源=EXPIRED）；再查配对打单机槽（玩家搬回机槽兜底面）；两处皆无=消失（GONE）。执行位区块
- * 未载=ALIVE（宁误活不误杀——钱面保守：unloaded 不可证伪即不终态）。</p>
+ * <p>探针={@link #probeOtcOrder}：先查执行位（操作台全槽/挂单夹 content——捕获时点纸所在
+ * 地=定位链语义，orderId 精确匹配），纸在=ALIVE/到时（isOtcPaperExpired 单源=EXPIRED）；
+ * 再查配对打单机槽（玩家搬回机槽兜底面）；两处皆无=消失（GONE）。执行位区块未载=ALIVE
+ * （宁误活不误杀——钱面保守：unloaded 不可证伪即不终态）。</p>
  *
- * <p>终态失败收尾链（⑭修订=F-8297/8299/8300/8305 一处收口，WP4p-fix 批）：撤配对纸
- * （{@link OrderTranslator#withdrawForMachine}——fork 自产记账品直接销毁+cancel 双 Bus
+ * <p>终态失败收尾链（⑭修订=F-8297/8299/8300/8305 一处收口，WP4p-fix 批）：撤补货卡
+ * （{@link OrderTranslator#withdrawForMachine}——同父单号卡全摘+逐卡子单号 cancel 双 Bus
  * 在途；返回值捕获，失败=节流 WARN 下拍重试非静默）。<b>退款腿除名</b>：本臂不做资金动作
  * ——买家退款归托管台账超时扫描主锚（scanExpired 按条目维钟 expiryTick 到点幂等全/半退，
- * escrow expiry=订单纸 ExpiryTick 恒等对齐——退款时点承诺收缩为「纸面 expiryTick」，
- * 「消失单早退面」承诺撤销=R21 文书面随批改写非静默缩水；双入口幂等不双退款形态不变，
- * 撤纸后纸面死亡→扫描到点必达）。过期纸处置腿=DisposeOrderTask（女仆送森罗垃圾桶——
- * OTC 纸不由 fork 直删，本臂只撤 fork 侧——从此与代码一致，F-8305）；ledger
- * ORDER_EXPIRED 清账仍归事件主锚（OrderLifecycleApi——本臂不做账面动作，与 Router
- * 「本钩不做资金动作」口径一致）。GONE 疑因漂移观测=type-drift WARN（F-8309 观测腿）。</p>
+ * escrow expiry=订单纸 ExpiryTick 恒等对齐）。过期纸处置腿=DisposeOrderTask（女仆送森罗
+ * 垃圾桶——OTC 纸不由 fork 直删，本臂只撤 fork 侧）；ledger ORDER_EXPIRED 清账仍归事件
+ * 主锚（OrderLifecycleApi——本臂不做账面动作）。GONE 疑因漂移观测=type-drift WARN
+ * （F-8309/F-8310/F-8311 观测腿）。</p>
  *
- * <p>半途边缘情况（锅拆/料截胡/女仆中断）<b>不触发失败</b>——前置原生重试自愈（机制 7 池拉
- * 下一拍自补产，缺口算式读纸面重算）：本钩只对消失/到时终态，在途请求不 cancel 不退款。
- * shortcut: 纸在「执行位间搬运」的瞬态窗会被探针判 GONE 终态——真实窗=玩家从夹上/操作台
- * 取回纸（R1 验真实证；纸放回→captureExec 同键刷新→条目在册→COMPLETED 托管门拦原生完成
- * →结算走拆包 settle，「退款又得餐」套利链已随退款除名闭合）；未来搬运任务落地批仍须先刷
- * exec 再抽纸或给本钩让路窗口，&lt;何时升级&gt;=WaiterPackTask/搬运主题落地批。</p>
+ * <p>半途边缘情况（锅拆/料截胡/女仆中断）<b>不触发失败</b>——前置原生重试自愈（机制 7
+ * 池拉下一拍自补产，缺口算式读卡面重算）：本钩只对消失/到时终态，在途请求不 cancel 不
+ * 退款。shortcut: 纸在「执行位间搬运」的瞬态窗会被探针判 GONE 终态——真实窗=玩家从夹上/
+ * 操作台取回纸（R1 验真实证；纸放回→captureExec 同子单刷 exec→条目在册→COMPLETED 托管
+ * 门拦原生完成→结算走拆包 settle），未来搬运任务落地批仍须先刷 exec 再抽纸或给本钩让路
+ * 窗口，<何时升级>=搬运主题落地批。</p>
  *
- * <p>形态=静态无状态（每店每拍独立求值）；入口=RestaurantCoreTickMixin 第四职（同一注入点
- * ——禁另开 tick 钩，R2-fixb 复合闸纪律）；节拍=mixin 相位错峰时间 {@code % 100}（与配对职
- * 同相位源）；配对总开关门=getPersistentData TAG_OTC_PAIRED 常量读（R18 键面——字符串字面量
- * 单源钉P4 约束）；护栏=LedgerEventRouter.entryGuard（Throwable 兜底节流 ERROR，本职失败
- * 不炸宿主 tick 不碍余职）。javadoc 头四职口径=wiki 0.5.8 结构树「核心心跳四职=配对+心跳
- * 对账 100t+600t 校对+圈末巡检」。</p>
+ * <p>形态=静态无状态（每店每拍独立求值）；入口=RestaurantCoreTickMixin 第四职（同一注入
+ * 点——禁另开 tick 钩）；节拍=mixin 相位错峰时间 {@code % 100}；配对总开关门=getPersistentData
+ * TAG_OTC_PAIRED 常量读（R18 键面）；护栏=LedgerEventRouter.entryGuard（Throwable 兜底节流
+ * ERROR，本职失败不炸宿主 tick 不碍余职）。</p>
  */
 public final class HeartbeatAuditor {
 
@@ -63,6 +62,10 @@ public final class HeartbeatAuditor {
     /** 探针三态（ALIVE=订单在且未到时；EXPIRED=纸在但已到时；GONE=两定位面皆无纸）。 */
     private enum Probe {
         ALIVE, EXPIRED, GONE
+    }
+
+    /** 在册卡面单（对账驱动件：父单号+执行位+子单号）。 */
+    private record CardSpec(String parentOrderId, long execPosLong, @Nullable UUID childId) {
     }
 
     private HeartbeatAuditor() {
@@ -83,7 +86,7 @@ public final class HeartbeatAuditor {
                 () -> auditCore(level, core));
     }
 
-    /** 对账执行体（护栏内）：配对纸逐张探针，终态臂=撤纸+cancel（退款归托管台账到期扫描主锚——F-8297 族收口）。 */
+    /** 对账执行体（护栏内）：OTC 捕获卡逐张探针，终态臂=撤卡+cancel（退款归托管台账到期扫描主锚）。 */
     private static void auditCore(ServerLevel level, RestaurantCoreBlockEntity core) {
         OrderMachineBlockEntity machine = OtcPairing.pairedMachineOf(level, core);
         if (machine == null) {
@@ -94,23 +97,21 @@ public final class HeartbeatAuditor {
         }
         var inventory = core.getInventory();
         for (int i = 0; i < inventory.getSlots(); i++) {
-            ItemStack paper = inventory.getStackInSlot(i);
-            if (!(paper.getItem() instanceof ForkOrderPaper)) {
+            ItemStack card = inventory.getStackInSlot(i);
+            if (!OtcRestockCards.KIND_OTC.equals(OtcRestockCards.kindOf(card))) {
+                continue; // 预制卡/玩家原生卡/空=不属 OTC 对账面（静默保持——语义正确）
+            }
+            String parentOrderId = OtcRestockCards.parentOf(card);
+            if (parentOrderId.isEmpty() || !OtcRestockCards.hasExec(card)) {
+                // 坏卡（OTC 卡缺父单号/执行位=写入面漂移嫌疑）占槽无自动清理——WARN 观测禁静默跳过
+                //（F-8298/F-8302 同族口径：稳定键 slot 只进消息体）
+                warnThrottled(level, core.getBlockPos().asLong(), "audit-bad-card",
+                        "心跳对账坏补货卡（OTC 卡缺父单号/执行位）占槽无自动清理，待玩家/拆机清理：子单={} slot={} core={}",
+                        OtcRestockCards.childIdOf(card), i, core.getBlockPos().toShortString());
                 continue;
             }
-            ForkOrderPaper.PaperSpec spec = ForkOrderPaper.readSpec(paper, level.getGameTime());
-            if (spec == null) {
-                // F-8298 拆臂：坏纸（解析失败≠预制纸）占槽无自动清理（EXPIRED 臂/圈末巡检核销/
-                // 让位臂三兜底全部跳过 spec==null），待玩家/拆机清理——WARN 观测禁静默跳过
-                //（违 readSpec WARN 契约，F-8249 同族；稳定键 slot 只进消息体=F-8302 键纪律）
-                warnThrottled(level, core.getBlockPos().asLong(), "audit-bad-paper",
-                        "心跳对账坏配对纸（规格解析失败）占槽无自动清理，待玩家/拆机清理：orderId={} slot={} core={}",
-                        ForkOrderPaper.orderIdOf(paper), i, core.getBlockPos().toShortString());
-                continue;
-            }
-            if (!spec.hasExec()) {
-                continue; // 预制纸不属 OTC 对账面（幂等键=自生成 UUID，归圈末巡检核销）——静默保持（预制纸语义正确）
-            }
+            CardSpec spec = new CardSpec(parentOrderId, OtcRestockCards.execOf(card),
+                    OtcRestockCards.childIdOf(card));
             Probe probe = probeOtcOrder(level, machine, spec);
             if (probe == Probe.ALIVE) {
                 continue;
@@ -120,22 +121,20 @@ public final class HeartbeatAuditor {
                     if (OrderTranslator.isOtcTypeDriftSuspect(slot)) {
                         warnThrottled(level, core.getBlockPos().asLong(), "type-drift",
                                 "GONE 疑因 OTC 类型面漂移（机槽纸形栈非 OTC 纸类，配对/处置判据已跳过）：orderId={} core={}",
-                                spec.orderId(), core.getBlockPos());
+                                spec.parentOrderId(), core.getBlockPos());
                         break;
                     }
                 }
                 // F-8310 随批清偿（WP9-fix）：执行位漂移观测补面——GONE 主因=执行位纸被类型闸
-                // 滤掉（probeOtcOrder 执行位面 matchesOrderId 先过 isOtcOrderPaper），机槽观测
-                // 面与之几乎互斥（机槽空而漂移纸停执行位=观测静默）。GONE 前提=执行位区块已载
-                // （probeOtcOrder unloaded=ALIVE 早退），此处直查 BE 无同步载入面；同键
-                // type-drift 节流（同店共窗折叠，首条必响）
+                // 滤掉。GONE 前提=执行位区块已载（probeOtcOrder unloaded=ALIVE 早退），此处直查
+                // BE 无同步载入面；同键 type-drift 节流（同店共窗折叠，首条必响）
                 BlockPos execPos = BlockPos.of(spec.execPosLong());
                 if (level.getBlockEntity(execPos) instanceof TakeoutBoxBlockEntity execCounter) {
                     for (ItemStack slot : execCounter.getItems()) {
                         if (OrderTranslator.isOtcTypeDriftSuspect(slot)) {
                             warnThrottled(level, core.getBlockPos().asLong(), "type-drift",
                                     "GONE 疑因 OTC 类型面漂移（执行位操作台纸形栈非 OTC 纸类，配对/处置判据已跳过）：orderId={} core={}",
-                                    spec.orderId(), core.getBlockPos());
+                                    spec.parentOrderId(), core.getBlockPos());
                             break;
                         }
                     }
@@ -143,20 +142,20 @@ public final class HeartbeatAuditor {
                         && OrderTranslator.isOtcTypeDriftSuspect(execClip.content())) {
                     warnThrottled(level, core.getBlockPos().asLong(), "type-drift",
                             "GONE 疑因 OTC 类型面漂移（执行位挂单夹纸形栈非 OTC 纸类，配对/处置判据已跳过）：orderId={} core={}",
-                            spec.orderId(), core.getBlockPos());
+                            spec.parentOrderId(), core.getBlockPos());
                 }
             }
-            // 终态失败收尾链（⑭修订）：撤配对纸（直接销毁+cancel 双 Bus，返回值捕获——失败
-            // 下拍重试非静默）；退款归托管台账到期扫描主锚（本臂零资金动作——F-8297 GONE 首拍
-            // 退款套利窗/F-8299 退款不等撤纸/F-8300 跨维退款/F-8305 类注矛盾一处收口）
-            if (!OrderTranslator.withdrawForMachine(level, machine, spec.orderId())) {
+            // 终态失败收尾链（⑭修订）：撤补货卡（同父单号全摘+逐卡子单 cancel，返回值捕获——
+            // 失败下拍重试非静默）；退款归托管台账到期扫描主锚（本臂零资金动作——F-8297/8299/
+            // 8300/8305 收口）
+            if (!OrderTranslator.withdrawForMachine(level, machine, spec.parentOrderId())) {
                 warnThrottled(level, core.getBlockPos().asLong(), "audit-withdraw-failed",
-                        "心跳对账撤纸失败（店关窗/拓扑瞬态），下拍重试（退款归托管到期扫描）：orderId={} core={}",
-                        spec.orderId(), core.getBlockPos());
+                        "心跳对账撤卡失败（店关窗/拓扑瞬态），下拍重试（退款归托管到期扫描）：orderId={} core={}",
+                        spec.parentOrderId(), core.getBlockPos());
                 continue;
             }
-            LOGGER.info("[mrb] 心跳对账终态撤纸收尾（退款由托管台账到期扫描承接）：orderId={} probe={} core={} machine={}",
-                    spec.orderId(), probe, core.getBlockPos().toShortString(),
+            LOGGER.info("[mrb] 心跳对账终态撤卡收尾（退款由托管台账到期扫描承接）：orderId={} probe={} core={} machine={}",
+                    spec.parentOrderId(), probe, core.getBlockPos().toShortString(),
                     machine.getBlockPos().toShortString());
         }
     }
@@ -167,10 +166,10 @@ public final class HeartbeatAuditor {
      * ALIVE（宁误活不误杀——钱面保守，unloaded 不可证伪即不终态）。
      */
     private static Probe probeOtcOrder(ServerLevel level, OrderMachineBlockEntity machine,
-                                       ForkOrderPaper.PaperSpec spec) {
+                                       CardSpec spec) {
         BlockPos execPos = BlockPos.of(spec.execPosLong());
         if (level.isLoaded(execPos)) {
-            ItemStack found = findPaperAtExec(level, execPos, spec.orderId());
+            ItemStack found = findPaperAtExec(level, execPos, spec.parentOrderId());
             if (!found.isEmpty()) {
                 return isExpired(found, level) ? Probe.EXPIRED : Probe.ALIVE;
             }
@@ -178,7 +177,7 @@ public final class HeartbeatAuditor {
             return Probe.ALIVE; // 执行位不可达=保守不终态（重试语义，非静默——下拍重探）
         }
         for (ItemStack slot : machine.getItems()) {
-            if (matchesOrderId(slot, spec.orderId())) {
+            if (matchesOrderId(slot, spec.parentOrderId())) {
                 return isExpired(slot, level) ? Probe.EXPIRED : Probe.ALIVE;
             }
         }

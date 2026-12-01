@@ -1,6 +1,6 @@
 {
-  "item.maid_restaurant_business.fork_order_paper": "配对纸",
   "gui.maid_restaurant_business.collect_bar": "收取：可领 %s",
+  "subtitle.maid_restaurant_business.closing_bell": "关店铃",
   "gui.maid_restaurant_business.collect_bar_loading": "收取：查询中...",
   "message.business.order.placed": "下单成功，共消费 %1$s 元，请等待出餐",
   "message.business.order.not_enough_money": "余额不足，本次需 %1$s 元",

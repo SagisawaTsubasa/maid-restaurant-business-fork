@@ -12,8 +12,8 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  * 创造模式页签注册（V5.0 注入形态——组合根装配面之一）。
  *
  * <p>V5 页签 WP7 已落位（2026-11-30）：icon=速递站（V4.1 用菜单物品——⑨菜单隐藏不注册，
- * 换自有方块面）；条目=速递站/排班表/挂单夹三 BlockItem（配对纸 ForkOrderPaper 不入玩家手
- * =不进页签）。WP1 空管=零条目=游戏内不出现空页签（刻意形态，非缺漏）。</p>
+ * 换自有方块面）；条目=速递站/排班表/挂单夹三 BlockItem（fork 自产物物品零注册面——
+ * B 方案生成物=前置原生补货卡，WP10 起）。WP1 空管=零条目=游戏内不出现空页签（刻意形态，非缺漏）。</p>
  */
 public final class ModCreativeTabs {
 
