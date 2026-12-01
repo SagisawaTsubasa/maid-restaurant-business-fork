@@ -483,15 +483,18 @@ public class WaiterPackTask extends MaidCheckRateTask {
 
     // ============ 识别与定位（单源面）============
 
-    /** 铃单袋判定（R18 单源：托管条目在册=isActivePackage——原生袋零误拦；标记键非门；
-     * T6 物品面门=TakeoutBagItem 类型判定单点落位本判据（订单纸同键同活动态可冒充袋过闸
-     * ——F-8265；字面单点性=PIN-TYPE-GATE ×1 约束，javadoc 不复写）。 */
+    /** 铃单袋物品面门谓词（T6/F-8265：TakeoutBagItem 类型判定单点落位本谓词——订单纸
+     * 同键同活动态可冒充袋过闸=F-8265 纸冒充面 rationale；字面单点性=PIN-TYPE-GATE ×1
+     * 约束，javadoc 不复写）。 */
+    private static boolean isBellBagItem(ItemStack stack) {
+        return !stack.isEmpty() && stack.getItem() instanceof TakeoutBagItem;
+    }
+
+    /** 铃单袋判定（R18 单源：物品面门=isBellBagItem 谓词——原生袋零误拦；标记键非门；
+     * 托管条目在册=isActivePackage。 */
     private static boolean isBellBag(ServerLevel level, ItemStack stack) {
-        if (stack.isEmpty()) {
+        if (!isBellBagItem(stack)) {
             return false;
-        }
-        if (!(stack.getItem() instanceof TakeoutBagItem)) {
-            return false; // T6/F-8265：物品面门——纸类堆叠虽复制同键 NBT 亦拒
         }
         CompoundTag nbt = DataCompat.copy(stack);
         if (nbt == null) {
@@ -530,11 +533,10 @@ public class WaiterPackTask extends MaidCheckRateTask {
     /**
      * 失效铃单袋退出（T3/F-8260）：持袋而托管条目已不在册（isActivePackage false——超时
      * 退款已闭环）时袋永留背包=PACK 腿实质死亡态，本腿 popResource 清出（世界掉落可捡回）
-     * +节流 WARN 留痕。判据=OrderId 非空+order_machine.dimension 非空+托管条目非活动
-     * （isActivePackage=false——条目已删/machineDim 失配/pending·SETTLED 非活动态均清出）；
-     * 本腿无物品面判定（判据=OrderId+dim 键面+托管活动态；误清面=OrderId+dim 同构 NBT
-     * 且条目非活动的物品手塞边角——含过期 fork 纸，清出=世界掉落可捡回+WARN 留痕，登记不修）。
-     * shortcut: 精确物品面闭环需托管历史登记面，挂 WP6'。
+     * +节流 WARN 留痕。清出面=T6 物品面门（isBellBagItem）后残余——「TakeoutBagItem 且带
+     * OrderId+order_machine.dimension 且托管条目非活动」=本腿职责（isActivePackage=false
+     * ——条目已删/machineDim 失配/pending·SETTLED 非活动态均清出）；原「OrderId+dim 同构
+     * NBT 物品手塞边角误清面」已由物品面门消掉（R2-fix T1/F-8312，登记随门清偿）。
      */
     private void dropDeadBellBag(ServerLevel level, EntityMaid maid, @Nullable IItemHandler inv) {
         if (inv == null) {
@@ -542,6 +544,9 @@ public class WaiterPackTask extends MaidCheckRateTask {
         }
         for (int slot = 0; slot < inv.getSlots(); slot++) {
             ItemStack stack = inv.getStackInSlot(slot);
+            if (!isBellBagItem(stack)) {
+                continue; // T6/F-8312 物品面门——非袋物品零 NBT 读零误清
+            }
             CompoundTag nbt = DataCompat.copy(stack);
             if (nbt == null) {
                 continue;

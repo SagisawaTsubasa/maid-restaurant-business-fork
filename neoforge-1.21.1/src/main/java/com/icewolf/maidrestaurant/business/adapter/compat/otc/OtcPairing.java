@@ -111,8 +111,9 @@ public final class OtcPairing {
     /**
      * 机器→核心反查锁定判据谓词（WP9-fix T-A/F-8314 判据收紧单源）：core 非空且「锁机位=
      * 本机位」判等——pairedMachinePos 单源组合（布尔+TAG_LONG 双键校验在其内），谓词零
-     * 新增状态。消费面=四机器→核心反查点（OtcFaces 归属/SettlementGateway 截断门/
-     * OrderTranslator 捕获/BellOrderRedirect matches 臂——R18 禁判据表达式四处复制）；
+     * 新增状态。消费面=六点——四机器→核心反查点（OtcFaces 归属/SettlementGateway 截断门/
+     * OrderTranslator 捕获/BellOrderRedirect matches 臂）+同文件两点（wingCoreOf 锁定优先
+     * 臂/claimedByOtherCore 互斥闸，R2-fix T2/F-8323 收编——R18 禁判据表达式复制）；
      * 旧档布尔 true 无机位键（pairedMachinePos null）=不判等，防任意翼邻机冒充锁定机；
      * 判据收紧后误配对面从「误 match」变「不 match」，不 match 去向各消费点既有响面承接。
      */
@@ -160,8 +161,7 @@ public final class OtcPairing {
             if (any == null) {
                 any = core;
             }
-            if (locked == null && core.getPersistentData().getBoolean(TAG_OTC_PAIRED)
-                    && machinePos.equals(pairedMachinePos(core))) {
+            if (locked == null && isLockedPairing(core, machinePos)) {
                 locked = core;
             }
         }
@@ -292,8 +292,7 @@ public final class OtcPairing {
                 continue;
             }
             if (level.getBlockEntity(neighbor) instanceof RestaurantCoreBlockEntity other
-                    && other.getPersistentData().getBoolean(TAG_OTC_PAIRED)
-                    && machinePos.equals(pairedMachinePos(other))) {
+                    && isLockedPairing(other, machinePos)) {
                 return true;
             }
         }
