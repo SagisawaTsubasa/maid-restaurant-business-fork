@@ -1,5 +1,6 @@
 package com.icewolf.maidrestaurant.business.adapter.block;
 
+import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
 import com.icewolf.maidrestaurant.business.adapter.menu.ScheduleBoardMenu;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModBlockEntities;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModMenuTypes;
@@ -149,11 +150,15 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
         this.boundMachinePos = machinePos;
         this.hasBoundMachine = true;
         this.setChanged();
+        // T1b/F-9198：绑机立即按当前时段应用（唯一调用点=tryBindNearestMachine 服务端右键臂，
+        // level 在场；force 臂无铃——不会误响下班铃）
+        checkAndUpdateMachineState(true);
     }
 
     /**
      * 绑最近打单机（T6/F-9162：chunk 级单遍扫——原「候选机逐台再全扫 33³」嵌套面消解）。
-     * 语义等价前提（码面可验）：绑定只经本方法发生→占用的排班表距其绑定机恒 ≤SCAN_RANGE_H；
+     * 语义等价前提（码面可验）：绑定只经本方法发生（T1b 解绑观察腿=tick 拆除检测非绑定路径，
+     * 解绑后再次绑定仍只经本方法）→占用的排班表距其绑定机恒 ≤SCAN_RANGE_H；
      * 候选机距本方 ≤SCAN_RANGE_H → 一切可能占用它的排班表距本方 ≤2×SCAN_RANGE_H——
      * chunk 列全高覆盖+按距过滤，收集面完备。唯一调用点=ScheduleBoardBlock 服务端右键臂
      * （useItemOn/useWithoutItem 双口同源），非 ServerLevel 不可达=return false（不另设日志）。
@@ -298,7 +303,10 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
 
     /**
      * 检查并更新打单机营业状态（0.3.0 原样全新时间段比较方案）：
-     * 全天/歇业=切换时设一次，平时不干预；白天/黑天=只在跨日出/日落相位时设一次（到休息时间响铃）。
+     * 全天/歇业=切换时设一次；白天/黑天=只在跨日出/日落相位时设一次（到休息时间响铃）。
+     * T1b：force 入口三处=setWorkSchedule（既有）+bindMachine（绑机即应用）+tick 载入首拍
+     * （lastDayPhase=-1=未应用既有瞬态标记——零新增变量）；ALL/CLOSED 臂内逻辑零改，
+     * 重复 force 由 lastMachineActive 防抖幂等短路；DAY/NIGHT 相位臂零改。
      */
     private void checkAndUpdateMachineState(boolean force) {
         if (this.level == null || this.level.isClientSide) return;
@@ -360,17 +368,39 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
 
     /**
      * 设置打单机营业状态（0.3.0 原样反射写面；失败节流 WARN 升级=错误必须响——0.3.0 静默
-     * catch 家规升级申报）。
+     * catch 家规升级申报。T1b：BE 缺位/反射探缺失两静默臂改节流 WARN；getBlockEntity 前
+     * isLoaded 闸（未载跳过，重载后相位臂自愈——F-7977 纯查询闸家族））。
      */
     private void setMachineActive(boolean active) {
         if (!this.hasBoundMachine || this.boundMachinePos == null) return;
         if (this.level == null || this.level.isClientSide) return;
 
+        // T1b 同族/F-7977 纯查询闸：未载无可设（禁主线程同步载区块），重载后相位臂自愈
+        if (!this.level.isLoaded(this.boundMachinePos)) return;
+
         BlockEntity be = this.level.getBlockEntity(this.boundMachinePos);
-        if (be == null) return;
+        if (be == null) {
+            // T1b/F-9198：静默 return 改节流 WARN（错误必须响——绑定残留/载入竞态可观测）
+            String beKey = "schedule-machine-missing|" + this.level.dimension().location()
+                    + "|" + this.worldPosition.asLong();
+            if (RuntimeState.get().shouldLog(beKey, this.level.getGameTime(), 1200L)) {
+                LOGGER.warn("[mrb] 排班表绑定机 BE 缺位（营业状态设置跳过，解绑观察腿将接管）：board={} machine={}",
+                        this.worldPosition.toShortString(), this.boundMachinePos.toShortString());
+            }
+            return;
+        }
 
         initReflection();
-        if (activeField == null) return;
+        if (activeField == null) {
+            // T1b/F-9198：静默 return 改节流 WARN（initReflection 失败已首响——重复响=可观测升级非新机制）
+            String fieldKey = "schedule-machine-field-null|" + this.level.dimension().location()
+                    + "|" + this.worldPosition.asLong();
+            if (RuntimeState.get().shouldLog(fieldKey, this.level.getGameTime(), 1200L)) {
+                LOGGER.warn("[mrb] 排班表 active 反射探不可用（营业状态设置跳过）：board={}",
+                        this.worldPosition.toShortString());
+            }
+            return;
+        }
 
         try {
             boolean current = activeField.getBoolean(be);
@@ -396,7 +426,7 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
         this.level.playSound(null, this.worldPosition, ModSounds.CLOSING_BELL.get(), SoundSource.BLOCKS, 0.8f, 1.0f);
     }
 
-    /** tick 方法（0.3.0 原样 100t 检查+全天/未绑定早退；调用点=ScheduleBoardBlock.getTicker 服务端臂）。 */
+    /** tick 方法（0.3.0 原样 100t 检查+未绑定早退；T1b：载入首拍 force 应用+解绑观察腿；调用点=ScheduleBoardBlock.getTicker 服务端臂）。 */
     public static <T extends BlockEntity> void tick(Level level, BlockPos pos, BlockState state, T blockEntity) {
         if (!(blockEntity instanceof ScheduleBoardBlockEntity board)) return;
         if (level.isClientSide) return;
@@ -407,13 +437,30 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
             if (gameTime - board.lastCheckTick < 100) return;
             board.lastCheckTick = gameTime;
 
-            // 全天模式或未绑定打单机时，完全不干预，直接返回
-            if (board.workSchedule == SCHEDULE_ALL || !board.hasBoundMachine) {
+            // 未绑定打单机时，完全不干预，直接返回
+            if (!board.hasBoundMachine) {
                 return;
             }
 
-            // 检查并更新营业状态
-            board.checkAndUpdateMachineState(false);
+            // T1b/F-9198 解绑观察腿：绑定机被拆除时解绑（可右键重绑）；isLoaded 闸——未载≠拆除
+            // （绑定保留，重载后下拍再查）；instanceof 稳定契约同 tryBindNearestMachine（F-471）
+            if (board.boundMachinePos != null && level.isLoaded(board.boundMachinePos)) {
+                BlockEntity machineBe = level.getBlockEntity(board.boundMachinePos);
+                if (!(machineBe instanceof OrderMachineBlockEntity)) {
+                    String unbindKey = "schedule-unbind|" + level.dimension().location() + "|" + pos.asLong();
+                    if (RuntimeState.get().shouldLog(unbindKey, gameTime, 1200L)) {
+                        LOGGER.warn("[mrb] 排班表绑定打单机消失（拆除检测解绑，右键可重绑）：board={} machine={}",
+                                pos.toShortString(), board.boundMachinePos.toShortString());
+                    }
+                    board.hasBoundMachine = false;
+                    board.boundMachinePos = null;
+                    board.setChanged();
+                }
+            }
+
+            // 检查并更新营业状态（T1b：lastDayPhase=-1=载入后未应用的既有瞬态标记→首拍 force 应用；
+            // 首拍后 lastDayPhase≥0 恢复原「跨相位才设+到休息时间响铃」语义）
+            board.checkAndUpdateMachineState(board.lastDayPhase < 0);
         } catch (Exception e) {
             // 最外层保护：任何异常都不扩散，避免影响女仆 AI 或其他模组（节流 WARN——错误必须响）
             String key = "schedule-tick-guard|" + level.dimension().location() + "|" + pos.asLong();
@@ -434,7 +481,8 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
     /**
      * GUI 菜单供给（WP10 主题④抽回——WP7 裁除面恢复；vanilla MenuProvider 形态=处置账 #4
      * 「adapter 向门面注册 MenuProvider 不 import 屏幕类」：Menu 落 adapter/menu 同层，
-     * Screen 在 presentation 正向引用）。调用点=ScheduleBoardBlock GUI 腿 openMenu。
+     * Screen/Client 落 adapter/client（R1-fix T4/F-9210 GUI 组合整体住 adapter 层——
+     * 「GUI 打开路径不 import 屏幕类」迁移后依然成立）。调用点=ScheduleBoardBlock GUI 腿 openMenu。
      */
     public MenuProvider getMenuProvider() {
         return new MenuProvider() {

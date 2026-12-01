@@ -206,6 +206,9 @@ public class WaiterPackTask extends MaidCheckRateTask {
         this.targetPos = null;
         this.orderId = null;
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        // T6/[3]：ModEntities.WALK_TARGET 成对清（start 三键写→stop 双键清——DisposeOrderTask
+        // stop 同文唯一合规先例；LOOK_TARGET=vanilla 瞬态，vanilla 行为链自管不清同口径）
+        maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
         maid.setDeltaMovement(Vec3.ZERO);
     }
 

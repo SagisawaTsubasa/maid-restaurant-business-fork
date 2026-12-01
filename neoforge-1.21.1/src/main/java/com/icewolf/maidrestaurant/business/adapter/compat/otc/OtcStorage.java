@@ -35,8 +35,9 @@ import org.slf4j.LoggerFactory;
  * 只放只数禁取（防静默蒸发）」★WP4 落位），三面：①kinds 分类/快照面（账本三入口 1/2 与
  * 600t 校对面的 OTC 业务方块识别与计数——V4.1 OtcBridge.ShopBlockKind/snapshot 直迁重挂）；
  * ②{@link IMaidStorage} 读写分流实现（前置 StorageRegistry 注册——能力掩码 DS I-4：
- * 冰箱 INSERT/COUNT/EXTRACT 全开；操作台 INSERT 开、EXTRACT 关且 count 恒 0 不报告可服务
- * 菜品——禁取存储不进前置 source 候选，防「先删 source 再取失败」的静默蒸发链）；
+ * 冰箱 INSERT/COUNT/EXTRACT 全开；操作台 INSERT 开、EXTRACT 关且 count=菜槽 1..12 实数
+ * （WP10 换源复裁现案——RestockOrderProcessor 缺口算式 current=Σstorage.count 前提；
+ * 候选化 Fetch 空取循环边=已登记残余 F-9202，备选区改冰箱+radius-24 挂 WP8 复裁））；
  * ③双半方块次半判定（F-7980：冰箱 BE 只挂下半，次半不扫不记）。
  *
      * <p>OTC 全 BE 无 IItemHandler capability（1.3.6 反编译实证——前置 CommonStorage.isValid
@@ -249,7 +250,7 @@ public final class OtcStorage {
     public enum Face {
         /** 冰箱：INSERT/COUNT/EXTRACT 全开（反射物理面）。 */
         REFRIGERATOR,
-        /** 操作台：INSERT 开、EXTRACT 关、count 恒 0（不报告可服务菜品——禁取存储不进 source 候选）。 */
+        /** 操作台：INSERT 开、EXTRACT 关、count=菜槽 1..12 实数（WP10 换源复裁现案；候选化 Fetch 空取循环边=登记残余 F-9202）。 */
         COUNTERTOP
     }
 

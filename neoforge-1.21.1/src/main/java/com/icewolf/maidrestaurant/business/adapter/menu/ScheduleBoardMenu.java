@@ -13,8 +13,9 @@ import javax.annotation.Nullable;
 /**
  * 排班表菜单（V5-WP10 主题④排班表恢复——0.3.0 同名类直迁换形：撤 0.3.0 客户端静态
  * pendingBlockPos 网段黑科技，双端统一 (id, inv, blockPos) 构造（buf 传位 BE 现场解析
- * ——IMenuTypeExtension 标准网络菜单形态）。落在 presentation=门面层（GUI/呈现面归属，
- * 结构树 v3）。
+ * ——IMenuTypeExtension 标准网络菜单形态）。本类落 adapter/menu，Screen/Client 落
+ * adapter/client（R1-fix T4/F-9210——GUI 组合整体住 adapter 层，presentation 零 adapter
+ * import，package-info 保证满格不放宽）。
  *
  * <p>0.3.0 裁形：getMinPlatesToWash 配读行裁除（两阈值载体=打单机附件，V5 裁定
  * 2026-11-10 R3#10；GUI 无阈值行）；其余开关/时段读面 0.3.0 原样。</p>
@@ -46,7 +47,7 @@ public class ScheduleBoardMenu extends AbstractContainerMenu {
         if (this.blockEntity != null) {
             return this.blockEntity.getLevel().getBlockEntity(this.blockEntity.getBlockPos()) == this.blockEntity;
         }
-        return true; // BE 缺位（跨维/未加载）也允许打开——0.3.0 原样语义
+        return false; // T1a-2/F-9198：BE 缺位即关（vanilla 标准形态——0.3.0「跨维/未加载也允许打开」在 V5 网络面=敞口，写入面全落空）
     }
 
     @Override

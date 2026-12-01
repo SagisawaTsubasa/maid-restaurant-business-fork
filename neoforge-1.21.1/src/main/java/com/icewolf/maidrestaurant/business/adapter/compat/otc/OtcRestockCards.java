@@ -20,6 +20,7 @@ import com.mastermarisa.maid_restaurant.core.request.RequestPool;
 import com.mastermarisa.maid_restaurant.core.request.ServingRequest;
 import com.mastermarisa.maid_restaurant.core.request.ServingRequestBus;
 import com.mastermarisa.maid_restaurant.utils.ItemData;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -72,7 +73,9 @@ import org.slf4j.LoggerFactory;
  * StorageRegistry.tryGetAt(操作台).storage.count（:61/:130-141 实证）——操作台 count 面
  * 由 OtcStorage.FaceStorage.COUNTERTOP 真数承接（原施工定⑨ count 恒 0 为旧纸方案
  * satisfiedOf 直读台槽语境的产物，B 方案「count 汇总零额外设计」前提=count 真数；
- * EXTRACT 仍关，DS I-4 禁取半边不变）。残余风险与备选（区=冰箱+OTC radius-24 拉取）
+ * EXTRACT 仍关，DS I-4 禁取半边不变）。预制卡 count=绝对目标 N（R1-fix T3/[7]——前置
+ * deficit=target−current−inflight 自扣存量与在途，喂缺口=双扣存量致系统性欠产；核销
+ * 判据=存量达标 stock≥N）。残余风险与备选（区=冰箱+OTC radius-24 拉取）
  * 登记计划书门行，归主会话/用户复裁。</p>
  */
 public final class OtcRestockCards {
@@ -251,6 +254,11 @@ public final class OtcRestockCards {
             for (int i = 0; i < inventory.getSlots(); i++) {
                 ItemStack current = inventory.getStackInSlot(i);
                 if (KIND_PRECOOK.equals(kindOf(current))) {
+                    // T2/[9]+F-9211：被顶卡在途真取消（cancelBoth 重设计后生效——旧在途不再必然跑完）
+                    UUID displaced = childIdOf(current);
+                    if (displaced != null) {
+                        cancelBoth(level, core, displaced);
+                    }
                     inventory.setStackInSlot(i, card); // 原位替换（onContentsChanged→core.setChanged）
                     LOGGER.info("[mrb] OTC 捕获卡让位预制卡入核心槽 {}：parent={} 让位子单={}",
                             i, parentOf(card), childIdOf(current));
@@ -301,55 +309,62 @@ public final class OtcRestockCards {
     }
 
     /**
-     * 双 Bus cancel（restaurant 键取核心店；店关窗 null=跳过 cancel 只摘卡——撤纸
-     * F-8299「restaurant==null 仅闸 cancel 腿」同族口径）。
+     * 双 Bus cancel（F-9211 重设计：前置池键=request.id〔randomUUID，0.5.3 CookingRequest
+     * :15〕而本方法入参 source=childId——旧直调 cancel 按 source 匹配 RequestPool.remove
+     * 的 Entry.id 恒 miss=withdraw/retire/让位三腿取消系统性空转。现按 source 扫池收集
+     * 真实池键再逐 id 取消（前置 CancelRestaurantOrderMessage 按 Entry.id=公开原生 id
+     * 通道同型；RestockOrderProcessor.inflight 按 request.source 扫池先例）。restaurant
+     * 键取核心店；店关窗 null=跳过 cancel 只摘卡——F-8299「restaurant==null 仅闸 cancel
+     * 腿」同族口径不变。先收集后取消=getEntries 活列表迭代中 remove 防 CME。
      */
     private static void cancelBoth(ServerLevel level, RestaurantCoreBlockEntity core, UUID source) {
         RestaurantKey restaurant = core.getRestaurant();
         if (restaurant == null) {
             return;
         }
-        CookingRequestBus.getInstance(level).cancel(restaurant.uuid(), source);
-        ServingRequestBus.getInstance(level).cancel(restaurant.uuid(), source);
-    }
-
-    /** 本店某子单号在途份数（预制核销闸——Cooking 根数+绑定送达已取数+Serving 请求量，inflight 汇总同构）。 */
-    private static int inflightCount(ServerLevel level, RestaurantKey restaurant, UUID source) {
-        int total = 0;
-        RequestPool<CookingRequest> cooking = CookingRequestBus.getInstance(level).pool(restaurant.uuid());
+        UUID restaurantUuid = restaurant.uuid();
+        List<UUID> cookingIds = new ArrayList<>();
+        RequestPool<CookingRequest> cooking = CookingRequestBus.getInstance(level).pool(restaurantUuid);
         if (cooking != null) {
             for (RequestPool<CookingRequest>.Entry entry : cooking.getEntries()) {
-                CookingRequest request = (CookingRequest) entry.getRequest();
-                if (source.equals(request.source)) {
-                    total += request.root.getCount();
-                    if (request.boundRequest != null) {
-                        for (ServingRequest.Source served : request.boundRequest.sources) {
-                            total += served.count();
-                        }
-                    }
+                if (source.equals(entry.getRequest().source)) {
+                    cookingIds.add(entry.getId());
                 }
             }
         }
-        RequestPool<ServingRequest> serving = ServingRequestBus.getInstance(level).pool(restaurant.uuid());
+        List<UUID> servingIds = new ArrayList<>();
+        RequestPool<ServingRequest> serving = ServingRequestBus.getInstance(level).pool(restaurantUuid);
         if (serving != null) {
             for (RequestPool<ServingRequest>.Entry entry : serving.getEntries()) {
-                ServingRequest request = (ServingRequest) entry.getRequest();
-                if (source.equals(request.source)) {
-                    total += request.count;
+                if (source.equals(entry.getRequest().source)) {
+                    servingIds.add(entry.getId());
                 }
             }
         }
-        return total;
+        for (UUID id : cookingIds) {
+            CookingRequestBus.getInstance(level).cancel(restaurantUuid, id);
+        }
+        for (UUID id : servingIds) {
+            ServingRequestBus.getInstance(level).cancel(restaurantUuid, id);
+        }
+        // 取消命中数 INFO 留痕（旧恒 no-op 不可观测——生效后取消是行为变更，须可对账）
+        if (!cookingIds.isEmpty() || !servingIds.isEmpty()) {
+            LOGGER.info("[mrb] 在途请求取消：source={} cooking={} serving={}",
+                    source, cookingIds.size(), servingIds.size());
+        }
     }
 
     // ============ 圈末巡检（机制 6；LedgerReconciler.finishCircle 接缝调入——四职单点纪律）============
 
     /**
      * 预制补货圈末巡检（退役前 ForkOrderProcessor.precookAudit 补货卡等价承载）：
-     * ①在卡盘点（缺口归零=N−存量−在途≤0→核销摘卡+cancel；坏卡观测待清理）；②缺口产单
-     * （快照卡：区=冰箱位集，count=缺口；并发度 1=同菜在卡即跳过；指南=立牌桥查表，
+     * ①在卡盘点（履约完成=存量达标 stock≥N→核销摘卡+cancel——T2/F-9211：在途期间卡留存
+     * 核心槽，前置 deficit≤0 不追加=零过度产；坏卡观测待清理）；②缺口产单
+     * （快照卡：区=冰箱位集，count=绝对目标 N——前置 deficit=target−current−inflight
+     * 自扣存量与在途，喂缺口=双扣存量〔R1[7]〕；区空集/超上限=本圈产单跳过节流 WARN
+     * 〔R1[8]，captureExec 同型闸〕；并发度 1=同菜在卡即跳过；指南=立牌桥查表，
      * 无指南=节流 WARN 跳过——立牌放指南后下圈自动补产）。垫底=insertCard 让位臂承载
-     * （OTC 先行），本面零额外闸。
+     * （OTC 先行；被顶预制卡 cancelBoth 在途真取消〔F-9211/[9]〕）。
      */
     public static void precookAudit(ServerLevel level, RestaurantCoreBlockEntity core,
                                     OrderMachineBlockEntity machine, ShopLedger ledger) {
@@ -360,7 +375,7 @@ public final class OtcRestockCards {
         String fridgeKey = OtcStorage.ShopBlockKind.REFRIGERATOR.ledgerKey();
         List<Long> fridgePosLongs = ledger.positionsOfKind(fridgeKey);
         Set<String> stockedDishes = new HashSet<>();
-        // ①在卡盘点（kind=precook 逐卡核销/占菜记账）
+        // ①在卡盘点（kind=precook 逐卡核销/占菜记账——履约完成=存量达标，见下方判据）
         var inventory = core.getInventory();
         for (int i = 0; i < inventory.getSlots(); i++) {
             ItemStack card = inventory.getStackInSlot(i);
@@ -374,42 +389,50 @@ public final class OtcRestockCards {
                         "预制卡指南面菜 id 读不出（坏卡占槽无自动清理，待玩家/拆机清理）：slot={}", i);
                 continue;
             }
-            UUID childId = childIdOf(card);
             int n = targets.precookNOf(dishId);
             int stock = ledger.countOfKind(fridgeKey, dishId);
-            int inflight = childId == null ? 0
-                    : inflightCount(level, core.getRestaurant(), childId);
-            Map<String, Integer> gaps = OrderPaperPort.gap(Map.of(dishId, n),
-                    foodId -> stock,
-                    Map.of(dishId, inflight));
-            if (gaps.isEmpty() || n <= 0) {
+            // T2/[7]附注+F-9211：履约完成判据=存量达标 stock≥N（cancel 生效后旧判据
+            // 「存量+在途≥N 即核销+cancel」会撤销正是履约所需生产——在途期间卡留存核心槽，
+            // 前置 process deficit=target−current−inflight≤0 不追加=零过度产）
+            if (stock >= n || n <= 0) {
                 retirePrecookCard(level, core, i, card);
             } else {
                 stockedDishes.add(dishId);
             }
         }
-        // ②缺口产单（快照卡；产后不随库存浮动——核销由下圈盘点臂承接）
-        for (Map.Entry<String, Integer> target : targets.entries()) {
-            if (target.getValue() <= 0 || stockedDishes.contains(target.getKey())) {
-                continue;
-            }
-            Map<String, Integer> gaps = OrderPaperPort.gap(Map.of(target.getKey(), target.getValue()),
-                    foodId -> ledger.countOfKind(fridgeKey, foodId),
-                    Map.of());
-            if (gaps.isEmpty()) {
-                continue;
-            }
-            ItemStack guide = OtcBoardBridge.findGuideForDish(level, machine, target.getKey());
-            if (guide == null) {
-                warnThrottled(level, core.getBlockPos().asLong(), "precook-no-guide",
-                        "预制菜无立牌指南（无法装载菜谱卡，本菜本圈跳过；立牌放指南后下圈自动补产）：dish={}",
-                        target.getKey());
-                continue;
-            }
-            ItemStack card = buildPrecookCard(UUID.randomUUID(), guide, fridgePosLongs,
-                    gaps.get(target.getKey()));
-            if (card != null) {
-                insertCard(level, core, card);
+        // ②缺口产单（快照卡；产后不随库存浮动——核销由下圈盘点臂承接）。T3/[8] 区卡输入闸：
+        // 冰箱区空集/超上限=本圈产单跳过节流 WARN（OTC 路径 captureExec 同型闸——空区/超限
+        // 死卡占槽且玩家取不走；闸值=MAX_ZONE_SIZE 与前置 zone.size()<=128 对齐）；①盘点臂
+        // 不受影响（stock 计数与核销判据不依赖区卡）
+        if (fridgePosLongs.isEmpty() || fridgePosLongs.size() > MAX_ZONE_SIZE) {
+            warnThrottled(level, core.getBlockPos().asLong(), "precook-bad-zone",
+                    "冰箱区空集/超上限 {}（区卡不产请求），本圈预制产单跳过：size={}",
+                    MAX_ZONE_SIZE, fridgePosLongs.size());
+        } else {
+            for (Map.Entry<String, Integer> target : targets.entries()) {
+                if (target.getValue() <= 0 || stockedDishes.contains(target.getKey())) {
+                    continue;
+                }
+                Map<String, Integer> gaps = OrderPaperPort.gap(Map.of(target.getKey(), target.getValue()),
+                        foodId -> ledger.countOfKind(fridgeKey, foodId),
+                        Map.of());
+                if (gaps.isEmpty()) {
+                    continue;
+                }
+                ItemStack guide = OtcBoardBridge.findGuideForDish(level, machine, target.getKey());
+                if (guide == null) {
+                    warnThrottled(level, core.getBlockPos().asLong(), "precook-no-guide",
+                            "预制菜无立牌指南（无法装载菜谱卡，本菜本圈跳过；立牌放指南后下圈自动补产）：dish={}",
+                            target.getKey());
+                    continue;
+                }
+                // T3/[7]：卡面 count=绝对目标 N（前置 deficit=target−current−inflight 自扣存量
+                // 与在途——喂缺口=双扣存量致系统性欠产；gaps 仅作「是否产卡」闸保留）
+                ItemStack card = buildPrecookCard(UUID.randomUUID(), guide, fridgePosLongs,
+                        target.getValue());
+                if (card != null) {
+                    insertCard(level, core, card);
+                }
             }
         }
     }

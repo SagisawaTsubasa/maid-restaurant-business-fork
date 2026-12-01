@@ -161,7 +161,7 @@ public final class OrderTranslator {
             // F-8291：错误必须响——核心在位而店未开业=20t 配对刷新窗内可达态，与 withdraw 侧
             //「撤卡目标店未开业」对称
             warnThrottled(level, execPosLong, "capture-no-shop",
-                    "配对核心未开业（restaurant==null，待 20t 配对刷新），捕获跳过：exec={} orderId={}",
+                    "配对核心未开业（restaurant==null），捕获跳过（无自动复捕——需重放纸或同台再触发；真因待实机定位轮）：exec={} orderId={}",
                     execPosLong, orderId);
             return false;
         }

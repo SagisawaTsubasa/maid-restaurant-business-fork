@@ -34,8 +34,8 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
- * 排班表（壁挂薄板）：开关组载体方块（开关组存排班表 BE——wiki 0.5.8 定稿批裁决；
- * 维持开关粒度不做时段排班），右键=绑最近打单机（沿 0.3 机制）。
+ * 排班表（壁挂薄板）：开关组+时段排班载体方块（开关组存排班表 BE——wiki 0.5.8 定稿批裁决；
+ * 时段排班机 WP10 主题④自 0.3.x 抽回），右键=绑最近打单机+开 GUI（沿 0.3 机制）。
  *
  * <p>Forge 线 WP7（81f4d14）同源移植换形（NeoForge 1.21.1；本批按 Forge 首审修复后形态
  * 落码，修法单源=综合判断书-WP7-R1-20261130.md）：①1.21.1 use 单口拆分——绑机腿在
@@ -43,11 +43,12 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * R18 判据/文案单面）；②BaseEntityBlock 1.21.1 需 CODEC+codec()；③<b>T8/F-9165</b>：
  * 绑机消息硬编码中文→lang 化（board.bound/bind_fail 两键——键名全串不入本 javadoc，
  * Component.translatable+ChatFormatting，与 jiuhu 消息形态对齐）；④右键开 GUI 腿=
- * V4.1 ScheduleBoardMenu 面缓建（编辑视图=呈现批落位），落位前右键=仅执行绑机+提示
- * （shortcut: GUI 缓建, 呈现批落位时恢复 openMenu 腿）；⑤扫描半径=V4.1 PerformanceConfig
+ * WP10 主题④已恢复（openMenu MenuProvider+buf 传位——「GUI 缓建」shortcut 已兑现销账）；
+ * ⑤扫描半径=V4.1 PerformanceConfig
  * 键退役，常量 {@link ScheduleBoardBlockEntity}（16/16 同默认值）；⑥playerDestroy 掉落
- * =原样直迁（fork10 十一.27 形态：创造模式不弹）。时段排班机/激活缓存/反射打单机 active
- * 腿=V5 语义裁除（见 BE 类 javadoc 换形注记）。</p>
+ * =原样直迁（fork10 十一.27 形态：创造模式不弹）。时段排班机/反射打单机 active 腿=WP10
+ * 主题④自 0.3.x 抽回（见 BE 类 javadoc）；激活缓存/激活通知两腿维持 V5 裁除（拆排班表
+ * 不动打单机 active 状态，玩家手动重开）。</p>
  */
 public class ScheduleBoardBlock extends BaseEntityBlock {
     // codec 入参 Properties 无消费面（block 属性面=构造器硬编码 V4.1 形态）——lambda 形合法 Function
@@ -131,8 +132,9 @@ public class ScheduleBoardBlock extends BaseEntityBlock {
     /** 绑机单源（T8：两 use 口同源调用——判据/文案单面，R18）；客户端臂只出 SUCCESS 预测。 */
     private static InteractionResult bindInteraction(Level level, BlockPos pos, Player player) {
         if (level.isClientSide) {
-            // V4.1 此处设 ScheduleBoardMenu.setPendingBlockPos（客户端静态变量）——GUI 缓建
-            // 期无 menu 面，客户端臂仅返回 SUCCESS（绑机提示由服务端 sendSystemMessage 下发）
+            // 客户端臂仅返回 SUCCESS 预测（openMenu 腿在下方服务端臂——WP10 主题④已恢复；
+            // 0.3.0 客户端静态 pendingBlockPos 黑科技已撤为 IMenuTypeExtension buf 形态；
+            // 绑机提示由服务端 sendSystemMessage 下发）
             return InteractionResult.SUCCESS;
         }
         BlockEntity be = level.getBlockEntity(pos);

@@ -414,15 +414,15 @@ public final class SelfCheckV5Wp4 {
                         && countLines(cards, "contains(TAG_EXEC, CompoundTag.TAG_ANY_NUMERIC)") == 0);
         check("钉CARD-PRECOOK 产单构造臂缺失（圈末缺口快照卡）",
                 hasExactLine(cards, "ItemStack card = buildPrecookCard(UUID.randomUUID(), guide, fridgePosLongs,"));
-        check("钉CARD-GAP 缺口算式接线缺失（端口单点未接——预制巡检产单腿）",
-                hasExactLine(cards, "Map<String, Integer> gaps = OrderPaperPort.gap(Map.of(dishId, n),"));
+        check("钉CARD-GAP 缺口算式接线缺失（端口单点未接——预制巡检产单腿；R1-fix T2/T3 机械重锚：①盘点臂判据改 stock>=N 后 ①gap 行退役，重锚至②产单腿同型行，钉语义「端口单点已接」不变）",
+                hasExactLine(cards, "Map<String, Integer> gaps = OrderPaperPort.gap(Map.of(target.getKey(), target.getValue()),"));
         check("钉CARD-INSERT-YIELD OTC 卡让位臂缺失（垫底语义兑现——无空槽让位预制卡原位插入+滞留 WARN 臂）",
                 countLines(cards, "if (KIND_OTC.equals(kindOf(card))) {") == 1
                         && countLines(cards, "LOGGER.info(\"[mrb] OTC 捕获卡让位预制卡入核心槽 {}：parent={} 让位子单={}\",") == 1
                         && countLines(cards, "\"核心槽满补货卡滞留（OTC 捕获卡优先占用语义）：parent={}\", parentOf(card));") == 1);
-        check("钉CARD-核销双 cancel 行缺失（履约完成撤卡在途；cancelBoth 单源双腿）",
-                countLines(cards, "CookingRequestBus.getInstance(level).cancel(restaurant.uuid(), source);") == 1
-                        && countLines(cards, "ServingRequestBus.getInstance(level).cancel(restaurant.uuid(), source);") == 1);
+        check("钉CARD-核销双 cancel 行缺失（履约完成撤卡在途；cancelBoth 单源双腿——R1-fix T2/F-9211 机械重锚：池键=request.id 恒 miss 重设计为按 source 扫池收集真实池键，锚换两池获取行 count==1 each，钉语义「cancelBoth 单源双腿」不变）",
+                countLines(cards, "RequestPool<CookingRequest> cooking = CookingRequestBus.getInstance(level).pool(restaurantUuid);") == 1
+                        && countLines(cards, "RequestPool<ServingRequest> serving = ServingRequestBus.getInstance(level).pool(restaurantUuid);") == 1);
         check("钉CARD-撤卡摘除循环行缺失（同父单号核心槽摘除）",
                 countLines(cards, "inventory.setStackInSlot(i, ItemStack.EMPTY);") == 1);
         check("钉AUDIT-接缝接线行缺失（finishCircle→runPrecookAudit→precookAudit——禁另开 tick 钩的兑现行）",

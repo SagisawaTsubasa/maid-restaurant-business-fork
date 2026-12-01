@@ -1,4 +1,4 @@
-package com.icewolf.maidrestaurant.business.presentation;
+package com.icewolf.maidrestaurant.business.adapter.client;
 
 import com.icewolf.maidrestaurant.business.MaidRestaurantBusiness;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModMenuTypes;

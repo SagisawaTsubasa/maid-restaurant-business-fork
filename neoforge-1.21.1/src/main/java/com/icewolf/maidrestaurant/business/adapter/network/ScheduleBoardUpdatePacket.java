@@ -1,6 +1,7 @@
 package com.icewolf.maidrestaurant.business.adapter.network;
 
 import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntity;
+import com.icewolf.maidrestaurant.business.adapter.menu.ScheduleBoardMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -14,6 +15,11 @@ import net.minecraft.world.level.block.entity.BlockEntity;
  * 〔两阈值载体=打单机附件，V5 裁定 2026-11-10 R3#10 在案，GUI 无阈值行〕；TYPE_AUTO_ACCEPT
  * 保留〔V5 BE 开关组含 autoAccept〕）。注册=ScheduleBoardNetwork（playToServer，主线程
  * enqueueWork 防御深度同 CollectNetwork 口径）。
+ *
+ * <p>T1a/F-9197 C2S 鉴权腿（0.3.0 原件无网络威胁模型，V5 补齐）：handle 三闸=①菜单闸
+ * （containerMenu instanceof ScheduleBoardMenu+菜单 pos 与包 pos 绑定——CollectNetwork
+ * 菜单闸同族，GUI 隐藏≠入口不存在）→②isLoaded 纯查询闸（F-7977 家族——禁主线程同步
+ * 载区块 DoS）→③BE 判型。恶意包/越权写/DoS 动态面实测归 WP8 真机清单。</p>
  */
 public class ScheduleBoardUpdatePacket implements CustomPacketPayload {
     public static final Type<ScheduleBoardUpdatePacket> TYPE = new Type<>(
@@ -79,6 +85,15 @@ public class ScheduleBoardUpdatePacket implements CustomPacketPayload {
 
     public void handle(ServerPlayer player) {
         if (player == null || this.pos == null) {
+            return;
+        }
+        // T1a/F-9197 闸①菜单闸：只处理本屏板会话（CollectNetwork 菜单闸同族——GUI 隐藏≠入口不存在）
+        if (!(player.containerMenu instanceof ScheduleBoardMenu menu)
+                || !menu.getBlockPos().equals(this.pos)) {
+            return;
+        }
+        // T1a/F-9197 闸②isLoaded 纯查询闸（F-7977 家族）：禁主线程同步载区块
+        if (!player.level().isLoaded(this.pos)) {
             return;
         }
         BlockEntity be = player.level().getBlockEntity(this.pos);
