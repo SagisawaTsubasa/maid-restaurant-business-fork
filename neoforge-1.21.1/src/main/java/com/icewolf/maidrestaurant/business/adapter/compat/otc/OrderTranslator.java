@@ -71,17 +71,20 @@ public final class OrderTranslator {
     /**
      * OTC 订单纸类型判据单源（R18 配对判据单源——判断书-WP7-R1 T3/F-9166：写口判据与
      * 捕获判据双源漂移消解；消费者=本类 captureExec+OrderClipBlock.isOrderItem
-     * （写口类型闸）+viewHandler.isItemValid 经委托收紧）。
+     * （写口类型闸）+viewHandler.isItemValid 经委托收紧）。@Nullable 契约=F-8295
+     * null 安全（原 stack.isEmpty() 对 null 形参 NPE——审查报告指认属实）。
      */
-    public static boolean isOtcOrderPaper(ItemStack stack) {
-        return !stack.isEmpty() && stack.getItem() instanceof OrderItem;
+    public static boolean isOtcOrderPaper(@Nullable ItemStack stack) {
+        return stack != null && !stack.isEmpty() && stack.getItem() instanceof OrderItem;
     }
 
     /**
      * OTC 订单纸过期判据单源（WP4' 勘误批——R18 键面家族，isOtcOrderPaper 配对谓词；
      * 本体自 Forge 线 ChefTakeOrderTask.isExpired 逐字迁入〔Neo 线无接单任务=零委托残留，
-     * 设计源 b8d45ee 同名方法〕，消费方=DisposeOrderTask 处置任务（自包/打单机/操作台/
-     * 挂单夹四源过期识别）+HeartbeatAuditor 心跳对账（EXPIRED 终态面））：纸面
+     * 设计源 b8d45ee 同名方法〕，生产消费方=本类栈面版 isOtcPaperExpired(ItemStack,long)
+     * （F-8295：类型闸已并入栈面谓词——本 NBT primitive 生产直呼归零，仅栈面版组合调用；
+     * 栈面版消费方=DisposeOrderTask 处置任务 8 点+HeartbeatAuditor 心跳对账 2 点
+     * +matchesOrderId 类型闸）：纸面
      * {@code ExpiryTick <= now}=到时（OTC OrderItem.inventoryTick 到期臂同判，TAG_LONG
      * 精确判型）。
      *
@@ -92,6 +95,17 @@ public final class OrderTranslator {
     public static boolean isOtcPaperExpired(@Nullable CompoundTag nbt, long now) {
         return nbt != null && nbt.contains("ExpiryTick", CompoundTag.TAG_LONG)
                 && nbt.getLong("ExpiryTick") <= now;
+    }
+
+    /**
+     * OTC 订单纸过期判据·栈面版（F-8295 类型闸上收判据源头单点——R18：物品类型判据与
+     * NBT 时点判据合流单谓词，消费方零逐点补闸自动受益）：{@link #isOtcOrderPaper}
+     * 类型闸+NBT 时点两级——带 ExpiryTick 的非纸物（铃单外卖袋带 ExpiryTick+OrderId）
+     * 不再可冒充订单纸过闸（10 消费点=Dispose 8+Heartbeat 2 全收口；matchesOrderId
+     * 对偶面同闸覆盖）。非纸物品/null=null-safe false。
+     */
+    public static boolean isOtcPaperExpired(@Nullable ItemStack stack, long now) {
+        return isOtcOrderPaper(stack) && isOtcPaperExpired(DataCompat.copy(stack), now);
     }
 
     /**
@@ -147,7 +161,10 @@ public final class OrderTranslator {
                 // T7/F-8249 坏纸臂：同键纸规格解析失败（缺幂等键/坏档）=拒刷防假成功
                 //（readSpec javadoc「调用方节流 WARN 禁静默装空单」承诺在本消费点兑现——
                 // 原直落刷新写 TAG_EXEC+return true=捕获报真而纸已死，下游 process 每轮
-                // 解析失败 WARN=纸永久不入池的病灶除根），等待 EXPIRED/核销兜底清理
+                // 解析失败 WARN=纸永久不入池的病灶除根）。占槽无自动清理：EXPIRED 臂/圈末
+                // 巡检核销（ForkOrderProcessor spec==null→continue）/让位臂（held==null）
+                // 三兜底全部跳过 spec==null（WP4p-fix T1 文书订正，F-8298 同族）——观测面=
+                // HeartbeatAuditor audit-bad-paper WARN，待玩家/拆机清理
                 warnThrottled(level, execPosLong, "capture-bad-paper",
                         "同键配对纸规格解析失败（缺幂等键/坏档——拒刷防假成功，等 EXPIRED/核销兜底）：orderId={} exec={}",
                         orderId, execPosLong);
@@ -204,7 +221,9 @@ public final class OrderTranslator {
      * 撤纸执行面（已知店机形态；配对解除清理链复用入口）。空 id 防御闸在位（R3-fix 主题 J；
      * requestSource 对空键大声抛的前置闸——Router 动作单源两臂绕过 withdrawForEvent 入口闸）。
      * F-8289：level 形参可能为事件维（withdrawForEvent 传入——resolveMachine 本可返回他维机；
-     * Router 动作单源两臂传自维不受影响），方法首行重绑机器实际所在维。
+     * Router 动作单源两臂传自维不受影响），方法首行重绑机器实际所在维。F-8299（WP4p-fix）：
+     * restaurant==null 仅闸 cancel 腿（摘纸腿照常——店关窗撤纸照行），旧「本臂零动作」收缩为
+     * 「cancel 腿零动作、摘纸腿照常」（既有保证收缩声明，R21）。
      */
     public static boolean withdrawForMachine(ServerLevel level, OrderMachineBlockEntity machine,
                                              String orderId) {
@@ -226,13 +245,6 @@ public final class OrderTranslator {
                     machine.getMachineId(), machine.getBlockPos().toShortString());
             return false;
         }
-        RestaurantKey restaurant = core.getRestaurant();
-        if (restaurant == null) {
-            warnThrottled(level, machine.getBlockPos().asLong(), "withdraw-silent",
-                    "撤纸目标店未开业（restaurant==null），本臂零动作：machineId={} pos={}",
-                    machine.getMachineId(), machine.getBlockPos().toShortString());
-            return false;
-        }
         boolean removed = false;
         var inventory = core.getInventory();
         for (int i = 0; i < inventory.getSlots(); i++) {
@@ -247,6 +259,18 @@ public final class OrderTranslator {
         }
         if (removed) {
             core.setChanged();
+        }
+        // F-8299：restaurant==null 闸移摘纸后（cancel 需 restaurant 键不可省、摘纸不需要）——
+        // 店关 20t 配对刷新窗内撤纸照行（纸摘除+setChanged），仅 cancel 腿跳过可见（原零动作臂
+        // 会留配对纸滞核心：TAG_OTC_PAIRED 翻 false≤20t 后心跳门停→重开续做+托管扫描已退款
+        // =「退款+餐」残余链，与 F-8297 修法意图冲突）。旧「本臂零动作」语义收缩=cancel 腿零
+        // 动作、摘纸腿照常（既有保证点名收缩，R21 申报非静默）
+        RestaurantKey restaurant = core.getRestaurant();
+        if (restaurant == null) {
+            warnThrottled(level, machine.getBlockPos().asLong(), "withdraw-silent",
+                    "撤纸目标店未开业（restaurant==null）——摘纸已行、Bus cancel 跳过：machineId={} pos={}",
+                    machine.getMachineId(), machine.getBlockPos().toShortString());
+            return removed;
         }
         boolean cancelled = false;
         var source = OrderPaperPort.requestSource(orderId);

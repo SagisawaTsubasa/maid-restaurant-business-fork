@@ -80,8 +80,12 @@ public final class TrashCanBridge {
         return be != null && trashCanClass != null && trashCanClass.isInstance(be);
     }
 
-    /** 位置版谓词（寻桶过滤用）：探测先于取 BE——森罗缺席恒 false。 */
+    /** 位置版谓词（寻桶过滤用）：区块未载恒 false（F-8301——getBlockEntity 会强制加载/生成区块卡服，
+     * DisposeOrderTask.scanZoneInto 同守卫形态=isLoaded 单点声明）；探测先于取 BE——森罗缺席恒 false。 */
     public static boolean isTrashCan(ServerLevel level, BlockPos pos) {
+        if (!level.isLoaded(pos)) {
+            return false;
+        }
         if (!ensureKaleido()) {
             return false;
         }
@@ -94,7 +98,9 @@ public final class TrashCanBridge {
      * （键=维度+桶位漂移哨兵，禁裸 catch 吞错）。
      */
     public static boolean putIntoTrashCan(ServerLevel level, BlockPos canPos, ItemStack stack) {
-        if (!ensureKaleido() || stack.isEmpty()) {
+        // F-8301/R26 对称腿：canPos=跨 tick PUT 走位目标（deriveLeg 拍寻到、act 拍才丢）——区块可能
+        // 已卸载，与寻桶腿同 isLoaded 守卫；false=调用方回塞臂+WARN 承接（失败可见）
+        if (!ensureKaleido() || stack.isEmpty() || !level.isLoaded(canPos)) {
             return false;
         }
         try {

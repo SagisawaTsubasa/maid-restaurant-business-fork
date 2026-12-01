@@ -17,7 +17,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * 厨师差事注入（WP4' 过期纸处置腿——wiki 0.5.4 施工定⑭责任归属「厨师+侍者双族专属任务」；
+ * 厨师差事注入（WP4' 过期纸处置腿——wiki 0.5.4 施工定⑭责任归属「厨师+侍者双族专属任务」
+ * 〔F-8306 声明订正（WP4p-fix）：侍者半面 zone/寻桶依赖厨师执照，纯侍者惰性面=登记挂账 WP9
+ * ——详见 DisposeOrderTask 类注〕；
  * 设计源=Forge b8d45ee TaskChefMixin 直迁，壳=Neo 线 TaskWaiterMixin 同构）。宿主=前置
  * {@code TaskChef#createBrainTasks}（0.5.2-1.21.1 反编译 :46-55——返回 Lists.newArrayList
  * 可变 List，RETURN 臂追加零破坏；前置四行为全优先级 5，追加行为同优先级=同键互斥单活）。

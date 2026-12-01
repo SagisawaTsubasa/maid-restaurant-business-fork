@@ -241,9 +241,9 @@ public final class SelfCheckV5Wp7 {
         check("钉STATION-WRITE 速递站写口失守（canPlaceItem 覆写恰 1（T2/F-9158 漏斗闸——删覆写即红）+setItem 写行=0（纵深防御回退即红））",
                 count(stationBE, "public boolean canPlaceItem(int slot, ItemStack stack)") == 1
                         && count(stationBE, "items[slot] = stack;") == 0);
-        check("钉STATION-NOLOSS 无主退袋腿失守（owner==null 臂 popResource 恰 1+退袋文案恰 1+先弹后清序锚——T2/F-9158 静默清格回退即红）",
-                count(stationBE, "Block.popResource(level, this.worldPosition, stack)") == 1
-                        && count(stationBE, "外卖袋退回") == 1
+        check("钉STATION-NOLOSS 无主退袋腿失守（退袋 popResource 恰 2+退袋文案恰 2+先弹后清序锚——T2/F-9158 静默清格回退即红；恰 1→恰 2=F-8294 补 server 不可达臂随批对齐〔两退袋臂同形 R26〕，WP4p-fix）",
+                count(stationBE, "Block.popResource(level, this.worldPosition, stack)") == 2
+                        && count(stationBE, "外卖袋退回") == 2
                         && stationBE.indexOf("Block.popResource(level, this.worldPosition, stack)")
                                 < stationBE.indexOf("clearDeliverySlot(slot);"));
         check("钉STATION-NBT 速递站判型族失守（Prestige 精确 TAG_INT 闸恰 1+delivery_pos TAG_COMPOUND 外层闸恰 1+x/z TAG_INT 内层双判恰 1+load 尾重初始化臂恰 1——T4/F-9159+F-9160+F-8278 回退即红）",

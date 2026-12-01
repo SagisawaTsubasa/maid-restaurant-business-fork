@@ -43,13 +43,13 @@ import net.minecraft.nbt.CompoundTag;
  * 行）+<b>extractFoods 两跳过 WARN 文案锚</b> D3/F-8235；⑦Router PACKED 接线源钉+<b>COMPLETED
  * 托管门序</b> B2/F-8229（completed-gate 行&lt;COMPLETED/EXPIRED 分流行+门内 return 存在=
  * continue-through 变异即红）；⑧注册面（wire v13+三载荷行+主类 addListener+<b>mixins.json Gson
- * 结构钉</b> G2/F-8234：required==true/defaultRequire==1/mixins 精确六件/client 精确两件/
+ * 结构钉</b> G2/F-8234：required==true/defaultRequire==1/mixins 精确八件（F-8303 订正——TaskChefMixin 随 WP4-prime 入册）/client 精确两件/
  * package 现值——「绿而坏」三类变异全红+P8h/P8i 整行锚+S2C 反射桥四参 I1/F-8236+收款补偿
  * uncollectEarnings 行 J2/F-8239）；⑨lang 双文件键面（九键+六新键 G5/I2）+<b>CollectNetwork
  * 中文消息字面量负向禁形</b>；⑩F1 jar 漂移钉（交付 jar 内 OrderMachineScreen.class 常量池
  * 字节含 init/containerTick/OrderMachineScreenHandler——OTC 换版删方法漂移即红）。
  * <b>不可静态钉面</b>（残余，防线=runServer 集成门/真机清单）：mixin 生产形态 apply（client
- * 节两件专用服不 apply——runServer 只证 common 三件+dedicated 服不 apply client=正确形态；
+ * 节两件专用服不 apply——runServer 只证 common 八件（F-8303 订正：TaskChefMixin 随 WP4-prime 入册）+dedicated 服不 apply client=正确形态；
  * client apply 运行证据=OrderMachineScreenMixin F2 INFO 行真机留证）、OTC giveCoins 真截断
  * 端到端、铃单真机全链（点单→扣款→机线→打包→送达→跨维拆包到账）、收款栏真 GUI 点击、
  * collectEarnings→拆币发放端到端、护栏异常放行的运行期证明、jar 字节包含≠方法表语义解析

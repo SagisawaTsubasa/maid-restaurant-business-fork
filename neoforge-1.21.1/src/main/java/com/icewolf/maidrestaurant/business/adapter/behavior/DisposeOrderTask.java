@@ -51,10 +51,15 @@ import org.slf4j.LoggerFactory;
  * <p>施工定⑭三项（授权在案，Neo 同语义）：垃圾桶定位=<b>zone 内扫描</b>（prepZone+storageZone
  * 并查取最近，复用 findCounter 迭代+isLoaded 守卫形态；V4.1 半径缓存面不迁——33³ 级扫描已随
  * WP7-R1 F-9159 判 P3 反面先例禁复刻；shortcut: zone 外垃圾桶不发现，玩家把垃圾桶画进工作区
- * 即通，&lt;何时升级&gt;=zone 语义扩展批并入全局缓存面）；无桶回退=<b>留原位</b>（不产腿不丢弃，
- * 节流 WARN——V4.1 fork8 语义直迁，「掉地上/留机器二选一」取留原位）；责任归属=<b>厨师+侍者
- * 双族专属任务</b>（TaskChefMixin/TaskWaiterMixin 同优先级 5 挂载——同优先级脑行为互斥单活，
- * V4.1 厨师侍者同权直迁）。</p>
+ * 即通，&lt;何时升级&gt;=zone 语义扩展批并入全局缓存面）；无桶回退=<b>取纸腿去桶闸</b>（F-8296
+ * 逃生——施工定⑭「留原位（不产腿不丢弃）」半边修订，主会话三裁批准在案〔Forge F-9196 DROP
+ * 先例、Neo 背包优先形态，对拍差异申报〕：过期纸从生产槽迁入女仆背包暂存（桶随后出现→PUT 腿
+ * 自然送达），背包满=popResource 落地释放槽位（OrderItem 6000t 自消+买家退款由托管到期扫描
+ * 兜底）；PUT 腿仍保桶闸）；责任归属=<b>厨师+侍者双族专属任务</b>（TaskChefMixin/TaskWaiterMixin
+ * 同优先级 5 挂载——同优先级脑行为互斥单活，V4.1 厨师侍者同权直迁）〔F-8306 声明订正：侍者半面
+ * zone/寻桶依赖厨师执照（ChefScheduler.getPrepZone/getStorageZone 先验 chef license——0.5.2
+ * 反编译 :34-38 实证），纯侍者=机器源取纸+自包暂存有效、counter/clip 源与送桶惰性——登记挂账
+ * WP9 批〕。</p>
  *
  * <p>形态=前置白拿基类 {@link MaidCheckRateTask} 子类（check/start/canStillUse/tick/stop 同构壳
  * +WALK_TARGET 三点记忆配对+F-9044 shouldLog 节流），无状态跨女仆共享（阶段自推导无字段态：
@@ -76,7 +81,9 @@ import org.slf4j.LoggerFactory;
  * getStorageZone（javap）；AbstractZone implements Iterable&lt;BlockPos&gt;（javap）；
  * PosUtil.distSqrHorizontal(EntityMaid,BlockPos)（javap）；TrashCanBlockEntity.putItem
  * （反射经 {@link TrashCanBridge}，kaleido 1.6.0-neo javap）；过期判据=
- * {@link OrderTranslator#isOtcPaperExpired}（R18 单源）。实例无状态（跨女仆共享安全）。</p>
+ * {@link OrderTranslator#isOtcPaperExpired(ItemStack, long)} 栈面版（R18 单源+F-8295
+ * 类型闸两级=OTC 订单纸四源识别——带 ExpiryTick 非纸物〔铃单外卖袋〕不入处置链）。
+ * 实例无状态（跨女仆共享安全）。
  */
 public class DisposeOrderTask extends MaidCheckRateTask {
 
@@ -210,9 +217,9 @@ public class DisposeOrderTask extends MaidCheckRateTask {
     }
 
     /**
-     * 腿推导单源（check/start/stop 三消费面共用）：持过期纸→PUT（垃圾桶必达）；否则打单机槽→
-     * zone 操作台槽 0→挂单夹（处置面优先序=机制主源在先）；全空=null（零动作）。任一工作面
-     * 存在而垃圾桶不可达=null+无桶节流 WARN（施工定⑭回退=留原位）。
+     * 腿推导单源（check/start/stop 三消费面共用）：持过期纸→PUT（桶闸仅此腿——森罗缺席/无桶
+     * =null+无桶节流 WARN）；否则打单机槽→zone 操作台槽 0→挂单夹（处置面优先序=机制主源在先；
+     * take 腿无桶闸=F-8296：过期纸迁背包暂存/背包满落地，槽位释放不依赖桶在）；全空=null（零动作）。
      */
     @Nullable
     private Leg deriveLeg(ServerLevel level, EntityMaid maid) {
@@ -224,35 +231,22 @@ public class DisposeOrderTask extends MaidCheckRateTask {
             }
             return new Leg(Step.PUT, can, null, 0, null, null);
         }
+        // F-8296：take 腿（MACHINE/COUNTER/CLIP）去桶闸——原三段 can-gate（寻桶失败=null 不产腿）
+        // =死纸锁生产槽病灶除根；桶只闸 PUT 腿（warnNoCan 全文件仅剩 PUT 腿一处调用）
         OrderMachineBlockEntity machine = OtcFaces.nearestPairedMachine(level, maid.blockPosition());
         if (machine != null) {
             List<ItemStack> items = machine.getItems();
             for (int i = 0; i < items.size(); i++) {
                 if (isExpiredOtcPaper(items.get(i), level)) {
-                    BlockPos can = findTrashCan(level, maid);
-                    if (can == null) {
-                        warnNoCan(level, maid, machine.getBlockPos());
-                        return null;
-                    }
                     return new Leg(Step.MACHINE, machine.getBlockPos(), machine, i, null, null);
                 }
             }
         }
         ZonedPaper zoned = findZonedExpiredPaper(level, maid);
         if (zoned.counter() != null) {
-            BlockPos can = findTrashCan(level, maid);
-            if (can == null) {
-                warnNoCan(level, maid, zoned.counterPos());
-                return null;
-            }
             return new Leg(Step.COUNTER, zoned.counterPos(), null, 0, zoned.counter(), null);
         }
         if (zoned.clip() != null) {
-            BlockPos can = findTrashCan(level, maid);
-            if (can == null) {
-                warnNoCan(level, maid, zoned.clipPos());
-                return null;
-            }
             return new Leg(Step.CLIP, zoned.clipPos(), null, 0, null, zoned.clip());
         }
         return null;
@@ -286,7 +280,7 @@ public class DisposeOrderTask extends MaidCheckRateTask {
         if (!rem.isEmpty()) {
             Block.popResource(level, canPos, rem);
         }
-        warnThrottled(level, maid, "丢桶失败（纸已回包，塞不下弹桶边）");
+        warnThrottled(level, maid, "put-failed", "丢桶失败（纸已回包，塞不下弹桶边）");
     }
 
     /** 打单机槽腿动作：重验过期→入包→清槽（接单取纸同构形态；失败纸留机）。 */
@@ -299,7 +293,14 @@ public class DisposeOrderTask extends MaidCheckRateTask {
         IItemHandler inv = maid.getAvailableInv(false);
         ItemStack carried = ItemHandlerHelper.insertItemStacked(inv, paper.copy(), false);
         if (!carried.isEmpty()) {
-            warnThrottled(level, maid, "女仆背包放不下过期订单纸，纸留打单机");
+            // F-8296 逃生：背包放不下=槽位仍须释放——纸落地未销毁（可捡回；OrderItem 6000t 自消，
+            // 买家退款由托管到期扫描承接）。shortcut: 本臂按 OrderItem stacksTo(1)（OTC 1.3.6
+            // ModItems:73）无部分插入面；OTC 若改堆叠数，copy-then-clear 须改「先取后清」对称形，
+            // <何时升级>=OTC 升版批。
+            Block.popResource(level, machine.getBlockPos(), paper);
+            machine.getItems().set(slot, ItemStack.EMPTY);
+            machine.setChanged();
+            warnThrottled(level, maid, "inv-full", "女仆背包放不下过期订单纸，纸落地未销毁（未送桶，可捡回）");
             return;
         }
         machine.getItems().set(slot, ItemStack.EMPTY);
@@ -320,7 +321,11 @@ public class DisposeOrderTask extends MaidCheckRateTask {
         IItemHandler inv = maid.getAvailableInv(false);
         ItemStack carried = ItemHandlerHelper.insertItemStacked(inv, paper.copy(), false);
         if (!carried.isEmpty()) {
-            warnThrottled(level, maid, "女仆背包放不下过期订单纸，纸留操作台");
+            // F-8296 逃生（同 takeFromMachine 形态：OrderItem stacksTo(1) 无部分插入面）——纸落地未销毁可捡回
+            Block.popResource(level, counter.getBlockPos(), paper);
+            counter.getItems().set(0, ItemStack.EMPTY);
+            counter.setChanged();
+            warnThrottled(level, maid, "inv-full", "女仆背包放不下过期订单纸，纸落地未销毁（未送桶，可捡回）");
             return;
         }
         counter.getItems().set(0, ItemStack.EMPTY);
@@ -344,10 +349,9 @@ public class DisposeOrderTask extends MaidCheckRateTask {
         IItemHandler inv = maid.getAvailableInv(false);
         ItemStack carried = ItemHandlerHelper.insertItemStacked(inv, stack, false);
         if (!carried.isEmpty()) {
-            if (!clip.storeOne(stack)) {
-                Block.popResource(level, clip.getBlockPos(), stack);
-            }
-            warnThrottled(level, maid, "女仆背包放不下过期订单纸，纸留挂单夹");
+            // F-8296 逃生：storeOne 回存=死纸占夹——落地释放（守恒：stack 已 takeOne 出夹，落地即世界侧）
+            Block.popResource(level, clip.getBlockPos(), stack);
+            warnThrottled(level, maid, "inv-full", "女仆背包放不下过期订单纸，纸落地未销毁（未送桶，可捡回）");
             return;
         }
         LOGGER.info("[mrb] 处置任务抽挂单夹过期纸：orderId={} clip={}",
@@ -449,9 +453,9 @@ public class DisposeOrderTask extends MaidCheckRateTask {
         return acc;
     }
 
-    /** 过期纸判据（R18 单源委托——OrderTranslator.isOtcPaperExpired，OTC 原生 NBT 读面）。 */
+    /** 过期纸判据（R18 单源委托——OrderTranslator.isOtcPaperExpired 栈面版，F-8295 类型闸+时点两级）。 */
     private static boolean isExpiredOtcPaper(@Nullable ItemStack stack, ServerLevel level) {
-        return OrderTranslator.isOtcPaperExpired(DataCompat.copy(stack), level.getGameTime());
+        return OrderTranslator.isOtcPaperExpired(stack, level.getGameTime());
     }
 
     /** 纸面幂等键读取（日志自证面）。 */
@@ -460,19 +464,26 @@ public class DisposeOrderTask extends MaidCheckRateTask {
         return tag != null ? tag.getString("OrderId") : "?";
     }
 
-    /** 无桶节流 WARN（施工定⑭回退=留原位可见；键族=维度|behavior|UID|女仆|cause，F-9044 同构）。 */
+    /** 无桶节流 WARN（R26 按消费点分句：森罗缺席=链禁用面、有森罗无桶=补桶面；键文分离 F-8302——动点 src 只进 detail）。 */
     private static void warnNoCan(ServerLevel level, EntityMaid maid, BlockPos sourcePos) {
-        warnThrottled(level, maid, "发现过期订单纸但工作区内无森罗垃圾桶，放置垃圾桶后自动回收（留原位）：src="
-                + sourcePos.toShortString());
+        String src = "src=" + sourcePos.toShortString();
+        if (!TrashCanBridge.ensureKaleido()) {
+            warnThrottled(level, maid, "no-kaleido",
+                    "森罗未安装，过期纸处置链禁用（过期纸暂留背包/由背包满落地臂兜底）；安装森罗或手动清理：" + src);
+            return;
+        }
+        warnThrottled(level, maid, "no-can",
+                "发现过期订单纸但工作区内无森罗垃圾桶，放置垃圾桶后自动回收（过期纸暂留背包）：" + src);
     }
 
-    /** 行为告警节流闸（F-9044 三句式单源收编——RuntimeState.shouldLog，禁自造静态时间戳）。 */
-    private static void warnThrottled(ServerLevel level, EntityMaid maid, String cause) {
+    /** 行为告警节流闸（F-9044 三句式单源收编+F-8302 键文分离——键族=dim|behavior|UID|maidUUID|causeKey
+     * 稳定字面量，动点坐标只进 detail〔F-7988 稳定键纪律〕；RuntimeState.shouldLog 禁自造静态时间戳）。 */
+    private static void warnThrottled(ServerLevel level, EntityMaid maid, String causeKey, String detail) {
         String key = level.dimension().location() + "|behavior|" + UID
-                + "|" + maid.getUUID() + "|" + cause;
+                + "|" + maid.getUUID() + "|" + causeKey;
         if (com.icewolf.maidrestaurant.business.domain.RuntimeState.get()
                 .shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
-            LOGGER.warn("[mrb] 过期纸处置暂缓：cause={}（可见告警，下窗重试非静默回落）", cause);
+            LOGGER.warn("[mrb] 过期纸处置暂缓：{}（可见告警，下窗重试非静默回落）", detail);
         }
     }
 

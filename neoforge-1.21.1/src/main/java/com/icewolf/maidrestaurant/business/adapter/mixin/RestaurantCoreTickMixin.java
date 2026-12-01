@@ -68,8 +68,8 @@ public abstract class RestaurantCoreTickMixin {
                     self.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED));
             // WP4' 心跳对账职（四职之二，同一注入点——禁另开 tick 钩；§1 ⑭）：100t 周期
             // （相位错峰 time 同源）对每张在册配对纸查对应 OTC 订单存在性/EXPIRED 标记，
-            // 终态失败=撤配对纸+cancel 在途+Escrow 退款腿+过期纸处置腿；半途边缘不触发
-            // 失败=前置原生重试自愈（机制 7）；护栏与职间隔离自含（entryGuard 在 Auditor 内）
+            // 终态失败=撤配对纸+cancel 在途（退款归托管台账到期扫描主锚——WP4p-fix T1）+过期纸处置腿；
+            // 半途边缘不触发失败=前置原生重试自愈（机制 7）；护栏与职间隔离自含（entryGuard 在 Auditor 内）
             HeartbeatAuditor.onCoreTick(serverLevel, self, time);
         }
     }

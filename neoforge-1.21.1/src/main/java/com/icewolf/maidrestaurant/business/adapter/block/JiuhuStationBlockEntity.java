@@ -409,6 +409,12 @@ public class JiuhuStationBlockEntity extends BlockEntity implements Container {
             // 外部写口已关=退袋不会被漏斗回插，无循环）。「清格前退袋」=守恒（R13）。
             Block.popResource(level, this.worldPosition, stack);
             LOGGER.warn("酒狐速递站: 槽位 {} 的外卖袋无主人归属，收益 {} 未发放，外卖袋退回", slot, profit);
+        } else if (level != null && !level.isClientSide && owner != null) {
+            // F-8294：三分支穷尽补臂（owner!=null 且 server==null=发放/挂账双不可达防御深度态，
+            // 原直落清格=袋与收益无声销毁零日志）——对称 owner==null 臂袋退回（R26 镜像同判据；
+            // ServerLevel.getServer() 结构性恒非空〔R4 验真四重证据〕，本臂=防御深度可见化）
+            Block.popResource(level, this.worldPosition, stack);
+            LOGGER.warn("酒狐速递站: 槽位 {} 结算面 server 不可达（防御深度态），收益 {} 未发放，外卖袋退回", slot, profit);
         }
 
         // 清空格子及其归属
@@ -462,7 +468,17 @@ public class JiuhuStationBlockEntity extends BlockEntity implements Container {
                                 gt, 1200L)) {
                             LOGGER.error("酒狐速递站: 槽位 {} 结算异常（tick 兜底接管，强制清槽），弃袋防双付", i, t);
                         }
-                        station.clearDeliverySlot(i);
+                        try {
+                            station.clearDeliverySlot(i);
+                        } catch (Throwable t2) {
+                            // F-8294 残余抛出面：clearDeliverySlot 的 setChanged/sendBlockUpdated 同步腿
+                            // 在 catch 体内再抛=崩 tick 一次（字段已先清不卡槽——R4 验真）——内层截断可见
+                            if (RuntimeState.get().shouldLog(RuntimeState.shopKey(
+                                    level.dimension().location().toString(), pos.asLong()) + "|station-clear-crash",
+                                    gt, 1200L)) {
+                                LOGGER.error("酒狐速递站: 槽位 {} 兜底清槽同步腿异常（字段已清不卡槽，同步残余弃）", i, t2);
+                            }
+                        }
                     }
                 }
             }
@@ -573,9 +589,14 @@ public class JiuhuStationBlockEntity extends BlockEntity implements Container {
                 CompoundTag ot = ownerList.getCompound(i);
                 int s = ot.getByte("Slot");
                 // F-8288：hasUUID 安全形（原 contains+getUUID——错型条目抛 IAE→loadStatic catch(Throwable)
-                // →BE 丢弃站体瘫痪）；错型条目随 hasUUID=false 静默跳过，同 MaidUuids 形态
+                // →BE 丢弃站体瘫痪）。F-8293：错型条目不再静默跳过——ownerUuids=结算消费面
+                //（completeDelivery 读取，owner==null→袋退回臂），归属丢失必须可见。
+                // shortcut: load 路径低频（一次读档≤5 条）不节流——load 时无 gameTime 上下文，
+                // 伪造静态时间戳违 F-9044 家规本体，<何时升级>=load 侧节流键批。
                 if (s >= 0 && s < SLOT_COUNT && ot.hasUUID("UUID")) {
                     ownerBySlot.put((int) s, ot.getUUID("UUID"));
+                } else {
+                    LOGGER.warn("酒狐速递站: OwnerUUIDs 条目 {} 错型（Slot={} 越界或 UUID 键错型），该槽归属按缺失处理（结算走袋退回臂）", i, s);
                 }
             }
         } else if (tag.contains(TAG_OWNER_UUIDS)) {
