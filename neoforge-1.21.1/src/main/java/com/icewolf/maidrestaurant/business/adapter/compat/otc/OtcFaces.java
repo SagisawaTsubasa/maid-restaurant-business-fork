@@ -81,25 +81,66 @@ public final class OtcFaces {
             }
             return new MachineResolve(null, true, null);
         }
-        RuntimeState.MachineRef ref = null;
-        int sameDim = 0;
+        List<RuntimeState.MachineRef> sameDimRefs = new ArrayList<>();
         for (RuntimeState.MachineRef candidate : candidates) {
             if (candidate.dimension().equals(eventDimension)) {
-                sameDim++;
-                ref = candidate;
+                sameDimRefs.add(candidate);
             }
         }
-        if (sameDim > 1) {
+        if (sameDimRefs.size() == 1) {
+            return resolveCandidate(server, eventWorld, machineId, sameDimRefs.get(0));
+        }
+        if (sameDimRefs.size() > 1) {
+            // 逐候选过核（T-B/F-8313 对称化）：陈旧自报在 resolveCandidate 内就地删+WARN 自愈，
+            // 存活者裁决——恰 1=真目标；>1=同维真冲突（弃事件防错店）；全数清除=最后一台瞬态
+            // 结果上报（retryable+候选维=eventDim，心跳回填自愈窗——挂起维信息不能丢，禁回落
+            // 候选空出口 dim=null）
+            MachineResolve survivor = null;
+            int alive = 0;
+            MachineResolve last = null;
+            for (RuntimeState.MachineRef ref : sameDimRefs) {
+                MachineResolve resolved = resolveCandidate(server, eventWorld, machineId, ref);
+                if (resolved.machine() != null) {
+                    survivor = resolved;
+                    alive++;
+                }
+                last = resolved;
+            }
+            if (alive == 1) {
+                return survivor;
+            }
+            if (alive > 1) {
+                String key = RuntimeState.shopKey(eventDimension, machineId) + "|machine-id-conflict";
+                if (RuntimeState.get().shouldLog(key, eventWorld.getGameTime(), 1200)) {
+                    LOGGER.warn("[mrb] 订单事件 machineId 同维 {} 台存活冲突（陈旧清理后仍多机），弃事件防错店：machineId={} dim={}",
+                            alive, machineId, eventDimension);
+                }
+                return new MachineResolve(null, false, null);
+            }
+            return last;
+        }
+        if (candidates.size() > 1) {
+            // 无同维信号而他维多候选（T-B/F-8313）：HashMap 任意序任取=跨维误写他店账本病灶，
+            // 沿本仓「宁丢不误写」判据永久弃事件（复用 |machine-id-conflict 键族不新增键）
             String key = RuntimeState.shopKey(eventDimension, machineId) + "|machine-id-conflict";
             if (RuntimeState.get().shouldLog(key, eventWorld.getGameTime(), 1200)) {
-                LOGGER.warn("[mrb] 订单事件 machineId 同维 {} 台在册冲突，弃事件防错店：machineId={} dim={}",
-                        sameDim, machineId, eventDimension);
+                LOGGER.warn("[mrb] 订单事件 machineId 无同维信号而他维 {} 台候选（禁任取防跨维误写他店账），弃事件：machineId={} 事件维={}",
+                        candidates.size(), machineId, eventDimension);
             }
             return new MachineResolve(null, false, null);
         }
-        if (ref == null) {
-            ref = candidates.get(0);
-        }
+        return resolveCandidate(server, eventWorld, machineId, candidates.get(0));
+    }
+
+    /**
+     * 单候选过核（T-B/F-8313 对称化重构——resolveMachine 维度裁决后的逐候选腿，原尾段
+     * 文本逐行保形迁移）：维度键解析→isLoaded 纯查询闸（F-7977）→BE 判型→身份核→成功
+     * 返回；BE 缺位/身份漂移两臂陈旧自报就地删（removeMachine 与心跳 reportMachine 配对，
+     * R18）待心跳回填自愈。eventWorld 仅为节流时钟（WARN 键仍按候选维 shopKey——出口
+     * ③④⑤⑥字面保形，Wp4 出口钉不破）。
+     */
+    private static MachineResolve resolveCandidate(MinecraftServer server, ServerLevel eventWorld,
+                                                   int machineId, RuntimeState.MachineRef ref) {
         ServerLevel machineLevel;
         try {
             ResourceKey<Level> dimKey = ResourceKey.create(Registries.DIMENSION,
@@ -145,11 +186,12 @@ public final class OtcFaces {
 
     /**
      * 位置→最近配对店机（入口 1/2 业务方块账面归属；施工定项过渡裁决——zone 多女仆并集
-     * 语义【施工定】未落，本裁决=同维在册机中「打单机正下方核心 otc_paired=true」者取
-     * 欧氏最近，平局取小 posLong；配对职每 20t 翻新 otc_paired，未配对店不入账=全桥总
-     * 开关语义）。归属卫生界（F-8209，V4.1 迁移丢半径补回）：16 格内取最近，超界=无归属
-     * 返回 null（zone 落地前过渡裁决——非店界）；BE 取回失败=陈旧自报就地删
-     * （tick 心跳回填自愈）。isLoaded 纯查询闸（F-7977）。
+     * 语义【施工定】未落，本裁决=同维在册机中「左右翼紧邻（wingCoreOf 锁定优先）且核心
+     * 已配对（isLockedPairing 锁定判据——WP9-fix T-A）」者取欧氏最近，平局取小 posLong；
+     * 配对职每 20t 翻新配对态，未配对店不入账=全桥总开关语义）。归属卫生界（F-8209，
+     * V4.1 迁移丢半径补回）：16 格内取最近，超界=无归属返回 null（zone 落地前过渡裁决
+     * ——非店界）；BE 取回失败=陈旧自报就地删（tick 心跳回填自愈）。isLoaded 纯查询闸
+     * （F-7977）。
      */
     @Nullable
     public static OrderMachineBlockEntity nearestPairedMachine(ServerLevel level, BlockPos pos) {
@@ -167,8 +209,8 @@ public final class OtcFaces {
                 continue;
             }
             RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machinePos);
-            if (core == null || !core.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED)) {
-                continue;
+            if (!OtcPairing.isLockedPairing(core, machinePos)) {
+                continue; // 锁定判据=T-A/F-8314 谓词单源（非本机锁定=不冒充归属）
             }
             double dist = machinePos.distSqr(pos);
             if (dist > ATTRIBUTION_RADIUS_SQR) {

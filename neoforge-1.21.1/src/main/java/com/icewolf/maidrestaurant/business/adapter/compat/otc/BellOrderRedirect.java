@@ -381,9 +381,8 @@ public final class BellOrderRedirect {
                 candidates++;
             }
             if (!(level.getBlockEntity(machinePos) instanceof OrderMachineBlockEntity machine)
-                    || core == null
-                    || !core.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED)) {
-                continue;
+                    || !OtcPairing.isLockedPairing(core, machinePos)) {
+                continue; // matches 臂=T-A/F-8314 锁定判据（重锁后旧翼残留条目不再 match——双机 BLOCKED 消解）
             }
             if (!restaurant.equals(core.getRestaurant())) {
                 continue;

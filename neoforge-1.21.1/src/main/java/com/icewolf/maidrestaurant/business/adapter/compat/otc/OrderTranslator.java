@@ -173,7 +173,7 @@ public final class OrderTranslator {
             if (!orderId.equals(existing)) {
                 continue;
             }
-            ForkOrderPaper.PaperSpec spec = ForkOrderPaper.readSpec(paper);
+            ForkOrderPaper.PaperSpec spec = ForkOrderPaper.readSpec(paper, level.getGameTime());
             if (spec == null) {
                 // T7/F-8249 坏纸臂：同键纸规格解析失败（缺幂等键/坏档）=拒刷防假成功
                 //（readSpec javadoc「调用方节流 WARN 禁静默装空单」承诺在本消费点兑现——
@@ -336,8 +336,8 @@ public final class OrderTranslator {
                     "店机无翼位餐厅核心（左右紧邻配对拓扑不成立），捕获跳过：exec={}", execPosLong);
             return null;
         }
-        if (!core.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED)) {
-            return null; // 未配对=纯前置店零动作（全桥总开关；观测面=配对职迁移日志，此处不另响）
+        if (!OtcPairing.isLockedPairing(core, machine.getBlockPos())) {
+            return null; // 未配对/锁机位≠本机=纯前置店零动作（全桥总开关；观测面=配对职迁移日志，此处不另响）
         }
         return core;
     }

@@ -339,8 +339,8 @@ public final class SelfCheckV5Wp5 {
             int loaded = indexOfFragment(nbtBody, "isLoaded");
             int instance = indexOfFragment(nbtBody, "instanceof OrderMachineBlockEntity machine");
             int identity = indexOfFragment(nbtBody, "nbtId != machine.getMachineId()");
-            int paired = indexOfFragment(nbtBody, "TAG_OTC_PAIRED");
-            check("钉P3d 机址解析序失守（袋面维度→isLoaded 纯查询→instanceof→身份核→otc_paired 配对门——R16/H1·F-8238）",
+            int paired = indexOfFragment(nbtBody, "isLockedPairing");
+            check("钉P3d 机址解析序失守（袋面维度→isLoaded 纯查询→instanceof→身份核→isLockedPairing 锁定配对门——R16/H1·F-8238）",
                     dim >= 0 && loaded >= 0 && instance >= 0 && identity >= 0 && paired >= 0
                             && dim < loaded && loaded < instance && instance < identity && identity < paired);
             // H1/F-8238 判型精度（P3q 变异=TAG_LONG 退回 ANY_NUMERIC 即红——负向禁形）

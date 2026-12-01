@@ -278,6 +278,9 @@ public final class OtcStorage {
 
         @Override
         public boolean isValid(Level level, BlockPos pos) {
+            if (!level.isLoaded(pos)) {
+                return false; // T-H/F-8322：纯查询闸（F-7977 同族——registry 扫描面禁同步载入未载区块，未载=不可服务）
+            }
             Block block = level.getBlockState(pos).getBlock();
             if (face == Face.REFRIGERATOR) {
                 return block == ModBlocks.REFRIGERATOR.get()

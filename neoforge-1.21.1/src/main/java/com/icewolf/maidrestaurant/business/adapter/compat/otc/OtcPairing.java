@@ -109,6 +109,18 @@ public final class OtcPairing {
     }
 
     /**
+     * 机器→核心反查锁定判据谓词（WP9-fix T-A/F-8314 判据收紧单源）：core 非空且「锁机位=
+     * 本机位」判等——pairedMachinePos 单源组合（布尔+TAG_LONG 双键校验在其内），谓词零
+     * 新增状态。消费面=四机器→核心反查点（OtcFaces 归属/SettlementGateway 截断门/
+     * OrderTranslator 捕获/BellOrderRedirect matches 臂——R18 禁判据表达式四处复制）；
+     * 旧档布尔 true 无机位键（pairedMachinePos null）=不判等，防任意翼邻机冒充锁定机；
+     * 判据收紧后误配对面从「误 match」变「不 match」，不 match 去向各消费点既有响面承接。
+     */
+    public static boolean isLockedPairing(@Nullable RestaurantCoreBlockEntity core, BlockPos machinePos) {
+        return core != null && machinePos.equals(pairedMachinePos(core));
+    }
+
+    /**
      * 锁定店机解析单源（WP9；核心→机器方向，LedgerReconciler 校对/HeartbeatAuditor 心跳
      * /ForkOrderProcessor process 三消费点共用）：锁机位 BE 判型，锁缺/机不在位=null
      * （观测面各消费点自留「机器缺席」节流腿——配对评估 20t 翻新中）。机器与核心左右

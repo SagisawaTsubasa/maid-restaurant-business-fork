@@ -460,6 +460,14 @@ public class DisposeOrderTask extends MaidCheckRateTask {
             if (level.getBlockEntity(pos) instanceof OrderClipBlockEntity clip
                     && !clip.isEmpty() && isExpiredOtcPaper(clip.content(), level)) {
                 return new ZonedPaper(acc.counter(), acc.counterPos(), clip, pos);
+            } else if (level.getBlockEntity(pos) instanceof OrderClipBlockEntity driftClip
+                    && OrderTranslator.isOtcTypeDriftSuspect(driftClip.content())) {
+                // F-8311 随批清偿（WP9-fix）：夹面漂移观测对称腿——写闸（storeOne/isOrderItem）
+                // 只拦新写入，loadAdditional parseOptional 按注册名重建=换版旧纸以新类型实例
+                // 复活绕过写闸；过期腿被类型闸滤掉后夹内漂移纸零观测零处置=补此腿（同键
+                // type-drift 节流；只观测不产腿——处置判据 isExpiredOtcPaper 仍滤非过期面）
+                warnThrottled(level, maid, "type-drift",
+                        "挂单夹纸形栈非 OTC 纸类（疑似 OTC 换版类型面漂移，处置判据已跳过）：clip=" + pos.toShortString());
             }
         }
         return acc;

@@ -98,7 +98,7 @@ public final class HeartbeatAuditor {
             if (!(paper.getItem() instanceof ForkOrderPaper)) {
                 continue;
             }
-            ForkOrderPaper.PaperSpec spec = ForkOrderPaper.readSpec(paper);
+            ForkOrderPaper.PaperSpec spec = ForkOrderPaper.readSpec(paper, level.getGameTime());
             if (spec == null) {
                 // F-8298 拆臂：坏纸（解析失败≠预制纸）占槽无自动清理（EXPIRED 臂/圈末巡检核销/
                 // 让位臂三兜底全部跳过 spec==null），待玩家/拆机清理——WARN 观测禁静默跳过
@@ -123,6 +123,27 @@ public final class HeartbeatAuditor {
                                 spec.orderId(), core.getBlockPos());
                         break;
                     }
+                }
+                // F-8310 随批清偿（WP9-fix）：执行位漂移观测补面——GONE 主因=执行位纸被类型闸
+                // 滤掉（probeOtcOrder 执行位面 matchesOrderId 先过 isOtcOrderPaper），机槽观测
+                // 面与之几乎互斥（机槽空而漂移纸停执行位=观测静默）。GONE 前提=执行位区块已载
+                // （probeOtcOrder unloaded=ALIVE 早退），此处直查 BE 无同步载入面；同键
+                // type-drift 节流（同店共窗折叠，首条必响）
+                BlockPos execPos = BlockPos.of(spec.execPosLong());
+                if (level.getBlockEntity(execPos) instanceof TakeoutBoxBlockEntity execCounter) {
+                    for (ItemStack slot : execCounter.getItems()) {
+                        if (OrderTranslator.isOtcTypeDriftSuspect(slot)) {
+                            warnThrottled(level, core.getBlockPos().asLong(), "type-drift",
+                                    "GONE 疑因 OTC 类型面漂移（执行位操作台纸形栈非 OTC 纸类，配对/处置判据已跳过）：orderId={} core={}",
+                                    spec.orderId(), core.getBlockPos());
+                            break;
+                        }
+                    }
+                } else if (level.getBlockEntity(execPos) instanceof OrderClipBlockEntity execClip
+                        && OrderTranslator.isOtcTypeDriftSuspect(execClip.content())) {
+                    warnThrottled(level, core.getBlockPos().asLong(), "type-drift",
+                            "GONE 疑因 OTC 类型面漂移（执行位挂单夹纸形栈非 OTC 纸类，配对/处置判据已跳过）：orderId={} core={}",
+                            spec.orderId(), core.getBlockPos());
                 }
             }
             // 终态失败收尾链（⑭修订）：撤配对纸（直接销毁+cancel 双 Bus，返回值捕获——失败

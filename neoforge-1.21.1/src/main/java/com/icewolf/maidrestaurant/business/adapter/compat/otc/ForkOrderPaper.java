@@ -1,5 +1,6 @@
 package com.icewolf.maidrestaurant.business.adapter.compat.otc;
 
+import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.api.ISpecialOrder;
 import com.mastermarisa.maid_restaurant.item.SpecialOrderItem;
 import com.mastermarisa.maid_restaurant.utils.ItemData;
@@ -77,11 +78,13 @@ public class ForkOrderPaper extends SpecialOrderItem {
     /**
      * 纸面解析（缺键/错型返回 null——调用方节流 WARN 禁静默装空单；foods 条目错型跳过留
      * DEBUG——脏键面不炸整单解析）。幂等键/核心坐标两键缺一即无效（process 重入寻址前提）。
+     * WP9-fix T-F/F-8319：gameTime=节流时钟实参（调用方传 level.getGameTime()——TAG_FOODS
+     * 缺失 WARN 全局键折叠 1200t，撤 F-8223「事件频度非逐帧不节流」失真前提）。
      * R3-fix T7/F-8248：core/exec 精确 TAG_LONG（原 TAG_ANY_NUMERIC+getLong=Double/Float
      * 静默截断成错误坐标病灶除根——寻址坐标语义必需强型；exec 键在而错型=hasExec false+
      * DEBUG 留痕，exec 缺键=预制面语义保留不变）。
      */
-    public static PaperSpec readSpec(ItemStack stack) {
+    public static PaperSpec readSpec(ItemStack stack, long gameTime) {
         CompoundTag tag = ItemData.peek(stack);
         if (!tag.contains(TAG_ORDER_ID, CompoundTag.TAG_STRING)) {
             return null;
@@ -106,10 +109,13 @@ public class ForkOrderPaper extends SpecialOrderItem {
                     LOGGER.debug("[mrb] 配对纸 foods 条目错型跳过（非 TAG_INT，禁截断装正常）：orderId={} key={}", orderId, key);
                 }
             }
-        } else {
-            // D4/F-8223 随批清偿：TAG_FOODS 缺失/非节=节级观测腿（原静默装空表病灶——readSpec
-            // 消费点=捕获刷新/核心处理器，事件频度非逐帧，不节流也不刷屏；foodsOf 为 tooltip
-            // 逐帧面不动，其残余=展示面 DEBUG 现状维持）
+        } else if (RuntimeState.get().shouldLog("fork-paper|foods-missing", gameTime, 1200L)) {
+            // WP9-fix T-F/F-8319 节流口径（撤 D4/F-8223「事件频度非逐帧，不节流也不刷屏」失真
+            // 前提——0.5.3 宿主 serverTick 每 20t 轮一槽、12 槽 240t 一循环，坏纸滞槽=每循环双
+            // 读+心跳面持续重复观测）：键=全局固定键（族别=配对纸面解析——解析时点无寻址上下文
+            // 无店坐标键；orderId 只进消息体=F-7988 throttleAt 无淘汰面防随单数增长；不同店坏纸
+            // WARN 同窗折叠 1200t、首条必响=观测腿保底）；foodsOf 为 tooltip 逐帧面不动，其残余
+            // =展示面 DEBUG 现状维持
             LOGGER.warn("[mrb] 配对纸 TAG_FOODS 缺失/非节（静默装空表病灶观测——坏纸或写入面漂移）：orderId={} raw={}",
                     orderId, tag.get(TAG_FOODS));
         }

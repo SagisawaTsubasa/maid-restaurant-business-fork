@@ -304,8 +304,8 @@ public final class SelfCheckV5Wp4 {
                 && hasExactLine(router, "OtcFaces.MachineResolve resolved = OtcFaces.resolveMachine(eventWorld.getServer(), eventWorld, machineId);"));
         check("钉OtcFaces-出口① dim=null retryable 臂形态失守（应恰 1 处=候选空归属未知）",
                 countLines(faces, "return new MachineResolve(null, true, null);") == 1);
-        check("钉OtcFaces-出口②③永久歧义臂失守（应恰 2 处=同维冲突+维度键坏，弃事件不入队）",
-                countLines(faces, "return new MachineResolve(null, false, null);") == 2);
+        check("钉OtcFaces-出口②③永久歧义臂失守（应恰 3 处=同维真冲突+无信号歧义+helper 维度键坏，弃事件不入队——WP9-fix T-B 对称化后）",
+                countLines(faces, "return new MachineResolve(null, false, null);") == 3);
         check("钉OtcFaces-出口④⑤⑥已知维 retryable 臂失守（应恰 3 处）",
                 countLines(faces, "return new MachineResolve(null, true, ref.dimension());") == 3);
         check("钉OtcFaces-isLoaded 纯查询闸缺失（F-7977）",
@@ -314,8 +314,8 @@ public final class SelfCheckV5Wp4 {
                 hasExactLine(faces, "if (machineId > 0 && machine.getMachineId() > 0 && machineId != machine.getMachineId()) {"));
         check("钉OtcFaces-冰箱反射单点探针缺失（upperInventory 私有字段名漂移）",
                 hasExactLine(faces, "upper = RefrigeratorBlockEntity.class.getDeclaredField(\"upperInventory\");"));
-        check("钉OtcFaces-店归属配对判据缺失（otc_paired 闸；WP9 wingCoreOf 重绑定后判据合并单行形态）",
-                hasExactLine(faces, "if (core == null || !core.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED)) {"));
+        check("钉OtcFaces-店归属配对判据缺失（WP9-fix T-A isLockedPairing 锁定判据谓词单行形态）",
+                hasExactLine(faces, "if (!OtcPairing.isLockedPairing(core, machinePos)) {"));
         check("钉OtcFaces-最近配对机平局取小 posLong 失守",
                 hasExactLine(faces, "if (dist < bestDist || (dist == bestDist && machinePosLong < bestPosLong)) {"));
         check("钉OtcFaces-RADIUS 归属卫生界缺失/漂移（主题 B——16 格过渡裁决非店界，越界不选）",
@@ -430,8 +430,8 @@ public final class SelfCheckV5Wp4 {
                 new ForkOrderPaper.PaperSpec("t", Map.of(), 1L, true, 2L, false).isCounterCapture()
                         && !new ForkOrderPaper.PaperSpec("t", Map.of(), 1L, true, 2L, true).isCounterCapture()
                         && !new ForkOrderPaper.PaperSpec("t", Map.of(), 0L, false, 2L, true).isCounterCapture());
-        check("钉PROC-yield 垫底让位接线缺失（端口判据未入 process）",
-                hasExactLine(processor, "if (OrderPaperPort.precookYields(spec.isPrecook(), hasUnresolvedOtcPaper(core))) {"));
+        check("钉PROC-yield 垫底让位接线缺失（端口判据未入 process——WP9-fix T-F 带 level 形参）",
+                hasExactLine(processor, "if (OrderPaperPort.precookYields(spec.isPrecook(), hasUnresolvedOtcPaper(level, core))) {"));
         check("钉PROC-gap 缺口算式接线缺失（端口单点未接）",
                 hasExactLine(processor, "Map<String, Integer> gaps = OrderPaperPort.gap(spec.foods(),"));
         check("钉PROC-CAPTURE satisfiedOf 判据行失守（挂夹单走冰箱存量臂=isCounterCapture 单源）",

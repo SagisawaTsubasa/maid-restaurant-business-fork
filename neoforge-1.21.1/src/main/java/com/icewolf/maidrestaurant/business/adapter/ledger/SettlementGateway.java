@@ -173,8 +173,8 @@ public final class SettlementGateway {
             return null;
         }
         RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machine.getBlockPos());
-        if (core == null || !core.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED)) {
-            return null; // 未配对=全桥总开关门外（截断不生效——纯前置店原样发钱）
+        if (!OtcPairing.isLockedPairing(core, machine.getBlockPos())) {
+            return null; // 未配对/锁机位≠本机=全桥总开关门外（截断不生效——纯前置店原样发钱）
         }
         return machine;
     }

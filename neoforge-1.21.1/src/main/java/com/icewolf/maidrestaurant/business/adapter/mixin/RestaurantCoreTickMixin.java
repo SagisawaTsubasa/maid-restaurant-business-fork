@@ -2,6 +2,7 @@ package com.icewolf.maidrestaurant.business.adapter.mixin;
 
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.HeartbeatAuditor;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcPairing;
+import com.icewolf.maidrestaurant.business.adapter.ledger.LedgerEventRouter;
 import com.icewolf.maidrestaurant.business.adapter.ledger.LedgerReconciler;
 import com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity;
 import net.minecraft.core.BlockPos;
@@ -44,7 +45,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * getter（mixin 类不继承目标，protected 字段不可直引——getLevel/getBlockPos=NeoForge
  * 21.1.251 joined jar javap 实证）。纯 sponge @Inject/HEAD/CallbackInfo，零 MixinExtras
  * （R4：版本敏感注入面不触发）。R7：本包=mixin 配置声明包整包禁区，禁留非 mixin 类。
- * 钉面=SelfCheckV5Wp2 钉P3（注册面四件+本类三把门行：%20 门/evaluate 接线/NBT 直写）。</p>
+ * 钉面=SelfCheckV5Wp2 钉P3（注册面四件+本类三把门行：%20 门/evaluate 接线/NBT 直写）。
+ * 配对职护栏（WP9-fix T-C/F-8315）：%20 门体整体包 LedgerEventRouter.entryGuard(
+ * "core-pairing")——四职护栏口径齐平，本职异常=节流 ERROR+本拍跳过（20t 后配对职重评，
+ * 既有翻新语义），不炸宿主 tick 不碍余职。</p>
  */
 @Mixin(RestaurantCoreBlockEntity.class)
 public abstract class RestaurantCoreTickMixin {
@@ -60,28 +64,35 @@ public abstract class RestaurantCoreTickMixin {
         if (level instanceof ServerLevel serverLevel) {
             long time = serverLevel.getGameTime() + this.phase;
             if (time % 20L == 0L) {
-                boolean previous = self.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED);
-                BlockPos lockedMachine = OtcPairing.evaluate(serverLevel, self, previous);
-                boolean paired = lockedMachine != null;
-                CompoundTag data = self.getPersistentData();
-                boolean changed = paired != previous;
-                if (paired != previous) {
-                    self.getPersistentData().putBoolean(OtcPairing.TAG_OTC_PAIRED, paired);
-                }
-                if (paired) {
-                    long lockLong = lockedMachine.asLong();
-                    if (!data.contains(OtcPairing.TAG_PAIRED_MACHINE, CompoundTag.TAG_LONG)
-                            || data.getLong(OtcPairing.TAG_PAIRED_MACHINE) != lockLong) {
-                        data.putLong(OtcPairing.TAG_PAIRED_MACHINE, lockLong);
-                        changed = true;
-                    }
-                } else if (data.contains(OtcPairing.TAG_PAIRED_MACHINE, CompoundTag.TAG_LONG)) {
-                    data.remove(OtcPairing.TAG_PAIRED_MACHINE);
-                    changed = true;
-                }
-                if (changed) {
-                    self.setChanged();
-                }
+                // WP9-fix T-C/F-8315：配对职 Throwable 护栏（四职口径齐平——evaluate 跨 OTC API
+                // snapshotStats().owner()/GameProfileCache 异常禁沿宿主 serverTick 上抛；%20 门
+                // 本身留护栏外=vanilla 读面零风险。节流键=shopKey|entry-guard|core-pairing，与
+                // heartbeat-audit/core-reconcile 同族互不遮蔽）
+                LedgerEventRouter.entryGuard("core-pairing", serverLevel, self.getBlockPos().asLong(),
+                        () -> {
+                            boolean previous = self.getPersistentData().getBoolean(OtcPairing.TAG_OTC_PAIRED);
+                            BlockPos lockedMachine = OtcPairing.evaluate(serverLevel, self, previous);
+                            boolean paired = lockedMachine != null;
+                            CompoundTag data = self.getPersistentData();
+                            boolean changed = paired != previous;
+                            if (paired != previous) {
+                                self.getPersistentData().putBoolean(OtcPairing.TAG_OTC_PAIRED, paired);
+                            }
+                            if (paired) {
+                                long lockLong = lockedMachine.asLong();
+                                if (!data.contains(OtcPairing.TAG_PAIRED_MACHINE, CompoundTag.TAG_LONG)
+                                        || data.getLong(OtcPairing.TAG_PAIRED_MACHINE) != lockLong) {
+                                    data.putLong(OtcPairing.TAG_PAIRED_MACHINE, lockLong);
+                                    changed = true;
+                                }
+                            } else if (data.contains(OtcPairing.TAG_PAIRED_MACHINE, CompoundTag.TAG_LONG)) {
+                                data.remove(OtcPairing.TAG_PAIRED_MACHINE);
+                                changed = true;
+                            }
+                            if (changed) {
+                                self.setChanged();
+                            }
+                        });
             }
             // WP3 校对职（四职之三，同一注入点——禁另开 tick 钩）：读持久化配对态（配对职
             // 每 20t 翻新），600t 分帧自节流（30t 相位×20 拍）；圈末巡检职接缝=圈末点（WP4）

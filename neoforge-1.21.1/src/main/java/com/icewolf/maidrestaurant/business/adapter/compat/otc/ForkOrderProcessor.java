@@ -85,7 +85,7 @@ public class ForkOrderProcessor implements ISpecialOrder {
         if (!(stack.getItem() instanceof ForkOrderPaper)) {
             return false;
         }
-        ForkOrderPaper.PaperSpec spec = ForkOrderPaper.readSpec(stack);
+        ForkOrderPaper.PaperSpec spec = ForkOrderPaper.readSpec(stack, level.getGameTime());
         if (spec == null) {
             warnThrottled(level, throttleKey(level, 0L, "paper-parse"),
                     "配对纸面解析失败（缺幂等键/核心坐标，跳过本轮）");
@@ -113,7 +113,7 @@ public class ForkOrderProcessor implements ISpecialOrder {
         }
         ShopLedger ledger = machine.getData(ModAttachments.SHOP_LEDGER);
         // 垫底让位（端口表判据）：预制纸遇本店未清 OTC 配对纸→本轮跳过（纸常驻等下轮）
-        if (OrderPaperPort.precookYields(spec.isPrecook(), hasUnresolvedOtcPaper(core))) {
+        if (OrderPaperPort.precookYields(spec.isPrecook(), hasUnresolvedOtcPaper(level, core))) {
             return false;
         }
         Map<String, Integer> gaps = OrderPaperPort.gap(spec.foods(),
@@ -159,7 +159,7 @@ public class ForkOrderProcessor implements ISpecialOrder {
             return;
         }
         // 垫底：本店存在未清 OTC 配对纸→本圈不产不核销（预制整轮让位）
-        if (hasUnresolvedOtcPaper(core)) {
+        if (hasUnresolvedOtcPaper(level, core)) {
             return;
         }
         Set<String> precookedDishes = new HashSet<>();
@@ -170,7 +170,7 @@ public class ForkOrderProcessor implements ISpecialOrder {
             if (!(paper.getItem() instanceof ForkOrderPaper)) {
                 continue;
             }
-            ForkOrderPaper.PaperSpec spec = ForkOrderPaper.readSpec(paper);
+            ForkOrderPaper.PaperSpec spec = ForkOrderPaper.readSpec(paper, level.getGameTime());
             if (spec == null || !spec.isPrecook()) {
                 continue;
             }
@@ -226,14 +226,14 @@ public class ForkOrderProcessor implements ISpecialOrder {
             }
         }
         // 让位臂（主题 A）：OTC 捕获纸无空槽→找一张预制纸原位替换
-        ForkOrderPaper.PaperSpec incoming = ForkOrderPaper.readSpec(paper);
+        ForkOrderPaper.PaperSpec incoming = ForkOrderPaper.readSpec(paper, level.getGameTime());
         if (incoming != null && !incoming.isPrecook()) {
             for (int i = 0; i < inventory.getSlots(); i++) {
                 ItemStack current = inventory.getStackInSlot(i);
                 if (!(current.getItem() instanceof ForkOrderPaper)) {
                     continue;
                 }
-                ForkOrderPaper.PaperSpec held = ForkOrderPaper.readSpec(current);
+                ForkOrderPaper.PaperSpec held = ForkOrderPaper.readSpec(current, level.getGameTime());
                 if (held == null || !held.isPrecook()) {
                     continue;
                 }
@@ -252,15 +252,15 @@ public class ForkOrderProcessor implements ISpecialOrder {
         return false;
     }
 
-    /** 本店未清 OTC 配对纸判定（垫底让位的识别面）：核心槽内带执行位的 fork 纸。 */
-    static boolean hasUnresolvedOtcPaper(RestaurantCoreBlockEntity core) {
+    /** 本店未清 OTC 配对纸判定（垫底让位的识别面）：核心槽内带执行位的 fork 纸。level=readSpec 节流时钟实参（WP9-fix T-F/F-8319）。 */
+    static boolean hasUnresolvedOtcPaper(ServerLevel level, RestaurantCoreBlockEntity core) {
         var inventory = core.getInventory();
         for (int i = 0; i < inventory.getSlots(); i++) {
             ItemStack stack = inventory.getStackInSlot(i);
             if (!(stack.getItem() instanceof ForkOrderPaper)) {
                 continue;
             }
-            ForkOrderPaper.PaperSpec spec = ForkOrderPaper.readSpec(stack);
+            ForkOrderPaper.PaperSpec spec = ForkOrderPaper.readSpec(stack, level.getGameTime());
             if (spec != null && spec.hasExec()) {
                 return true;
             }
