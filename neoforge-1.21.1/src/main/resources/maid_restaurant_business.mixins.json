@@ -12,7 +12,8 @@
     "TaskWaiterMixin",
     "BoardBlockEntityMixin",
     "RestaurantCoreDropMixin",
-    "RestockOrderProcessorMixin"
+    "RestockOrderProcessorMixin",
+    "OrderMachineFoodListMixin"
   ],
   "client": [
     "OrderMachineScreenMixin",

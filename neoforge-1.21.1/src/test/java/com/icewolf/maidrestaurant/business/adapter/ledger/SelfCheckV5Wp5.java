@@ -674,12 +674,13 @@ public final class SelfCheckV5Wp5 {
                                 && json.getAsJsonObject("injectors").get("defaultRequire").getAsInt() == 1
                                 && "com.icewolf.maidrestaurant.business.adapter.mixin".equals(
                                         json.get("package").getAsString()));
-                check("钉P8f2 mixins 数组精确集失守（恰十一件——WP6/WP4-prime 机械锚同步+WP10 新增三件：BoardBlockEntityMixin/RestaurantCoreDropMixin/RestockOrderProcessorMixin，common 类绿而坏变异即红）",
-                        mixins != null && mixins.size() == 11 && arrayContainsAll(mixins, List.of(
+                check("钉P8f2 mixins 数组精确集失守（恰十二件——WP6/WP4-prime 机械锚同步+WP10 新增三件：BoardBlockEntityMixin/RestaurantCoreDropMixin/RestockOrderProcessorMixin+WP11 新增一件：OrderMachineFoodListMixin，common 类绿而坏变异即红）",
+                        mixins != null && mixins.size() == 12 && arrayContainsAll(mixins, List.of(
                                 "RestaurantCoreTickMixin", "BlockEntitySetChangedMixin", "SlotItemHandlerGuardMixin",
                                 "BellMenuItemMixin", "TakeoutBagItemMixin", "TakeoutBoxBlockEntityMixin",
                                 "TaskChefMixin", "TaskWaiterMixin",
-                                "BoardBlockEntityMixin", "RestaurantCoreDropMixin", "RestockOrderProcessorMixin")));
+                                "BoardBlockEntityMixin", "RestaurantCoreDropMixin", "RestockOrderProcessorMixin",
+                                "OrderMachineFoodListMixin")));
                 check("钉P8g client 节精确集失守（恰三件——收款栏屏混入+Invoker+WP10 立牌成品渲染屏，专用服免载）",
                         client != null && client.size() == 3 && arrayContainsAll(client, List.of(
                                 "OrderMachineScreenMixin", "ScreenWidgetInvoker", "BoardScreenMixin")));

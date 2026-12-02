@@ -1,6 +1,7 @@
 package com.icewolf.maidrestaurant.business.adapter.mixin;
 
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
+import com.icewolf.maidrestaurant.business.adapter.behavior.ChefTakeOrderTask;
 import com.icewolf.maidrestaurant.business.adapter.behavior.DisposeOrderTask;
 import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
@@ -24,8 +25,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * 设计源=Forge b8d45ee TaskChefMixin 直迁，壳=Neo 线 TaskWaiterMixin 同构）。宿主=前置
  * {@code TaskChef#createBrainTasks}（0.5.2-1.21.1 反编译 :46-55——返回 Lists.newArrayList
  * 可变 List，RETURN 臂追加零破坏；前置四行为全优先级 5，追加行为同优先级=同键互斥单活）。
- * 追加={@link DisposeOrderTask}（60,0.4F,2.5）——参数对齐前置 MaidGatherMaterialTask
- * (60,0.4F,2.5) 同款（TaskChef 反编译 :49）。
+ * 追加={@link ChefTakeOrderTask}+{@link DisposeOrderTask}（60,0.4F,2.5）——参数对齐前置
+ * MaidGatherMaterialTask (60,0.4F,2.5) 同款（TaskChef 反编译 :49）；接单=WP11 主题①回植
+ * （forge 同族直迁，用户玩法拍板「女仆接单」，挑纸语义逐字保形——Neo 形态适配三笔申报见
+ * ChefTakeOrderTask 类注）。
  *
  * <p>护栏（T3/F-8243 同族，TaskWaiterMixin 同构）：注入体 try/catch(Throwable)——降级=不追加
  * （fork 差事缺席，前置原生链保活）+guard 节流 ERROR（F-7974：宿主 createBrainTasks 可达女仆
@@ -51,11 +54,12 @@ public abstract class TaskChefMixin {
             if (!MRB$FIRST_SHOT) {
                 MRB$FIRST_SHOT = true;
                 if (GlobalConfig.verboseLog()) {
-                    MRB$LOGGER.info("[mrb] [verbose] TaskChefMixin 注入体首拍自证（server mixin apply 真机可证面——WP10 日志清单）：dispose 差事已追加");
+                    MRB$LOGGER.info("[mrb] [verbose] TaskChefMixin 注入体首拍自证（server mixin apply 真机可证面——WP10 日志清单）：take-order+dispose 差事已追加");
                 }
             }
             List<Pair<Integer, BehaviorControl<? super EntityMaid>>> tasks = cir.getReturnValue();
             if (tasks != null) {
+                tasks.add(Pair.of(5, new ChefTakeOrderTask(60, 0.4F, 2.5)));
                 tasks.add(Pair.of(MRB$DISPOSE_TASK_PRIORITY, new DisposeOrderTask(60, 0.4F, 2.5)));
             }
         } catch (Throwable t) {

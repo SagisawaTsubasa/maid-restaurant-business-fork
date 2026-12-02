@@ -374,8 +374,14 @@ public final class OrderTranslator {
         return new CoreResolve(core, machine);
     }
 
-    /** OTC FoodList 同构读面（OrderItem tooltip :69-99 同构键面：物品注册键→份数）。 */
-    private static Map<String, Integer> readFoodList(@Nullable CompoundTag nbt) {
+    /**
+     * OTC FoodList 同构读面（OrderItem tooltip :69-99 同构键面：物品注册键→份数）。
+     * WP11 主题①可见性放宽 private→public：接单挑纸打分（ChefTakeOrderTask.scorePaper
+     * 饱和度分母）同构消费——判据单源 R18（TAG_INT 精确判型+count&gt;0 面）禁复制；
+     * 方法体零改动（错型 DEBUG 跳过=热路径静默形态与 forge F-9152 reportMalformed=false
+     * 消费口径同效）。
+     */
+    public static Map<String, Integer> readFoodList(@Nullable CompoundTag nbt) {
         Map<String, Integer> foods = new LinkedHashMap<>();
         if (nbt == null || !nbt.contains("FoodList", CompoundTag.TAG_COMPOUND)) {
             return foods;

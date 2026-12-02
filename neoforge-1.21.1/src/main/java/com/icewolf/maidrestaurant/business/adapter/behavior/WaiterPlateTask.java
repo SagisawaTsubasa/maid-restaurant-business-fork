@@ -1,0 +1,227 @@
+package com.icewolf.maidrestaurant.business.adapter.behavior;
+
+import cn.breezeth.ordertocook.api.CountertopAutomationApi;
+import cn.breezeth.ordertocook.block.entity.TakeoutBoxBlockEntity;
+import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
+import com.google.common.collect.ImmutableMap;
+import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
+import com.icewolf.maidrestaurant.business.domain.RuntimeState;
+import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
+import com.mastermarisa.maid_restaurant.init.ModEntities;
+import com.mastermarisa.maid_restaurant.maid.behavior.base.MaidCheckRateTask;
+import com.mastermarisa.maid_restaurant.utils.ChefScheduler;
+import com.mastermarisa.maid_restaurant.utils.MemoryUtil;
+import com.mastermarisa.maid_restaurant.utils.PosUtil;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.ai.behavior.PositionTracker;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.memory.MemoryStatus;
+import net.minecraft.world.entity.ai.memory.WalkTarget;
+import net.minecraft.world.phys.Vec3;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * 侍者·装盘（fork 新增线，wiki 0.5.4 工作线总表「装盘（fork 新增）」；WP11 主题②回植——
+ * Neo WP6 静默缩水欠账补齐，设计源=Forge 线 v5.0-forge @5578369 同名类直迁，装盘链逐字保形）。
+ * 链=操作台餐齐（CountertopAutomationApi simulate=true=SUCCESS 判齐官方语义）→ 走位
+ * → {@link CountertopAutomationApi#execute}(PLATE, null, false) 官方通道装盘
+ * （Player 形参 @Nullable 实证——OTC 1.3.6 反编译 CountertopAutomationApi :10-15 直接注解；
+ * 非 simulate 分支仅 tryPlateOrder(player) 消费）。
+ *
+ * <p>形态=前置白拿基类 {@link MaidCheckRateTask} 子类，挂载=TaskWaiter
+ * {@code createBrainTasks} 注入（DS I-9）。操作台发现=prepZone 内扫
+ * TakeoutBoxBlockEntity 且 simulate 判齐（shortcut: 仅 zone 内台，zone 外台不发现
+ * ——施工定⑪ 同 ChefTakeOrderTask 口径）。装盘结果非 SUCCESS=节流 WARN 带状态名
+ * （MISSING_FOOD/MISSING_PLATE/OUTPUT_BLOCKED 等十态——错误必须响，禁静默）；
+ * NO_ORDER=本拍无事属常态，不 WARN。实例无状态（跨女仆共享安全）。</p>
+ *
+ * <p>Neo 形态适配（forge 实形态差四笔，逐笔申报在 plan.reason）：①锁键=TARGET_POS
+ * VALUE_ABSENT（Neo 1.21.1 家规——上游 chef/waiter 全家同键=同优先级互斥显式第二道闸）；
+ * ②五覆写 catch(Throwable)+logGuard 护栏（Neo 行为类 T1/R3fix 纪律）；③warnThrottled
+ * F-8302 键文分离；④verbose 开关=GlobalConfig.verboseLog()（forge VERBOSE_LOG ConfigValue
+ * 面的 Neo 家规形态）。probe 节流行（60t/dimension|behavior|UID|probe|pos 键族）与 forge
+ * 逐字同形。</p>
+ */
+public class WaiterPlateTask extends MaidCheckRateTask {
+
+    public static final String UID = "MrbPlate";
+    private static final Logger LOGGER = LoggerFactory.getLogger("mrb/WaiterPlate");
+    private static final long WARN_INTERVAL_TICKS = 200L;
+
+    private final float movementSpeed;
+    private final double closeEnoughDistSqr;
+
+    public WaiterPlateTask(int maxInterval, float movementSpeed, double closeEnoughDist) {
+        super(ImmutableMap.of(ModEntities.TARGET_POS.get(), MemoryStatus.VALUE_ABSENT),
+                maxInterval, 60);
+        this.movementSpeed = movementSpeed;
+        this.closeEnoughDistSqr = closeEnoughDist * closeEnoughDist;
+    }
+
+    @Override
+    public String getUID() {
+        return UID;
+    }
+
+    @Override
+    protected boolean checkExtraStartConditions(ServerLevel level, EntityMaid maid) {
+        try {
+            if (!super.checkExtraStartConditions(level, maid)) {
+                return false;
+            }
+            return findPlateCounter(level, maid) != null;
+        } catch (Throwable t) {
+            logGuard(level, "check", t);
+            return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
+        }
+    }
+
+    @Override
+    protected void start(ServerLevel level, EntityMaid maid, long gameTime) {
+        try {
+            BlockPos counterPos = findPlateCounter(level, maid);
+            if (counterPos == null) {
+                return;
+            }
+            if (isCloseEnough(maid, counterPos)) {
+                plateNow(level, maid, counterPos);
+            } else {
+                MemoryUtil.setWalkAndLookTargetMemories(maid, counterPos, counterPos,
+                        this.movementSpeed, 0);
+            }
+        } catch (Throwable t) {
+            logGuard(level, "start", t);
+        }
+    }
+
+    @Override
+    protected boolean canStillUse(ServerLevel level, EntityMaid maid, long gameTime) {
+        try {
+            BlockPos target = walkTargetOf(maid);
+            return target != null && !isCloseEnough(maid, target);
+        } catch (Throwable t) {
+            logGuard(level, "canStillUse", t);
+            return false; // 降级=本拍不续，行为自然 stop
+        }
+    }
+
+    @Override
+    protected void tick(ServerLevel level, EntityMaid maid, long gameTime) {
+        try {
+            if (gameTime % 10L == 0L) {
+                BlockPos pos = walkTargetOf(maid);
+                if (pos != null) {
+                    MemoryUtil.setIfAbsent(maid, MemoryModuleType.WALK_TARGET,
+                            new WalkTarget(pos, this.movementSpeed, 0));
+                }
+            }
+        } catch (Throwable t) {
+            logGuard(level, "tick", t);
+        }
+    }
+
+    /**
+     * 记忆键配对面（三点=F-9137 锁锚分离纪律，DisposeOrderTask 同构）：写=start 走位三写+
+     * tick setIfAbsent vanilla 键；读=canStillUse/walkTargetOf/stop 到点臂（自定义锚键）；
+     * 清=stop 双清（vanilla 键+自定义锚键——锚键宿主无任何清理方且 ExpirableValue 永不过期，
+     * 不双清=同一 Brain 生命周期内锁恒闭）；锁=入口 VALUE_ABSENT（TARGET_POS——上游行为
+     * 全家同键=同优先级互斥的显式第二道闸，Neo 1.21.1 口径）。
+     */
+    @Override
+    protected void stop(ServerLevel level, EntityMaid maid, long gameTime) {
+        try {
+            BlockPos target = walkTargetOf(maid);
+            if (target != null && isCloseEnough(maid, target)
+                    && level.getBlockEntity(target) instanceof TakeoutBoxBlockEntity) {
+                plateNow(level, maid, target);
+            }
+        } catch (Throwable t) {
+            logGuard(level, "stop", t);
+        }
+        maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
+        maid.setDeltaMovement(Vec3.ZERO);
+    }
+
+    // ============ 单点护栏（Neo 线行为类 T1/R3fix 纪律——DisposeOrderTask 同构；无字段态纯日志）============
+
+    /** 护栏日志（键与文案按消费面分句 R26——face=五覆写名；禁静默吞）。 */
+    private void logGuard(ServerLevel level, String face, Throwable t) {
+        String key = level.dimension().location() + "|behavior|" + UID + "|guard-" + face;
+        if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
+            LOGGER.error("[mrb] WaiterPlateTask {} 面异常拦截（行为终止）", face, t);
+        }
+    }
+
+    /** 装盘动作点：CountertopAutomationApi 官方通道（simulate=false 实做；maid=节流闸键面）。 */
+    private void plateNow(ServerLevel level, EntityMaid maid, BlockPos counterPos) {
+        CountertopAutomationApi.Result result = CountertopAutomationApi.execute(level,
+                counterPos, CountertopAutomationApi.Action.PLATE, null, false);
+        if (!result.success()) {
+            CountertopAutomationApi.Status status = result.status();
+            if (status != CountertopAutomationApi.Status.NO_ORDER) {
+                warnThrottled(level, maid, "plate-rejected", "装盘被拒 status=" + status
+                        + " counter=" + counterPos.toShortString());
+            }
+        }
+    }
+
+    /** 判齐台发现：prepZone 内扫 TakeoutBox 且 simulate=true 成功（餐齐官方语义）。 */
+    @Nullable
+    private BlockPos findPlateCounter(ServerLevel level, EntityMaid maid) {
+        AbstractZone zone = ChefScheduler.getPrepZone(maid);
+        if (zone == null) {
+            return null;
+        }
+        for (BlockPos pos : zone) {
+            if (!level.isLoaded(pos)) {
+                continue;
+            }
+            if (!(level.getBlockEntity(pos) instanceof TakeoutBoxBlockEntity)) {
+                continue;
+            }
+            CountertopAutomationApi.Result result = CountertopAutomationApi.execute(level,
+                    pos, CountertopAutomationApi.Action.PLATE, null, true);
+            if (GlobalConfig.verboseLog()
+                    && RuntimeState.get().shouldLog(level.dimension().location() + "|behavior|" + UID
+                            + "|probe|" + pos.asLong(), level.getGameTime(), 60L)) {
+                LOGGER.info("[mrb] [verbose] 装盘 probe：counter={} status={}（逐拍 verbose 节流 60t）",
+                        pos.toShortString(), result.status());
+            }
+            if (result.success()) {
+                return pos;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static BlockPos walkTargetOf(EntityMaid maid) {
+        return maid.getBrain().getMemory(ModEntities.WALK_TARGET.get())
+                .<BlockPos>map(PositionTracker::currentBlockPosition)
+                .orElse(null);
+    }
+
+    private boolean isCloseEnough(EntityMaid maid, BlockPos pos) {
+        double distHorizontal = PosUtil.distSqrHorizontal(maid, pos);
+        double distVertical = Math.abs(maid.getY() - pos.getY());
+        return distHorizontal <= this.closeEnoughDistSqr && distVertical <= 4.0D;
+    }
+
+    /**
+     * 行为告警节流闸（F-9044 三句式单源收编+F-8302 键文分离：RuntimeState.shouldLog 按
+     * causeKey 节流；键族=「维度|behavior|行为 UID|女仆 UUID|causeKey」稳定字面量，动点
+     * counter 只进 detail，同 ChefTakeOrderTask 注）。
+     */
+    private static void warnThrottled(ServerLevel level, EntityMaid maid, String causeKey,
+            String detail) {
+        String key = level.dimension().location() + "|behavior|" + UID
+                + "|" + maid.getUUID() + "|" + causeKey;
+        if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
+            LOGGER.warn("[mrb] 装盘暂缓：{}（可见告警非静默回落）", detail);
+        }
+    }
+}

@@ -3,6 +3,8 @@ package com.icewolf.maidrestaurant.business.adapter.mixin;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.icewolf.maidrestaurant.business.adapter.behavior.DisposeOrderTask;
 import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterPackTask;
+import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterPlateTask;
+import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterRestockTask;
 import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.maid.task.TaskWaiter;
@@ -29,6 +31,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * <p>护栏（T3/F-8243 同族）：注入体 try/catch(Throwable)——降级=不追加（fork 差事缺席，
  * 前置原生链保活）+guardLog 节流 ERROR（F-7974：宿主 createBrainTasks 可达女仆脑装配链，
  * 异常上抛=女仆上线失败级；禁吞静默）。</p>
+ *
+ * <p>WP11 主题②③：追加 WaiterPlateTask（装盘差事——forge 同族直迁，判齐官方语义 simulate
+ * →PLATE 实做）+WaiterRestockTask（包装架补货差事——forge 同族直迁，补餐盘/包装袋面承载；
+ * 打包面 WaiterPackTask 独立件不重复）。
  *
  * <p>WP4'：追加 DisposeOrderTask（过期纸处置=厨师+侍者双族挂载，施工定⑭责任归属；
  * 设计源=Forge b8d45ee 同名挂载行直迁——TaskChefMixin 同批新建承接厨师族）。
@@ -58,12 +64,14 @@ public abstract class TaskWaiterMixin {
             if (!MRB$FIRST_SHOT) {
                 MRB$FIRST_SHOT = true;
                 if (GlobalConfig.verboseLog()) {
-                    MRB$LOGGER.info("[mrb] [verbose] TaskWaiterMixin 注入体首拍自证（server mixin apply 真机可证面——WP10 日志清单）：pack+dispose 差事已追加");
+                    MRB$LOGGER.info("[mrb] [verbose] TaskWaiterMixin 注入体首拍自证（server mixin apply 真机可证面——WP10 日志清单）：pack+plate+restock+dispose 差事已追加");
                 }
             }
             List<Pair<Integer, BehaviorControl<? super EntityMaid>>> tasks = cir.getReturnValue();
             if (tasks != null) {
                 tasks.add(Pair.of(MRB$PACK_TASK_PRIORITY, new WaiterPackTask()));
+                tasks.add(Pair.of(5, new WaiterPlateTask(60, 0.4F, 2.5)));
+                tasks.add(Pair.of(5, new WaiterRestockTask(60, 0.4F, 2.5)));
                 tasks.add(Pair.of(5, new DisposeOrderTask(60, 0.4F, 2.5)));
             }
         } catch (Throwable t) {

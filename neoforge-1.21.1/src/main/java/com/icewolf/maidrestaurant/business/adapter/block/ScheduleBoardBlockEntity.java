@@ -241,6 +241,73 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
     public boolean isAutoAccept() { return autoAccept; }
     public void setAutoAccept(boolean v) { this.autoAccept = v; syncToClient(); }
 
+    // ===== WP11 分线闸家族（forge v5.0-forge 同名类同族直迁——0.3.x MaidUtils 语义原样，
+    // 本类=唯一单源 R18；接线消费点=接单 ChefTakeOrderTask（SCHED_AUTO_COOKING）先行，
+    // 预制巡检 SCHED_AUTO_PRE_COOKING/铃单改道 SCHED_AUTO_DELIVERY/洗碗收盘装盘随各行为
+    // 线落位批接闸——forge :47-49 同款接线表）=====
+
+    /** 分线判定 configType 常量（forge :422-429 同值同序）。 */
+    public static final int SCHED_AUTO_ENABLED = 0;
+    public static final int SCHED_AUTO_DELIVERY = 1;
+    public static final int SCHED_AUTO_PACKAGING = 2;
+    public static final int SCHED_AUTO_COOKING = 3;
+    public static final int SCHED_AUTO_PRE_COOKING = 4;
+    public static final int SCHED_AUTO_COLLECT = 5;
+    public static final int SCHED_AUTO_WASH = 6;
+    public static final int SCHED_AUTO_ACCEPT = 7;
+
+    /**
+     * 机位锚找绑定该机的排班表（0.3.x 一机一板；chunk 单遍扫 F-9162 同款——等价前提=
+     * 绑定只经 tryBindNearestMachine 发生→匹配板距机 ≤SCAN_RANGE_H/V，±2×SCAN_RANGE
+     * chunk 收集面完备；forge 逐字保形）。
+     */
+    @Nullable
+    public static ScheduleBoardBlockEntity getNearbyScheduleBoard(ServerLevel level, BlockPos machinePos) {
+        if (level == null || machinePos == null) return null;
+        int reach = 2 * SCAN_RANGE_H;
+        int minCX = (machinePos.getX() - reach) >> 4;
+        int maxCX = (machinePos.getX() + reach) >> 4;
+        int minCZ = (machinePos.getZ() - reach) >> 4;
+        int maxCZ = (machinePos.getZ() + reach) >> 4;
+        for (int cx = minCX; cx <= maxCX; cx++) {
+            for (int cz = minCZ; cz <= maxCZ; cz++) {
+                LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
+                if (chunk == null) continue; // 未加载，跳过（与旧逐坐标扫在未加载区取不到 BE 一致）
+                for (BlockEntity be : chunk.getBlockEntities().values()) {
+                    if (!(be instanceof ScheduleBoardBlockEntity board)) {
+                        continue;
+                    }
+                    // 只返回绑定了当前打单机的排班表（0.3.x 原样）
+                    if (board.hasBoundMachine() && machinePos.equals(board.getBoundMachinePos())) {
+                        return board;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 检查打单机附近的排班表中指定配置是否启用（0.3.x 原样）：没有排班表=默认 true
+     * （全部启用）；总开关关闭=false 全禁；per-type 按开关。消费点=接单（本批）
+     * +预制巡检/铃单改道（随批）+洗碗/收盘/装盘/接单 accept（随各行为线落位批）。
+     */
+    public static boolean isScheduleBoardEnabled(ServerLevel level, BlockPos machinePos, int configType) {
+        ScheduleBoardBlockEntity board = getNearbyScheduleBoard(level, machinePos);
+        if (board == null) return true; // 没有排班表，默认全部启用（0.3.x 原样）
+        if (!board.isAutoEnabled()) return false; // 总开关关闭，全部禁用
+        return switch (configType) {
+            case SCHED_AUTO_DELIVERY -> board.isAutoDelivery();
+            case SCHED_AUTO_PACKAGING -> board.isAutoPackaging();
+            case SCHED_AUTO_COOKING -> board.isAutoCooking();
+            case SCHED_AUTO_PRE_COOKING -> board.isAutoPreCooking();
+            case SCHED_AUTO_COLLECT -> board.isAutoCollect();
+            case SCHED_AUTO_WASH -> board.isAutoWash();
+            case SCHED_AUTO_ACCEPT -> board.isAutoAccept();
+            default -> true;
+        };
+    }
+
     // ===== WP10 时段排班抽回面（0.3.0 原样方法段）=====
 
     public int getWorkSchedule() { return workSchedule; }

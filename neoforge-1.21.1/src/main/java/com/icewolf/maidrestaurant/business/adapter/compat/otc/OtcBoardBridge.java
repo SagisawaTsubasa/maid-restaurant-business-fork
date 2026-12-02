@@ -15,6 +15,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -106,6 +107,30 @@ public final class OtcBoardBridge {
             }
         }
         return null;
+    }
+
+    /**
+     * 指南栈→成品菜 Item 查表（WP11 主题④ FoodList 翻译面：getMenuFoodsForBoardPos 收录点
+     * 模板栈→成品 id 单点，OrderMachineFoodListMixin 消费）。查表判据委托 {@link
+     * OtcRestockCards#guideOutputId}（recipe_root ingredient 首样品注册键单源）+本类
+     * registerMenuRule 同款成品解析三步（tryParse/containsKey/get——解析字面与菜单规则同源
+     * 防两处漂移）。非指南/无配方/成品键未注册=null（调用方回落原 Item=原生语义零影响，
+     * 禁自造 AIR——收录点营养门已滤无配方指南，本 null 臂=纯防御防换版漂移）。
+     */
+    @Nullable
+    public static Item dishItemOfGuide(ItemStack stack) {
+        if (!(stack.getItem() instanceof CookingGuideItem)) {
+            return null;
+        }
+        String dishId = OtcRestockCards.guideOutputId(stack);
+        if (dishId == null) {
+            return null;
+        }
+        ResourceLocation dishKey = ResourceLocation.tryParse(dishId);
+        if (dishKey == null || !BuiltInRegistries.ITEM.containsKey(dishKey)) {
+            return null;
+        }
+        return BuiltInRegistries.ITEM.get(dishKey);
     }
 
     /**

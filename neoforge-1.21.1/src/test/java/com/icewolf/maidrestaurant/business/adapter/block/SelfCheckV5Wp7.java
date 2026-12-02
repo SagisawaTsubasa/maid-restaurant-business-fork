@@ -258,10 +258,10 @@ public final class SelfCheckV5Wp7 {
                         && count(boardBE, "幽灵绑定") == 1);
         check("钉CLIP-NBT 挂单夹订单判型失守（TAG_ORDER TAG_COMPOUND 闸恰 1——T4/F-9160 回退即红）",
                 count(clipBE, "TAG_ORDER, Tag.TAG_COMPOUND") == 1);
-        check("钉BIND-SCAN 绑机扫描形态失守（betweenClosed=0（T6/F-9162 嵌套全扫回流即红）+getBlockEntities 走查≥1+getChunkNow 恰 1+isMachineBoundByOtherBoard=0）",
+        check("钉BIND-SCAN 绑机扫描形态失守（betweenClosed=0（T6/F-9162 嵌套全扫回流即红）+getBlockEntities 走查≥1+getChunkNow 恰 2（WP11 分线闸家族 getNearbyScheduleBoard 第二处=forge 同族直迁，机械重锚）+isMachineBoundByOtherBoard=0）",
                 count(boardBE, "betweenClosed") == 0
                         && count(boardBE, "getBlockEntities()") >= 1
-                        && count(boardBE, "getChunkNow") == 1
+                        && count(boardBE, "getChunkNow") == 2
                         && count(boardBE, "isMachineBoundByOtherBoard") == 0);
 
         // ---- 主题 6：T8 lang 化（钉BOARD-MSG——文案承诺与行为对齐） ----
