@@ -123,7 +123,11 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             if (!plateOk) {
                 warnThrottled(level, maid, "no-clean-plate", "有缺额餐盘架但全店无净盘（餐盘断供——装盘 MISSING_PLATE 恢复路径=storage 有净盘即自动补，净盘生产端=玩家投放/洗碗链）");
             }
-            return leatherOk || plateOk;
+            // R2-fix T-A/F-9228-b：check 闸收紧=可执行目标判据（空置腿 vacuous true 臂消——
+            // 判据与修后 resolveTarget 可动作集逐项相等=check true ⟺ start 有动作，空转 start
+            // 消；WARN 在 return 之前=信号不丢）
+            return (shelf != null && (countLeather(maid) > 0 || findLeatherSource(level, maid) != null))
+                    || (plateShelf != null && (countCleanPlate(maid) > 0 || findCleanPlateSource(level, maid) != null));
         } catch (Throwable t) {
             logGuard(level, "check", t);
             return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
@@ -151,8 +155,8 @@ public class WaiterRestockTask extends MaidCheckRateTask {
      * 目标解析单源（R1-fix T2/F-9222 双腿并列——包装袋腿在先=forge 单腿原序保持、盘腿随后；
      * 两段走位以背包持物自观察分相同 forge 口径）：持革→走缺额纸架；持净盘→走缺额盘架；
      * 无持=按缺额架优先序取料（纸架缺→革料源，盘架缺→净盘料源）；全无=null（零动作）。
-     * 持革而纸架满=下探盘腿（forge 单腿 return 语义的双腿并列固有差，check 面闸整体触发
-     * ——plan.reason 申报在案）。
+     * 持革而纸架满=下探盘腿；纸缺而无革=下探盘腿（R2-fix T-A/F-9228-a 料源臂穿透——forge
+     * 单腿 return 语义的双腿并列固有差两向申报齐，check 面闸=可执行目标判据同批收紧）。
      */
     @Nullable
     private BlockPos resolveTarget(ServerLevel level, EntityMaid maid) {
@@ -169,7 +173,10 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             }
         }
         if (findDeficitShelf(level, maid) != null) {
-            return findLeatherSource(level, maid);
+            BlockPos src = findLeatherSource(level, maid);
+            if (src != null) {
+                return src;
+            }
         }
         if (findDeficitPlateShelf(level, maid) != null) {
             return findCleanPlateSource(level, maid);
@@ -266,9 +273,14 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         if (need <= 0) {
             return;
         }
+        Ingredient leather = Ingredient.of(Items.LEATHER);
+        // R2-fix T-A/F-9231 内容闸：目标料源无革=途中相位漂移/料源耗尽——零动作自愈，
+        // 禁跨料误取与误导 INFO（判据=实存物料 storage.count，非缺额存在性代理）
+        if (storage.count(level, sourcePos, leather) <= 0) {
+            return;
+        }
         IItemHandler inv = maid.getAvailableInv(false);
-        boolean ok = InvUtil.take(level, sourcePos, storage, inv,
-                Ingredient.of(Items.LEATHER), need);
+        boolean ok = InvUtil.take(level, sourcePos, storage, inv, leather, need);
         if (ok) {
             LOGGER.info("[mrb] 补货取皮：source={} need={}", sourcePos.toShortString(), need);
         } else {
@@ -291,9 +303,14 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         if (need <= 0) {
             return;
         }
+        Ingredient plate = Ingredient.of(BuiltInRegistries.ITEM.get(CLEAN_PLATE_ID));
+        // R2-fix T-A/F-9231 内容闸（镜像取皮段）：目标料源无净盘=途中相位漂移/料源耗尽——
+        // 零动作自愈，禁跨料误取与误导 INFO
+        if (storage.count(level, sourcePos, plate) <= 0) {
+            return;
+        }
         IItemHandler inv = maid.getAvailableInv(false);
-        boolean ok = InvUtil.take(level, sourcePos, storage, inv,
-                Ingredient.of(BuiltInRegistries.ITEM.get(CLEAN_PLATE_ID)), need);
+        boolean ok = InvUtil.take(level, sourcePos, storage, inv, plate, need);
         if (ok) {
             LOGGER.info("[mrb] 补货取盘：source={} need={}", sourcePos.toShortString(), need);
         } else {
@@ -365,9 +382,14 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         boolean compensated = true;
         if (remaining > 0) {
             compensated = level.setBlock(shelfPos, state.setValue(prop, papers - remaining), 3);
+            if (!compensated) {
+                // R2-fix T-A/F-9232：同拍重试一次（零新状态，同一调用复用——补偿目标值恒异于
+                // pass-1 落盘值不触 vanilla setBlock 同态 false 面）
+                compensated = level.setBlock(shelfPos, state.setValue(prop, papers - remaining), 3);
+            }
             warnThrottled(level, maid, "extract-shortfall", compensated
                     ? "放皮实取不足已回滚 papers=-" + remaining
-                    : "放皮实取不足且回滚落盘失败，货架 papers 仍=" + papers + "（超发 " + remaining + " 皮革留包待下轮补偿）");
+                    : "放皮实取不足且回滚落盘两次失败，货架超发 " + remaining + " 皮革且余量仍在包（重存会双记，须人工核对货架/拆机重置）");
         }
         maid.swing(InteractionHand.OFF_HAND);
         // F-9156/R26 观测腿收口：回滚补偿后 INFO 原打回滚前值=日志自相矛盾——改打回滚后实况
@@ -434,9 +456,13 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         boolean compensated = true;
         if (remaining > 0) {
             compensated = level.setBlock(shelfPos, state.setValue(prop, plates - remaining), 3);
+            if (!compensated) {
+                // R2-fix T-A/F-9232：同拍重试一次（镜像放皮段——零新状态同一调用复用）
+                compensated = level.setBlock(shelfPos, state.setValue(prop, plates - remaining), 3);
+            }
             warnThrottled(level, maid, "extract-shortfall", compensated
                     ? "放盘实取不足已回滚 plates=-" + remaining
-                    : "放盘实取不足且回滚落盘失败，餐盘架 plates 仍=" + plates + "（超发 " + remaining + " 净盘留包待下轮补偿）");
+                    : "放盘实取不足且回滚落盘两次失败，餐盘架超发 " + remaining + " 净盘且余量仍在包（重存会双记，须人工核对货架/拆机重置）");
         }
         maid.swing(InteractionHand.OFF_HAND);
         LOGGER.info("[mrb] 补货放盘：put={} shelf={} plates={}", put,

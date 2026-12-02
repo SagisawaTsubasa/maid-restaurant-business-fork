@@ -111,7 +111,8 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
                 if (OrderTranslator.isOtcPaperExpired(DataCompat.copy(peekCarriedPaper(maid)),
                         level.getGameTime())) {
                     // 持过期纸让路 DisposeOrder 处置任务（自包腿——女仆自己管自己的包，WP4'）：
-                    // 接单不再复检循环（pickTarget 挑纸本就跳过期纸，此处只断持纸停摆回路）
+                    // 接单不再复检循环（pickTarget 挑纸本就跳过期纸，此处只断持纸停摆回路；
+                    // DisposeOrder 无桶 DROP 腿保证过期纸不驻留——R2-fix T-B/F-9229，让路≤一处置周期）
                     return false;
                 }
                 BlockPos counter = findCounter(level, maid);
