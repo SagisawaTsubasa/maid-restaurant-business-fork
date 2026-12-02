@@ -219,22 +219,26 @@ public class DisposeOrderTask extends MaidCheckRateTask {
     }
 
     /**
-     * 腿推导单源（check/start/stop 三消费面共用）：持过期纸→PUT（桶闸仅此腿——森罗缺席/无桶
-     * =null+无桶节流 WARN）；否则打单机槽→zone 操作台槽 0→挂单夹（处置面优先序=机制主源在先；
-     * take 腿无桶闸=F-8296：过期纸迁背包暂存/背包满落地，槽位释放不依赖桶在）；全空=null（零动作）。
+     * 腿推导单源（check/start/stop 三消费面共用）：持过期纸→PUT（桶在即 PUT=优先序最高；
+     * 无桶=warnNoCan 告警后继续 take 腿不阻断〔R1-fix T5/F-9217——早退 return null 使取纸
+     * 腿永不可达=死纸锁病灶回归〕）；否则打单机槽→zone 操作台槽 0→挂单夹（处置面优先序=
+     * 机制主源在先；take 腿无桶闸=F-8296：过期纸迁背包暂存/背包满落地，槽位释放不依赖桶在）；
+     * 全空=null（零动作）。
      */
     @Nullable
     private Leg deriveLeg(ServerLevel level, EntityMaid maid) {
         if (carryingExpiredPaper(maid, level)) {
             BlockPos can = findTrashCan(level, maid);
-            if (can == null) {
-                warnNoCan(level, maid, maid.blockPosition());
-                return null;
+            if (can != null) {
+                return new Leg(Step.PUT, can, null, 0, null, null);
             }
-            return new Leg(Step.PUT, can, null, 0, null, null);
+            // 无桶=不阻断 take 腿（R1-fix T5/F-9217）：告警可见（warnNoCan 200t 节流），纸迁
+            // 背包暂存+F-8296 背包满落地臂承接溢出；桶出现后 PUT 腿自动恢复（下窗 deriveLeg 重推导）
+            warnNoCan(level, maid, maid.blockPosition());
         }
         // F-8296：take 腿（MACHINE/COUNTER/CLIP）去桶闸——原三段 can-gate（寻桶失败=null 不产腿）
-        // =死纸锁生产槽病灶除根；桶只闸 PUT 腿（warnNoCan 全文件仅剩 PUT 腿一处调用）
+        // =死纸锁生产槽病灶除根；桶只定 PUT 腿优先序（can!=null 即 PUT；无桶=告警后继续 take 腿
+        // 不阻断〔R1-fix T5/F-9217〕，warnNoCan 全文件仅剩此一处调用）
         OrderMachineBlockEntity machine = OtcFaces.nearestPairedMachine(level, maid.blockPosition());
         if (machine != null) {
             List<ItemStack> items = machine.getItems();

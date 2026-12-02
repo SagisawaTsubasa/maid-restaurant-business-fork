@@ -44,8 +44,10 @@ public final class OtcFaces {
      * 归属卫生界平方值（主题 B/R2-fix 代裁 R=16：V4.1 DEFAULT_SHOP_RADIUS 历史默认复用
      * ——语义连续；非店界回归【GlobalConfig.shopRadius 退役拍板不动】）。
      * shortcut: 16 格过渡卫生界非店界, WP6 zone 落地时由 zone 归属取代
+     * R1-fix T1/F-9225：private→public 可见性放宽=行为发现面诊断消费（ChefTakeOrderTask
+     * 超距配对机诊断扫描读界比较——禁复制常量 R18 单源，钉OtcFaces-RADIUS 锚已随批机械重锚）。
      */
-    private static final int ATTRIBUTION_RADIUS_SQR = 16 * 16;
+    public static final int ATTRIBUTION_RADIUS_SQR = 16 * 16;
 
     /** 冰箱双库存反射字段缓存（单点探针——漂移 WARN 节流后返回 null 禁静默装空账）。 */
     private static volatile Field fridgeUpper;

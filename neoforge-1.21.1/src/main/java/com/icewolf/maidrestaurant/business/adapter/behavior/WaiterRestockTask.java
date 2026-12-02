@@ -1,5 +1,6 @@
 package com.icewolf.maidrestaurant.business.adapter.behavior;
 
+import cn.breezeth.ordertocook.block.PlateShelfBlock;
 import cn.breezeth.ordertocook.block.ShelfBlock;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.google.common.collect.ImmutableMap;
@@ -35,23 +36,31 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * 侍者·包装架补货（D 档④，wiki 0.5.8 用户裁「V4.1 有、V5 规格无需补」；WP11 主题③回植——
- * Neo WP6 静默缩水欠账补齐，设计源=Forge 线 v5.0-forge @5578369 同名类直迁，补货链逐字保形；
- * 补餐盘/包装袋=本任务皮革补给面承载，打包面=Neo 既有 {@link WaiterPackTask} 独立件不重复）。
- * 链=包装架缺额（OTC ShelfBlock papers&lt;10）→ 取皮革（先女仆背包后 storageZone 内
- * IMaidStorage 源）→ 走位 → 写 papers 属性放入（V4.1-F RestockBridge.putLeatherToShelf
- * 零换形直迁；音效腿省略=外观面，行为面等价）。
+ * 侍者·包装架/餐盘架补货（D 档④；WP11 主题③回植+R1-fix T2/F-9222 用户裁本批补腿
+ * 2026-12-02——判断书推荐②归 WP12 作废，设计拍板=补货件承载袋+盘双腿，洗碗链不含补餐盘；
+ * 设计源=Forge 线 v5.0-forge @5578369 同名类直迁，包装袋腿逐字保形）。**双腿并列**：
+ * 包装袋=皮革→OTC 包装架 papers 面（ShelfBlock 0..10）；补餐盘=净盘→OTC 餐盘架 PLATES 面
+ * （PlateShelfBlock 0..18，CLEAN_PLATE 料源——镜像 papers 两遍法同守恒/回滚观测面）；
+ * 打包面=Neo 既有 {@link WaiterPackTask} 独立件不重复。净盘生产端=玩家投放/未来洗碗链——
+ * 本腿只承载补给半边：装盘线 MISSING_PLATE 恢复路径=storage 有净盘即自动补〔真机面归
+ * WP8 观察项随批申报〕。
+ * 链=缺额架（papers&lt;10 或 PLATES&lt;18）→ 取耗材（先女仆背包后 storageZone 内
+ * IMaidStorage 源）→ 走位 → 写属性放入（两遍法同守恒；音效腿省略=外观面，行为面等价）。
  *
- * <p>两段走位以背包持革自观察分相（无实例状态，跨女仆共享安全；同 ChefTakeOrderTask
- * 口径）：无革=走料源（到点 extract 入背包）→ 下窗有革=走货架（到点 put）。断供风险实证
+ * <p>两段走位以背包持物自观察分相（无实例状态，跨女仆共享安全；同 ChefTakeOrderTask
+ * 口径）：无持=走料源（到点 extract 入背包）→ 下窗有持=走货架（到点 put）。断供风险实证
  * 背景：OTC 原生只自动化「架→台」最后一段（RestaurantSupplyCompatApi 官方通道），货架
  * 断供卡死装盘/打包链（MISSING_PLATE/PACKAGING 无自动恢复）——本任务=storageZone→货架
- * 实物补给腿。断供（缺额货架在而全店无皮革）=check 节流 WARN 可见（F-9148）。
+ * 实物补给腿。断供（缺额架在而全店无对应耗材）=check 节流 WARN 可见（F-9148；盘腿断供
+ * =no-clean-plate 键同形）。resolveTarget 腿序=包装袋腿在先（forge 单腿原序保持）、盘腿
+ * 随后；持革而纸架满=下探盘腿（forge 单腿 return 语义的双腿并列固有差，check 面闸整体
+ * 触发——R1-fix T2 plan.reason 申报在案）。
  * API 实证（0.5.3 Neo 反编译树 src-maid_restaurant-0.5.3+OTC 1.3.6 反编译树）：
  * RestaurantSupplyCompatApi 三态 SupplyType（PACKAGING/CLEAN_PLATE/DIRTY_PLATE）=官方通道
  * 面（本任务不直调——架→台由 OTC 自拉）；ShelfBlock papers IntegerProperty 识别+写入=
  * OtcStorage.kindOf 注册键单源（R18/F-9150，先例=OtcStorage 同款直 getValue 同信任级；
- * PlateShelfBlock=PLATE_SHELF≠SHELF 排除）；IMaidStorage.count/extract、
+ * papersProperty 面 PlateShelfBlock=PLATE_SHELF≠SHELF 排除〔盘腿由 platesProperty 承载
+ * ——R1-fix T2 双腿判型臂并列〕）；IMaidStorage.count/extract、
  * ChefScheduler.getStorageZone、StorageRegistry.tryGetAt（0.5.3 :25 实证）；
  * InvUtil.take(ServerLevel,BlockPos,IMaidStorage,IItemHandler,Ingredient,int)→boolean
  * 守恒三腿（extract→insertItemStacked 全背包→insert 回写料源→余量 ItemEntity 掉落，
@@ -73,6 +82,10 @@ public class WaiterRestockTask extends MaidCheckRateTask {
     public static final int MAX_SHELF_PAPERS = 10;
     /** 补货耗材（V4.1-F LEATHER_ID 同值：minecraft:leather——外卖打包耗材）。 */
     public static final ResourceLocation LEATHER_ID = ResourceLocation.fromNamespaceAndPath("minecraft", "leather");
+    /** OTC PlateShelfBlock plates 属性满值（R1-fix T2/F-9222 盘腿；OTC plates 0..18 实证——OtcStorage VKEY_PLATES 同值域）。 */
+    public static final int MAX_SHELF_PLATES = 18;
+    /** 补盘耗材（R1-fix T2/F-9222：ordertocook:clean_plate——OTC ModItems :65 注册名实证；PlateShelfBlock.useWithoutItem 装载面同键）。 */
+    public static final ResourceLocation CLEAN_PLATE_ID = ResourceLocation.fromNamespaceAndPath("ordertocook", "clean_plate");
     private static final long WARN_INTERVAL_TICKS = 200L;
 
     private final float movementSpeed;
@@ -97,14 +110,20 @@ public class WaiterRestockTask extends MaidCheckRateTask {
                 return false;
             }
             BlockPos shelf = findDeficitShelf(level, maid);
-            if (shelf == null) {
+            BlockPos plateShelf = findDeficitPlateShelf(level, maid);
+            if (shelf == null && plateShelf == null) {
                 return false;
             }
-            boolean supplied = countLeather(maid) > 0 || findLeatherSource(level, maid) != null;
-            if (!supplied) {
-                warnThrottled(level, maid, "no-leather", "有缺额货架但全店无皮革（包装断供）");
+            // 双腿并列（R1-fix T2/F-9222）：纸腿断供 WARN 形=F-9148 原样，盘腿同构 no-clean-plate
+            boolean leatherOk = shelf == null || countLeather(maid) > 0 || findLeatherSource(level, maid) != null;
+            if (!leatherOk) {
+                warnThrottled(level, maid, "no-leather", "有缺额包装架但全店无皮革（包装断供）");
             }
-            return supplied;
+            boolean plateOk = plateShelf == null || countCleanPlate(maid) > 0 || findCleanPlateSource(level, maid) != null;
+            if (!plateOk) {
+                warnThrottled(level, maid, "no-clean-plate", "有缺额餐盘架但全店无净盘（餐盘断供——装盘 MISSING_PLATE 恢复路径=storage 有净盘即自动补，净盘生产端=玩家投放/洗碗链）");
+            }
+            return leatherOk || plateOk;
         } catch (Throwable t) {
             logGuard(level, "check", t);
             return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
@@ -114,17 +133,9 @@ public class WaiterRestockTask extends MaidCheckRateTask {
     @Override
     protected void start(ServerLevel level, EntityMaid maid, long gameTime) {
         try {
-            BlockPos target;
-            if (countLeather(maid) > 0) {
-                target = findDeficitShelf(level, maid);
-                if (target == null) {
-                    return;
-                }
-            } else {
-                target = findLeatherSource(level, maid);
-                if (target == null) {
-                    return;
-                }
+            BlockPos target = resolveTarget(level, maid);
+            if (target == null) {
+                return;
             }
             if (isCloseEnough(maid, target)) {
                 arrive(level, maid, target);
@@ -134,6 +145,36 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         } catch (Throwable t) {
             logGuard(level, "start", t);
         }
+    }
+
+    /**
+     * 目标解析单源（R1-fix T2/F-9222 双腿并列——包装袋腿在先=forge 单腿原序保持、盘腿随后；
+     * 两段走位以背包持物自观察分相同 forge 口径）：持革→走缺额纸架；持净盘→走缺额盘架；
+     * 无持=按缺额架优先序取料（纸架缺→革料源，盘架缺→净盘料源）；全无=null（零动作）。
+     * 持革而纸架满=下探盘腿（forge 单腿 return 语义的双腿并列固有差，check 面闸整体触发
+     * ——plan.reason 申报在案）。
+     */
+    @Nullable
+    private BlockPos resolveTarget(ServerLevel level, EntityMaid maid) {
+        if (countLeather(maid) > 0) {
+            BlockPos shelf = findDeficitShelf(level, maid);
+            if (shelf != null) {
+                return shelf;
+            }
+        }
+        if (countCleanPlate(maid) > 0) {
+            BlockPos shelf = findDeficitPlateShelf(level, maid);
+            if (shelf != null) {
+                return shelf;
+            }
+        }
+        if (findDeficitShelf(level, maid) != null) {
+            return findLeatherSource(level, maid);
+        }
+        if (findDeficitPlateShelf(level, maid) != null) {
+            return findCleanPlateSource(level, maid);
+        }
+        return null;
     }
 
     @Override
@@ -193,12 +234,19 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         }
     }
 
-    /** 到点动作分相：料源=抽皮入包；货架=放皮写 papers。 */
+    /**
+     * 到点动作分相（R1-fix T2 双腿并列）：料源=抽耗材入包（纸腿缺额在先=取革，否则取盘——
+     * 与 resolveTarget 料源选择同优先序）；货架=放耗材写属性（纸架=皮革/盘架=净盘）。
+     */
     private void arrive(ServerLevel level, EntityMaid maid, BlockPos target) {
         if (papersProperty(level.getBlockState(target)) != null) {
             putLeatherToShelf(level, maid, target);
-        } else {
+        } else if (platesProperty(level.getBlockState(target)) != null) {
+            putCleanPlateToShelf(level, maid, target);
+        } else if (findDeficitShelf(level, maid) != null) {
             takeLeatherFromSource(level, maid, target);
+        } else {
+            takeCleanPlateFromSource(level, maid, target);
         }
     }
 
@@ -225,6 +273,31 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             LOGGER.info("[mrb] 补货取皮：source={} need={}", sourcePos.toShortString(), need);
         } else {
             LOGGER.info("[mrb] 补货取皮不足（余量掉落可见非静默销毁）：source={} need={}",
+                    sourcePos.toShortString(), need);
+        }
+    }
+
+    /**
+     * 取盘段（R1-fix T2/F-9222 盘腿——镜像取皮段同 InvUtil.take 守恒三腿，耗材=净盘）：
+     * 缺口=最近缺额餐盘架需量；take false=取盘不足 INFO 可见（料源拒发/背包拒收两态）。
+     */
+    private void takeCleanPlateFromSource(ServerLevel level, EntityMaid maid, BlockPos sourcePos) {
+        IMaidStorage storage = StorageRegistry.tryGetAt(level, sourcePos);
+        if (storage == null) {
+            warnThrottled(level, maid, "storage-gone", "料源存储缺席（拆机/漂移）");
+            return;
+        }
+        int need = plateNeed(level, maid);
+        if (need <= 0) {
+            return;
+        }
+        IItemHandler inv = maid.getAvailableInv(false);
+        boolean ok = InvUtil.take(level, sourcePos, storage, inv,
+                Ingredient.of(BuiltInRegistries.ITEM.get(CLEAN_PLATE_ID)), need);
+        if (ok) {
+            LOGGER.info("[mrb] 补货取盘：source={} need={}", sourcePos.toShortString(), need);
+        } else {
+            LOGGER.info("[mrb] 补货取盘不足（余量掉落可见非静默销毁）：source={} need={}",
                     sourcePos.toShortString(), need);
         }
     }
@@ -286,23 +359,105 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             int actual = inv.extractItem(slot, take, false).getCount();
             remaining -= actual;
         }
+        // R1-fix T9/F-9227：补偿 setBlock 返回值判读——失败时打货架实况不打意图（R13 守恒
+        // +F-9156/R26 观测失真同族）；重试/回滚已提取量不做=提取已发生，低概率事件按可见
+        // 告警+下轮重试吸收，错误必须响已满足
+        boolean compensated = true;
         if (remaining > 0) {
-            level.setBlock(shelfPos, state.setValue(prop, papers - remaining), 3);
-            warnThrottled(level, maid, "extract-shortfall", "放皮实取不足已回滚 papers=-" + remaining);
+            compensated = level.setBlock(shelfPos, state.setValue(prop, papers - remaining), 3);
+            warnThrottled(level, maid, "extract-shortfall", compensated
+                    ? "放皮实取不足已回滚 papers=-" + remaining
+                    : "放皮实取不足且回滚落盘失败，货架 papers 仍=" + papers + "（超发 " + remaining + " 皮革留包待下轮补偿）");
         }
         maid.swing(InteractionHand.OFF_HAND);
         // F-9156/R26 观测腿收口：回滚补偿后 INFO 原打回滚前值=日志自相矛盾——改打回滚后实况
-        // （remaining=0 时值等价；remaining>0 时=补偿后的实际 papers）
+        // （remaining=0 时值等价；remaining>0 时=补偿后的实际 papers；补偿写失败时打货架实况
+        // papers〔R1-fix T9/F-9227——打实况不打意图〕）
         LOGGER.info("[mrb] 补货放皮：put={} shelf={} papers={}", put,
-                shelfPos.toShortString(), papers - remaining);
+                shelfPos.toShortString(), remaining > 0 && !compensated ? papers : papers - remaining);
     }
 
-    /** 缺额货架发现：prepZone+storageZone 两区扫 ShelfBlock（papers&lt;满值）。 */
+    /**
+     * 放盘段（R1-fix T2/F-9222 盘腿——镜像放皮段两遍法同守恒〔F-9141 先算 put 落盘成功才
+     * extract 扣库存+F-9149/R26 extractItem 实取&lt;请求反向补偿〕+T9 compensated 判读同形；
+     * 写 PLATES 属性；音效腿省略=外观面）。
+     */
+    private void putCleanPlateToShelf(ServerLevel level, EntityMaid maid, BlockPos shelfPos) {
+        IItemHandler inv = maid.getAvailableInv(false);
+        BlockState state = level.getBlockState(shelfPos);
+        IntegerProperty prop = platesProperty(state);
+        if (prop == null) {
+            return;
+        }
+        int plates = state.getValue(prop);
+        int put = 0;
+        for (int slot = 0; slot < inv.getSlots() && plates < MAX_SHELF_PLATES; slot++) {
+            ItemStack stack = inv.getStackInSlot(slot);
+            if (stack.isEmpty()) {
+                continue;
+            }
+            ResourceLocation rl = BuiltInRegistries.ITEM.getKey(stack.getItem());
+            if (!CLEAN_PLATE_ID.equals(rl)) {
+                continue;
+            }
+            int toPut = Math.min(stack.getCount(), MAX_SHELF_PLATES - plates);
+            if (toPut <= 0) {
+                continue;
+            }
+            plates += toPut;
+            put += toPut;
+        }
+        if (put <= 0) {
+            return;
+        }
+        if (!level.setBlock(shelfPos, state.setValue(prop, plates), 3)) {
+            warnThrottled(level, maid, "setblock-failed", "餐盘架落盘失败");
+            return;
+        }
+        int remaining = put;
+        for (int slot = 0; slot < inv.getSlots() && remaining > 0; slot++) {
+            ItemStack stack = inv.getStackInSlot(slot);
+            if (stack.isEmpty()) {
+                continue;
+            }
+            ResourceLocation rl = BuiltInRegistries.ITEM.getKey(stack.getItem());
+            if (!CLEAN_PLATE_ID.equals(rl)) {
+                continue;
+            }
+            int take = Math.min(stack.getCount(), remaining);
+            if (take <= 0) {
+                continue;
+            }
+            int actual = inv.extractItem(slot, take, false).getCount();
+            remaining -= actual;
+        }
+        boolean compensated = true;
+        if (remaining > 0) {
+            compensated = level.setBlock(shelfPos, state.setValue(prop, plates - remaining), 3);
+            warnThrottled(level, maid, "extract-shortfall", compensated
+                    ? "放盘实取不足已回滚 plates=-" + remaining
+                    : "放盘实取不足且回滚落盘失败，餐盘架 plates 仍=" + plates + "（超发 " + remaining + " 净盘留包待下轮补偿）");
+        }
+        maid.swing(InteractionHand.OFF_HAND);
+        LOGGER.info("[mrb] 补货放盘：put={} shelf={} plates={}", put,
+                shelfPos.toShortString(), remaining > 0 && !compensated ? plates : plates - remaining);
+    }
+
+    /**
+     * 缺额货架发现：prepZone+storageZone 两区扫 ShelfBlock（papers&lt;满值）；两区均 null=
+     * no-chef-zone 节流 WARN（R1-fix T1/F-9221-b miss 分支信号半边——机制半边挂账
+     * WP12/施工定⑪）。
+     */
     @Nullable
     private BlockPos findDeficitShelf(ServerLevel level, EntityMaid maid) {
-        BlockPos best = scanZoneShelf(level, maid, ChefScheduler.getPrepZone(maid), null, null);
-        double bestDist = best == null ? Double.MAX_VALUE : maid.blockPosition().distSqr(best);
+        AbstractZone prep = ChefScheduler.getPrepZone(maid);
         AbstractZone storage = ChefScheduler.getStorageZone(maid);
+        if (prep == null && storage == null) {
+            warnThrottled(level, maid, "no-chef-zone", "无厨师执照或工作区未设（prep/storage zone 均无），补货发现面为空（侍者惰性面已登记挂账——纯侍者需厨师执照提供工作区，同 DisposeOrderTask 口径）");
+            return null;
+        }
+        BlockPos best = scanZoneShelf(level, maid, prep, null, null);
+        double bestDist = best == null ? Double.MAX_VALUE : maid.blockPosition().distSqr(best);
         if (storage != null) {
             for (BlockPos pos : storage) {
                 if (!level.isLoaded(pos)) {
@@ -357,6 +512,75 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         return prop == null ? 0 : MAX_SHELF_PAPERS - level.getBlockState(shelf).getValue(prop);
     }
 
+    /** 最近缺额餐盘架需量（取盘段容量口径单源——R1-fix T2 盘腿镜像；无缺额餐盘架=0）。 */
+    private int plateNeed(ServerLevel level, EntityMaid maid) {
+        BlockPos shelf = findDeficitPlateShelf(level, maid);
+        if (shelf == null) {
+            return 0;
+        }
+        IntegerProperty prop = platesProperty(level.getBlockState(shelf));
+        return prop == null ? 0 : MAX_SHELF_PLATES - level.getBlockState(shelf).getValue(prop);
+    }
+
+    /**
+     * 缺额餐盘架发现（R1-fix T2/F-9222 盘腿——镜像 findDeficitShelf：prepZone+storageZone
+     * 两区扫 PlateShelfBlock（PLATES&lt;满值）；两区均 null=no-chef-zone 同键节流互抑〔与纸腿
+     * 同文案单源〕）。
+     */
+    @Nullable
+    private BlockPos findDeficitPlateShelf(ServerLevel level, EntityMaid maid) {
+        AbstractZone prep = ChefScheduler.getPrepZone(maid);
+        AbstractZone storage = ChefScheduler.getStorageZone(maid);
+        if (prep == null && storage == null) {
+            warnThrottled(level, maid, "no-chef-zone", "无厨师执照或工作区未设（prep/storage zone 均无），补货发现面为空（侍者惰性面已登记挂账——纯侍者需厨师执照提供工作区，同 DisposeOrderTask 口径）");
+            return null;
+        }
+        BlockPos best = scanZonePlateShelf(level, maid, prep, null, null);
+        double bestDist = best == null ? Double.MAX_VALUE : maid.blockPosition().distSqr(best);
+        if (storage != null) {
+            for (BlockPos pos : storage) {
+                if (!level.isLoaded(pos)) {
+                    continue;
+                }
+                IntegerProperty prop = platesProperty(level.getBlockState(pos));
+                if (prop == null || level.getBlockState(pos).getValue(prop) >= MAX_SHELF_PLATES) {
+                    continue;
+                }
+                double d = maid.blockPosition().distSqr(pos);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = pos;
+                }
+            }
+        }
+        return best;
+    }
+
+    /** 单区缺额餐盘架扫描（盘腿发现双区扫描的 prep 侧臂——镜像 scanZoneShelf）。 */
+    @Nullable
+    private BlockPos scanZonePlateShelf(ServerLevel level, EntityMaid maid, @Nullable AbstractZone zone,
+                                        @Nullable BlockPos best, @Nullable Double bestDist) {
+        if (zone == null) {
+            return best;
+        }
+        double d0 = bestDist == null ? Double.MAX_VALUE : bestDist;
+        for (BlockPos pos : zone) {
+            if (!level.isLoaded(pos)) {
+                continue;
+            }
+            IntegerProperty prop = platesProperty(level.getBlockState(pos));
+            if (prop == null || level.getBlockState(pos).getValue(prop) >= MAX_SHELF_PLATES) {
+                continue;
+            }
+            double d = maid.blockPosition().distSqr(pos);
+            if (d < d0) {
+                d0 = d;
+                best = pos;
+            }
+        }
+        return best;
+    }
+
     /**
      * 皮革料源发现：storageZone 内 IMaidStorage.count(皮革)&gt;0 取最近；
      * storageZone 未配=返 null（店配置面非故障，同 findDeficitShelf storage 臂判——
@@ -388,6 +612,36 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         return best;
     }
 
+    /**
+     * 净盘料源发现（R1-fix T2/F-9222 盘腿——镜像 findLeatherSource 形，Ingredient 换
+     * CLEAN_PLATE 注册键；storageZone 未配=返 null 同 F-9134 null 守卫口径）。
+     */
+    @Nullable
+    private BlockPos findCleanPlateSource(ServerLevel level, EntityMaid maid) {
+        Ingredient plate = Ingredient.of(BuiltInRegistries.ITEM.get(CLEAN_PLATE_ID));
+        BlockPos best = null;
+        double bestDist = Double.MAX_VALUE;
+        AbstractZone zone = ChefScheduler.getStorageZone(maid);
+        if (zone == null) {
+            return null;
+        }
+        for (BlockPos pos : zone) {
+            if (!level.isLoaded(pos)) {
+                continue;
+            }
+            IMaidStorage storage = StorageRegistry.tryGetAt(level, pos);
+            if (storage == null || storage.count(level, pos, plate) <= 0) {
+                continue;
+            }
+            double d = maid.blockPosition().distSqr(pos);
+            if (d < bestDist) {
+                bestDist = d;
+                best = pos;
+            }
+        }
+        return best;
+    }
+
     private static int countLeather(EntityMaid maid) {
         IItemHandler inv = maid.getAvailableInv(false);
         Ingredient leather = Ingredient.of(Items.LEATHER);
@@ -401,7 +655,21 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         return n;
     }
 
-    /** OTC ShelfBlock papers 属性判型（OtcStorage.kindOf 注册键单源（R18/F-9150）——先例=OtcStorage 同款直 getValue 同信任级；PlateShelfBlock=PLATE_SHELF≠SHELF 天然排除）。 */
+    /** 持净盘计数（R1-fix T2 盘腿——镜像 countLeather，耗材=CLEAN_PLATE 注册键）。 */
+    private static int countCleanPlate(EntityMaid maid) {
+        IItemHandler inv = maid.getAvailableInv(false);
+        Ingredient plate = Ingredient.of(BuiltInRegistries.ITEM.get(CLEAN_PLATE_ID));
+        int n = 0;
+        for (int i = 0; i < inv.getSlots(); i++) {
+            ItemStack stack = inv.getStackInSlot(i);
+            if (!stack.isEmpty() && plate.test(stack)) {
+                n += stack.getCount();
+            }
+        }
+        return n;
+    }
+
+    /** OTC ShelfBlock papers 属性判型（OtcStorage.kindOf 注册键单源（R18/F-9150）——先例=OtcStorage 同款直 getValue 同信任级；PlateShelfBlock=PLATE_SHELF≠SHELF 天然排除〔盘腿由 platesProperty 承载——R1-fix T2/F-9222 双腿判型臂并列〕）。 */
     @Nullable
     public static IntegerProperty papersProperty(@Nullable BlockState state) {
         if (state == null || state.getBlock() == null) {
@@ -411,6 +679,22 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             return null;
         }
         return ShelfBlock.PAPERS;
+    }
+
+    /**
+     * OTC PlateShelfBlock plates 属性判型（R1-fix T2/F-9222 盘腿——OtcStorage.kindOf 同款
+     * 单源直 getValue 同信任级 :140-141 实证；ShelfBlock=SHELF≠PLATE_SHELF 天然排除〔双腿
+     * 判据互斥：纸架/盘架不混装〕）。
+     */
+    @Nullable
+    public static IntegerProperty platesProperty(@Nullable BlockState state) {
+        if (state == null || state.getBlock() == null) {
+            return null;
+        }
+        if (OtcStorage.kindOf(state.getBlock()) != OtcStorage.ShopBlockKind.PLATE_SHELF) {
+            return null;
+        }
+        return PlateShelfBlock.PLATES;
     }
 
     @Nullable

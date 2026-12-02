@@ -1,6 +1,5 @@
 package com.icewolf.maidrestaurant.business.adapter.block;
 
-import com.icewolf.maidrestaurant.business.adapter.registry.ModItems;
 import com.mojang.serialization.MapCodec;
 import javax.annotation.Nullable;
 import net.minecraft.ChatFormatting;
@@ -45,8 +44,9 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  * Component.translatable+ChatFormatting，与 jiuhu 消息形态对齐）；④右键开 GUI 腿=
  * WP10 主题④已恢复（openMenu MenuProvider+buf 传位——「GUI 缓建」shortcut 已兑现销账）；
  * ⑤扫描半径=V4.1 PerformanceConfig
- * 键退役，常量 {@link ScheduleBoardBlockEntity}（16/16 同默认值）；⑥playerDestroy 掉落
- * =原样直迁（fork10 十一.27 形态：创造模式不弹）。时段排班机/反射打单机 active 腿=WP10
+ * 键退役，常量 {@link ScheduleBoardBlockEntity}（16/16 同默认值）；⑥掉落=vanilla 原生
+ * loot 链（R1-fix T6/F-9220：playerDestroy 手工弹删除——loot_table/blocks/schedule_board.json
+ * survives_explosion，fork10 创造不弹语义天然保持）。时段排班机/反射打单机 active 腿=WP10
  * 主题④自 0.3.x 抽回（见 BE 类 javadoc）；激活缓存/激活通知两腿维持 V5 裁除（拆排班表
  * 不动打单机 active 状态，玩家手动重开）。</p>
  */
@@ -178,18 +178,6 @@ public class ScheduleBoardBlock extends BaseEntityBlock {
     public InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
                                             Player player, BlockHitResult hit) {
         return bindInteraction(level, pos, player);
-    }
-
-    // fork10 十一.27：掉落从 onRemove（任何移除路径都弹，含创造模式=额外掉落）移到玩家破坏路径
-    @Override
-    public void playerDestroy(Level level, Player player,
-                              BlockPos pos, BlockState state,
-                              @Nullable BlockEntity blockEntity,
-                              ItemStack tool) {
-        super.playerDestroy(level, player, pos, state, blockEntity, tool);
-        if (!level.isClientSide && !player.getAbilities().instabuild) {
-            popResource(level, pos, new ItemStack(ModItems.SCHEDULE_BOARD.get()));
-        }
     }
 
 }

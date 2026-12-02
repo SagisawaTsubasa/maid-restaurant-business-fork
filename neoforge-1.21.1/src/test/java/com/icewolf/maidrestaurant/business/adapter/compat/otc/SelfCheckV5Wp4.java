@@ -322,8 +322,8 @@ public final class SelfCheckV5Wp4 {
                 hasExactLine(faces, "if (!OtcPairing.isLockedPairing(core, machinePos)) {"));
         check("钉OtcFaces-最近配对机平局取小 posLong 失守",
                 hasExactLine(faces, "if (dist < bestDist || (dist == bestDist && machinePosLong < bestPosLong)) {"));
-        check("钉OtcFaces-RADIUS 归属卫生界缺失/漂移（主题 B——16 格过渡裁决非店界，越界不选）",
-                countLines(faces, "private static final int ATTRIBUTION_RADIUS_SQR = 16 * 16;") == 1
+        check("钉OtcFaces-RADIUS 归属卫生界缺失/漂移（主题 B——16 格过渡裁决非店界，越界不选；R1-fix T1/F-9225 private→public 可见性放宽=行为发现面诊断消费，机械重锚）",
+                countLines(faces, "public static final int ATTRIBUTION_RADIUS_SQR = 16 * 16;") == 1
                         && countLines(faces, "if (dist > ATTRIBUTION_RADIUS_SQR) {") == 1);
         check("钉COREPOS-FACES 归属校对反查改引失守（主题 I 同族收编后 WP9 机械同步——machine→core=wingCoreOf 单源）",
                 hasExactLine(faces, "RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machinePos);"));

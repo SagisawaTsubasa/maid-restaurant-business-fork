@@ -12,7 +12,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
  * <li>现役 3：verboseLog（全链详细日志 verbose 档开关——WP10 日志清单 2026-12-02 用户裁，
  *     默认关；主链恒开 INFO 不依赖本开关）+deliveryFeeFactor（挑纸公式参数——定稿批 §二「deliveryFeeFactor 从
  *     GlobalConfig 按次读入传入（禁缓存）」；唯一使用点=OrderScore 配送加权，消费批
- *     WP5）+ earningsFlowDetail（收益流水粒度开关——WP3 已回植，见
+ *     WP11〔R1-fix T3/F-9223 接线——ChefTakeOrderTask.scorePaper 按次读〕）+ earningsFlowDetail（收益流水粒度开关——WP3 已回植，见
  *     {@link #EARNINGS_FLOW_DETAIL}，主类 installFlowDetail 接线）。</li>
  * <li>退役 10（实列）：shopRadius（⑧店界=配对模式遵循 OTC zone，ShopBounds 一同退役
  *     候选）/ storageBlacklist（判定面收进 OtcStorage.isValid，WP4）/ levelBasedProgression
@@ -35,7 +35,7 @@ public final class GlobalConfig {
 
     private static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
 
-    /** 配送加权因子：配送单 prestige 乘数（V4.1 同名键直迁；默认 1=无偏好；消费批 WP5）。 */
+    /** 配送加权因子：配送单 prestige 乘数（V4.1 同名键直迁；默认 1=无偏好；消费批 WP11——ChefTakeOrderTask.scorePaper 按次读入传入）。 */
     public static final ModConfigSpec.DoubleValue DELIVERY_FEE_FACTOR = BUILDER
             .comment(
                     "Delivery fee factor: delivery orders multiply their prestige by this value",

@@ -53,8 +53,9 @@ import org.slf4j.LoggerFactory;
  * 单遍扫（不回 0.3.0 全扫）。</p>
  *
  * <p>0.3.0 静默 catch 两处升级=错误必须响（家规）：safeSetMachineActive/setMachineActive
- * 异常=节流 WARN（重复设态幂等短路保持=lastMachineActive 防抖原样——外部改 active 时
- * 防抖陈旧窗=0.3.0 原语义，相位切换/force 切换会校正）。静态反射缓存=reflectionInitialized/
+ * 异常=节流 WARN（幂等由 setMachineActive 内部按实际 active 判等提供——lastMachineActive
+ * 防抖态已删〔R1-fix T4/F-9216：默认 true 不播种不持久化=重启吞 true 向 force 写病灶除根〕，
+ * 外部改 active 即时校正零陈旧窗）。静态反射缓存=reflectionInitialized/
  * activeField 两枚（0.3.0 原样，进程级一次性探针非跨存档状态=RuntimeState 治理面外，同
  * OtcFaces fridgeUpper/fridgeLower 先例）。</p>
  */
@@ -124,8 +125,6 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
     private boolean bellEnabled = true;
     /** 上一次的时间段：0=白天, 1=黑夜, -1=未初始化（tick 状态——BE 实例字段随存档往返外=瞬态防抖，0.3.0 原样）。 */
     private int lastDayPhase = -1;
-    /** 上一次设置的打单机状态，避免重复设置（防抖，0.3.0 原样）。 */
-    private boolean lastMachineActive = true;
     /** tick 节拍（100t 检查窗口锚——0.3.0 原样）。 */
     private long lastCheckTick = 0;
 
@@ -242,8 +241,9 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
     public void setAutoAccept(boolean v) { this.autoAccept = v; syncToClient(); }
 
     // ===== WP11 分线闸家族（forge v5.0-forge 同名类同族直迁——0.3.x MaidUtils 语义原样，
-    // 本类=唯一单源 R18；接线消费点=接单 ChefTakeOrderTask（SCHED_AUTO_COOKING）先行，
-    // 预制巡检 SCHED_AUTO_PRE_COOKING/铃单改道 SCHED_AUTO_DELIVERY/洗碗收盘装盘随各行为
+    // 本类=唯一单源 R18；接线消费点=接单 ChefTakeOrderTask（SCHED_AUTO_COOKING）+装盘
+    // WaiterPlateTask（SCHED_AUTO_PACKAGING，R1-fix T3/F-9224 接闸）先行，预制巡检
+    // SCHED_AUTO_PRE_COOKING/铃单改道 SCHED_AUTO_DELIVERY/洗碗收盘随 WP12 各行为
     // 线落位批接闸——forge :47-49 同款接线表）=====
 
     /** 分线判定 configType 常量（forge :422-429 同值同序）。 */
@@ -355,15 +355,15 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
     }
 
     /**
-     * 安全设置打单机状态（0.3.0 原样防抖+异常面升级=节流 WARN 禁静默——错误必须响家规）。
+     * 安全设置打单机状态（异常面升级=节流 WARN 禁静默——错误必须响家规；幂等由被调方
+     * setMachineActive 内部按实际 active 判等提供〔R1-fix T4/F-9216：外层 lastMachineActive
+     * 防抖删除——默认 true 不播种不持久化=重启吞 true 向 force 写，判据比的是上次意图非现态〕）。
      */
     private void safeSetMachineActive(boolean active) {
         try {
-            if (active == lastMachineActive) return; // 避免重复设置
             setMachineActive(active);
-            lastMachineActive = active;
         } catch (Exception e) {
-            LOGGER.warn("[mrb] 排班表设置打单机营业状态失败（防抖态不更新，下轮重试）：pos={} active={}",
+            LOGGER.warn("[mrb] 排班表设置打单机营业状态失败（设置失败，下轮重试）：pos={} active={}",
                     this.worldPosition, active, e);
         }
     }
@@ -373,7 +373,8 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
      * 全天/歇业=切换时设一次；白天/黑天=只在跨日出/日落相位时设一次（到休息时间响铃）。
      * T1b：force 入口三处=setWorkSchedule（既有）+bindMachine（绑机即应用）+tick 载入首拍
      * （lastDayPhase=-1=未应用既有瞬态标记——零新增变量）；ALL/CLOSED 臂内逻辑零改，
-     * 重复 force 由 lastMachineActive 防抖幂等短路；DAY/NIGHT 相位臂零改。
+     * 重复 force 由 setMachineActive 内部按实际 active 判等幂等（R1-fix T4/F-9216 防抖态
+     * 删除后口径）；DAY/NIGHT 相位臂零改。
      */
     private void checkAndUpdateMachineState(boolean force) {
         if (this.level == null || this.level.isClientSide) return;

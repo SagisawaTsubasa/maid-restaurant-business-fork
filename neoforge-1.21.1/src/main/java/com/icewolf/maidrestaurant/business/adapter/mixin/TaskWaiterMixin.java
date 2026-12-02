@@ -33,7 +33,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * 异常上抛=女仆上线失败级；禁吞静默）。</p>
  *
  * <p>WP11 主题②③：追加 WaiterPlateTask（装盘差事——forge 同族直迁，判齐官方语义 simulate
- * →PLATE 实做）+WaiterRestockTask（包装架补货差事——forge 同族直迁，补餐盘/包装袋面承载；
+ * →PLATE 实做）+WaiterRestockTask（包装架/餐盘架补货差事——forge 同族直迁，包装袋=皮革面+补餐盘=PLATES 面双腿并列〔R1-fix T2/F-9222 用户裁本批补腿已落码〕；
  * 打包面 WaiterPackTask 独立件不重复）。
  *
  * <p>WP4'：追加 DisposeOrderTask（过期纸处置=厨师+侍者双族挂载，施工定⑭责任归属；

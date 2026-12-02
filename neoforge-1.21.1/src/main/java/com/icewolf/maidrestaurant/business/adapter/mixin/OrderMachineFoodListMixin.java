@@ -2,6 +2,8 @@ package com.icewolf.maidrestaurant.business.adapter.mixin;
 
 import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcBoardBridge;
+import com.mastermarisa.maid_restaurant.item.CookingGuideItem;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
@@ -64,6 +66,17 @@ public abstract class OrderMachineFoodListMixin {
             Item dish = OtcBoardBridge.dishItemOfGuide(templateStack);
             if (dish != null) {
                 return dish;
+            }
+            // L2/R17（R1-fix T1）：指南在而查表缺席=换版漂移面可见（forge |menufood|miss
+            // 同点对拍密度对齐；毫秒闩与异常臂同窗互抑 ≤1s——复用既有 MRB$LAST_GUARD_MS
+            // 零新字段；非指南栈=原生菜单语义保持零接触零日志）
+            if (templateStack.getItem() instanceof CookingGuideItem) {
+                long missNow = System.currentTimeMillis();
+                if (missNow - MRB$LAST_GUARD_MS >= 1000L) {
+                    MRB$LAST_GUARD_MS = missNow;
+                    MRB$LOGGER.warn("[mrb] FoodList 翻译 miss（指南在而查表缺席，原 Item 收录）：item={}",
+                            BuiltInRegistries.ITEM.getKey(templateStack.getItem()));
+                }
             }
         } catch (Throwable t) {
             long now = System.currentTimeMillis();

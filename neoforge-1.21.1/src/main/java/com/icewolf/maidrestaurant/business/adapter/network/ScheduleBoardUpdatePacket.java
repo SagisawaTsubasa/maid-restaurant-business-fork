@@ -2,6 +2,7 @@ package com.icewolf.maidrestaurant.business.adapter.network;
 
 import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntity;
 import com.icewolf.maidrestaurant.business.adapter.menu.ScheduleBoardMenu;
+import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -9,6 +10,8 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 排班表更新网络包（V5-WP10 主题④排班表恢复——0.3.0 同名类直迁裁形：TYPE_MIN_PLATES 裁除
@@ -22,6 +25,8 @@ import net.minecraft.world.level.block.entity.BlockEntity;
  * 载区块 DoS）→③BE 判型。恶意包/越权写/DoS 动态面实测归 WP8 真机清单。</p>
  */
 public class ScheduleBoardUpdatePacket implements CustomPacketPayload {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger("mrb/ScheduleBoardUpdatePacket");
     public static final Type<ScheduleBoardUpdatePacket> TYPE = new Type<>(
             ResourceLocation.tryParse("maid_restaurant_business:schedule_board_update"));
 
@@ -96,23 +101,33 @@ public class ScheduleBoardUpdatePacket implements CustomPacketPayload {
         if (!player.level().isLoaded(this.pos)) {
             return;
         }
-        BlockEntity be = player.level().getBlockEntity(this.pos);
-        if (!(be instanceof ScheduleBoardBlockEntity board)) {
-            return;
-        }
-        switch (this.type) {
-            case TYPE_AUTO_ENABLED -> board.setAutoEnabled(this.boolValue);
-            case TYPE_AUTO_DELIVERY -> board.setAutoDelivery(this.boolValue);
-            case TYPE_AUTO_PACKAGING -> board.setAutoPackaging(this.boolValue);
-            case TYPE_AUTO_COOKING -> board.setAutoCooking(this.boolValue);
-            case TYPE_AUTO_PRE_COOKING -> board.setAutoPreCooking(this.boolValue);
-            case TYPE_AUTO_COLLECT -> board.setAutoCollect(this.boolValue);
-            case TYPE_AUTO_WASH -> board.setAutoWash(this.boolValue);
-            case TYPE_WORK_SCHEDULE -> board.setWorkSchedule(this.intValue);
-            case TYPE_BELL_ENABLED -> board.setBellEnabled(this.boolValue);
-            case TYPE_AUTO_ACCEPT -> board.setAutoAccept(this.boolValue);
-            default -> {
-                // 未知型=静默丢包面（旧客户端发新版未知型防御——禁越权写 BE）
+        // T7/F-9219 Throwable 护栏（CollectNetwork 家规形——写包处理异常本包跳过不穿网络链；
+        // 节流 ERROR=RuntimeState.shouldLog 1200t，键=dim|schedule-board-packet|posLong）
+        try {
+            BlockEntity be = player.level().getBlockEntity(this.pos);
+            if (!(be instanceof ScheduleBoardBlockEntity board)) {
+                return;
+            }
+            switch (this.type) {
+                case TYPE_AUTO_ENABLED -> board.setAutoEnabled(this.boolValue);
+                case TYPE_AUTO_DELIVERY -> board.setAutoDelivery(this.boolValue);
+                case TYPE_AUTO_PACKAGING -> board.setAutoPackaging(this.boolValue);
+                case TYPE_AUTO_COOKING -> board.setAutoCooking(this.boolValue);
+                case TYPE_AUTO_PRE_COOKING -> board.setAutoPreCooking(this.boolValue);
+                case TYPE_AUTO_COLLECT -> board.setAutoCollect(this.boolValue);
+                case TYPE_AUTO_WASH -> board.setAutoWash(this.boolValue);
+                case TYPE_WORK_SCHEDULE -> board.setWorkSchedule(this.intValue);
+                case TYPE_BELL_ENABLED -> board.setBellEnabled(this.boolValue);
+                case TYPE_AUTO_ACCEPT -> board.setAutoAccept(this.boolValue);
+                default -> {
+                    // 未知型=静默丢包面（旧客户端发新版未知型防御——禁越权写 BE）
+                }
+            }
+        } catch (Throwable t) {
+            String key = player.level().dimension().location() + "|schedule-board-packet|" + this.pos.asLong();
+            if (RuntimeState.get().shouldLog(key, player.level().getGameTime(), 1200L)) {
+                LOGGER.error("[mrb] 排班表更新包处理异常（本包跳过，不穿网络链）：pos={}",
+                        this.pos.toShortString(), t);
             }
         }
     }

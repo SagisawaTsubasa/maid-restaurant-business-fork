@@ -1,9 +1,12 @@
 package com.icewolf.maidrestaurant.business.adapter.behavior;
 
 import cn.breezeth.ordertocook.api.CountertopAutomationApi;
+import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
 import cn.breezeth.ordertocook.block.entity.TakeoutBoxBlockEntity;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.google.common.collect.ImmutableMap;
+import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntity;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
 import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
@@ -72,6 +75,14 @@ public class WaiterPlateTask extends MaidCheckRateTask {
             if (!super.checkExtraStartConditions(level, maid)) {
                 return false;
             }
+            // 排班分线闸（R1-fix T3/F-9224——GUI「装盘」键=SCHED_AUTO_PACKAGING 行为面对齐；
+            // 机 null=跳闸=无板默认全启用语义一致〔isScheduleBoardEnabled 无板=默认 true〕）
+            OrderMachineBlockEntity machine = OtcFaces.nearestPairedMachine(level, maid.blockPosition());
+            if (machine != null && !ScheduleBoardBlockEntity.isScheduleBoardEnabled(level,
+                    machine.getBlockPos(), ScheduleBoardBlockEntity.SCHED_AUTO_PACKAGING)) {
+                return false;
+            }
+            // shortcut: 装盘闸锚=最近配对机（操作台无机引用），<何时升级>=施工定⑪ 定位链落地批改按台溯机
             return findPlateCounter(level, maid) != null;
         } catch (Throwable t) {
             logGuard(level, "check", t);
@@ -169,11 +180,16 @@ public class WaiterPlateTask extends MaidCheckRateTask {
         }
     }
 
-    /** 判齐台发现：prepZone 内扫 TakeoutBox 且 simulate=true 成功（餐齐官方语义）。 */
+    /**
+     * 判齐台发现：prepZone 内扫 TakeoutBox 且 simulate=true 成功（餐齐官方语义）；
+     * zone null=no-chef-zone 节流 WARN（R1-fix T1/F-9221-a miss 分支信号半边——机制半边
+     * 挂账 WP12/施工定⑪）。
+     */
     @Nullable
     private BlockPos findPlateCounter(ServerLevel level, EntityMaid maid) {
         AbstractZone zone = ChefScheduler.getPrepZone(maid);
         if (zone == null) {
+            warnThrottled(level, maid, "no-chef-zone", "无厨师执照或工作区未设（prep zone 无），装盘发现面为空（侍者惰性面已登记挂账——纯侍者需厨师执照提供工作区，同 DisposeOrderTask 口径）");
             return null;
         }
         for (BlockPos pos : zone) {

@@ -8,7 +8,9 @@ import cn.breezeth.ordertocook.util.DataCompat;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.google.common.collect.ImmutableMap;
 import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntity;
+import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcPairing;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OrderTranslator;
 import com.icewolf.maidrestaurant.business.adapter.ledger.LedgerEventRouter;
 import com.icewolf.maidrestaurant.business.domain.OrderScore;
@@ -82,8 +84,6 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
 
     public static final String UID = "MrbTakeOrder";
     private static final Logger LOGGER = LoggerFactory.getLogger("mrb/ChefTakeOrder");
-    /** shortcut: 配送加权因子暂无配置键（D 档 config 面未落批），恒 1.0 无加权, <何时升级>=D 档 toml/店级阈值批并入 GlobalConfig 时接键直读（V4.1 口径=按次读入禁缓存） */
-    private static final double DELIVERY_FEE_FACTOR = 1.0D;
     private static final long WARN_INTERVAL_TICKS = 200L;
 
     private final float movementSpeed;
@@ -231,6 +231,7 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
     private Pick pickTarget(ServerLevel level, EntityMaid maid) {
         OrderMachineBlockEntity machine = OtcFaces.nearestPairedMachine(level, maid.blockPosition());
         if (machine == null) {
+            diagnosePairedMachineFar(level, maid);
             return null;
         }
         // 排班分线闸（0.3.x CookingBridge.tickCooking 语义——自动烹饪关=跳过接单挑纸；
@@ -271,21 +272,61 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
     }
 
     /**
+     * 超距配对机诊断（R1-fix T1/F-9225——发现面 miss 分支信号半边）：nearestPairedMachine
+     * null 时区分「未配对店」（正常零动作=全桥总开关语义，禁误报）与「店已配对但最近机超
+     * 16 格归属界」（zone 落地前过渡裁决静默面）——在册机只读扫描（RuntimeState#
+     * machinePositionsIn 拷贝快照，禁 removeMachine 写面）逐台 wingCoreOf+isLockedPairing
+     * 谓词单源判型取最小距离平方，存在锁定配对机且超界=节流 WARN。机制半边（zone 归属
+     * 取代卫生界）不修=挂账施工定⑪ 落地批（判断书 §3-T1-3 实证否决重根）。
+     */
+    private void diagnosePairedMachineFar(ServerLevel level, EntityMaid maid) {
+        String dimension = level.dimension().location().toString();
+        BlockPos maidPos = maid.blockPosition();
+        double nearestDistSqr = Double.MAX_VALUE;
+        for (Long machinePosLong : RuntimeState.get().machinePositionsIn(dimension)) {
+            BlockPos machinePos = BlockPos.of(machinePosLong);
+            if (!level.isLoaded(machinePos)) {
+                continue;
+            }
+            if (!(level.getBlockEntity(machinePos) instanceof OrderMachineBlockEntity)) {
+                continue; // 只读诊断：陈旧在册项不删（清理面=nearestPairedMachine 自身心跳）
+            }
+            if (!OtcPairing.isLockedPairing(OtcPairing.wingCoreOf(level, machinePos), machinePos)) {
+                continue;
+            }
+            nearestDistSqr = Math.min(nearestDistSqr, machinePos.distSqr(maidPos));
+        }
+        if (nearestDistSqr != Double.MAX_VALUE && nearestDistSqr > OtcFaces.ATTRIBUTION_RADIUS_SQR) {
+            warnThrottled(level, maid, "paired-machine-far",
+                    "店已配对但最近打单机超 16 格归属界（zone 落地前过渡裁决），接单不触发：nearest="
+                            + String.format("%.1f", Math.sqrt(nearestDistSqr)) + " 格");
+        }
+    }
+
+    /**
      * 打分单源：币值×配送因子÷饱和度（营养和）；判据单点=OrderScore 直迁件。
      * FoodList 解析=OrderTranslator.readFoodList 单源复用（R18：TAG_INT 精确判型+count&gt;0
      * 面——错型 DEBUG 跳过=热路径静默形态，响面归 capture 源头一次 R17 源收口）；
-     * Prestige/Delivery 同口径判型（TAG_ANY_NUMERIC+非数值按 0 计，与 readFoodList count
-     * 同语义）。
+     * Prestige/Delivery=TAG_INT/TAG_BYTE 精确判型（R1-fix T8/F-9226——与 readFoodList 同
+     * 语义禁截断装正常：vanilla Long&gt;2^31 位回绕变负→按 0 计、Double 0.5→getBoolean=false
+     * 已实证；OTC 1.3.6 产单侧写 Int/Boolean〔OrderGenerator :58/:64〕当前无碍=换版风险面，
+     * 错型 DEBUG 跳过与 readFoodList 同款热路径形态）。
      */
     private static double scorePaper(@Nullable CompoundTag nbt) {
         int prestige = 0;
         boolean delivery = false;
         int saturation = 0;
         if (nbt != null) {
-            prestige = nbt.contains("Prestige", Tag.TAG_ANY_NUMERIC)
-                    ? nbt.getInt("Prestige") : 0;
-            delivery = nbt.contains("Delivery", Tag.TAG_ANY_NUMERIC)
-                    && nbt.getBoolean("Delivery");
+            if (nbt.contains("Prestige", Tag.TAG_INT)) {
+                prestige = nbt.getInt("Prestige");
+            } else {
+                LOGGER.debug("[mrb] 纸面 Prestige 错型跳过（非 TAG_INT，禁截断装正常）");
+            }
+            if (nbt.contains("Delivery", Tag.TAG_BYTE)) {
+                delivery = nbt.getBoolean("Delivery");
+            } else {
+                LOGGER.debug("[mrb] 纸面 Delivery 错型跳过（非 TAG_BYTE，禁截断装正常）");
+            }
             for (Map.Entry<String, Integer> e : OrderTranslator.readFoodList(nbt).entrySet()) {
                 ResourceLocation foodId = ResourceLocation.tryParse(e.getKey());
                 Item food = foodId == null ? null : BuiltInRegistries.ITEM.get(foodId);
@@ -296,7 +337,8 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
                         MenuFoodCompatApi.Purpose.REWARD).nutrition() * e.getValue();
             }
         }
-        return OrderScore.score(prestige, saturation, delivery, DELIVERY_FEE_FACTOR);
+        return OrderScore.score(prestige, saturation, delivery,
+                GlobalConfig.DELIVERY_FEE_FACTOR.get());
     }
 
     /** 落纸动作点：插台纸专槽 0 → 直呼捕获（路①；护栏=entryGuard 共享面 F-9200，捕获失败

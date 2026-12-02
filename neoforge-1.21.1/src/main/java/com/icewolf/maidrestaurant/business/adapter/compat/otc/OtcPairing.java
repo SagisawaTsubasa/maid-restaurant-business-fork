@@ -238,7 +238,8 @@ public final class OtcPairing {
 
     /**
      * 配对状态对话框通知（WP10 日志清单 2026-12-02 用户裁「配对状态对话框通知」——配对成功/
-     * 解除/换边自愈向所有者发聊天可见消息，恒开不依赖 verbose 开关）：调用点=RestaurantCoreTickMixin
+     * 解除/换边自愈向所有者发聊天可见消息，恒开不依赖 verbose 开关；R1-fix T6/F-9218 lang 化=
+     * message.business.pairing.paired/unpaired/reassigned 三键 translatable，literal 硬编码退役）：调用点=RestaurantCoreTickMixin
      * 配对职（changed 或机位换边时——previous/newMachine 双件来自职内现算变量，零重算）。所有者
      * 离线=跳过（一次性语义不排队——上线后配对职 20t 翻新对稳态零迁移=不再触发，登记遗留）。
      */
@@ -254,15 +255,16 @@ public final class OtcPairing {
             return; // 所有者离线——一次性语义不排队
         }
         if (paired && !previousPaired) {
-            player.sendSystemMessage(Component.literal(
-                    "[女仆餐厅] 打单机已与餐厅核心配对（左右紧邻），女仆营业模式开启").withStyle(ChatFormatting.GREEN));
+            player.sendSystemMessage(Component.translatable(
+                    "message.business.pairing.paired").withStyle(ChatFormatting.GREEN));
         } else if (!paired && previousPaired) {
-            player.sendSystemMessage(Component.literal(
-                    "[女仆餐厅] 打单机配对已解除（机器失联/移位/易主），女仆营业模式关闭").withStyle(ChatFormatting.YELLOW));
+            player.sendSystemMessage(Component.translatable(
+                    "message.business.pairing.unpaired").withStyle(ChatFormatting.YELLOW));
         } else if (paired && previousPaired && newMachine != null && !newMachine.equals(previousMachine)) {
-            player.sendSystemMessage(Component.literal(
-                    "[女仆餐厅] 打单机配对换边自愈：" + (previousMachine == null ? "?" : previousMachine.toShortString())
-                            + " → " + newMachine.toShortString()).withStyle(ChatFormatting.YELLOW));
+            player.sendSystemMessage(Component.translatable(
+                    "message.business.pairing.reassigned",
+                    previousMachine == null ? "?" : previousMachine.toShortString(),
+                    newMachine.toShortString()).withStyle(ChatFormatting.YELLOW));
         }
     }
 
