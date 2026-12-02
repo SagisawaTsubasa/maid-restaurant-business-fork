@@ -64,14 +64,16 @@ import org.slf4j.LoggerFactory;
  *     （已打包半退，V4.1 :516-525 语义）+popResource 落袋守恒（V4.1 handleDeliveryFailure 形；
  *     T1 守恒 finally=抽袋→落袋段异常时袋回世界闭净丢件窗）。</li>
  * <li><b>DELIVER_STATION</b>：女仆已持外卖袋（F-9259 ②线——isDeliveryBag 单源识别）→
- *     16 格店界内 findNearbyStation 取站→到达≤3 格 addDeliveryBag 塞站（站自驱计时配送
- *     +配送费结算=0.3.x 实证形态，fork 零介入；站缺/满=袋回包 WARN 下拍重探）。</li>
+ *     16 格店界内 findNearbyStation 取站（店界=绑店机位圆心——判断书-R1 T4/[5] 圆心锚
+ *     对齐：女仆位圆心=店域扫描族唯一违例已除）→到达≤3 格 addDeliveryBag 塞站（站自驱
+ *     计时配送+配送费结算=0.3.x 实证形态，fork 零介入；站缺/满=袋回包 WARN 下拍重探）。</li>
  * <li><b>PACK_TAKE</b>：本店操作台（ShopLedger 容器位表 positionsOfKind(COUNTERTOP)）——
  *     ①铃单纸或外卖纸可打包（F-9259 识别面扩 Delivery=true；probe=CountertopAutomationApi
  *     PACK simulate；实打=同 API 非模拟，袋落台上方方块或掉落 ItemEntity——OTC
  *     tryPackOrder:186-209 原生双态）→PACKED 事件经 Router 臂 markPacked（既有面零新增）；
  *     ②台上方 TakeoutBagBlock/落地 ItemEntity 可取袋→取入女仆背包（useWithoutItem 同序：
- *     setBagStack(EMPTY)+removeBlock）。</li>
+ *     setBagStack(EMPTY)+removeBlock；发现面与拾取面判据对称=isTakeableBag 单源——
+ *     判断书-R1 T3/[3]，袋块/落地袋滞留面消解）。</li>
  * </ol>
  *
  * <p>识别单源（R18/T2）：袋/纸面 orderId+order_machine.dimension 进
@@ -84,10 +86,13 @@ import org.slf4j.LoggerFactory;
  * （NBT {@code Delivery}=true——OTC tryPlateOrder :300 明令禁装盘外卖单=PACK 唯一出口；
  * 袋 NBT 白名单含 Delivery+delivery_pos，tryPackOrder :248-270 反编译实证）；DELIVER 腿
  * 按单据类型分流=铃单袋亲送买家选点/外卖袋 DELIVER_STATION 腿塞 JiuhuStation
- * （findNearbyStation 16 格店界内取站→addDeliveryBag——站自驱计时配送+配送费结算给
- * 女仆主人，fork 零介入）；站缺/满=袋回包守恒+节流 WARN（生产力保持，禁掉地丢弃）。
- * 袋 NBT 缺/坏 delivery_pos=拒送+节流 WARN（袋待超时退款后由失效退出腿清除，禁默认点装
- * 正常；外卖袋无 ExpiryTick=永不过期，站缺时滞包有界）。</p>
+ * （findNearbyStation 16 格店界内取站→addDeliveryBag——店界=绑店机位圆心〔判断书-R1
+ * T4/[5] 对齐〕，站自驱计时配送+配送费结算给女仆主人，fork 零介入）；站缺/满=袋回包守恒
+ * +节流 WARN（生产力保持，禁掉地丢弃）。袋 NBT 缺/坏 delivery_pos=拒送+节流 WARN（袋待
+ * 超时退款后由失效退出腿清除，禁默认点装正常）——该「拒送+失效退出清除」面只覆盖铃单袋
+ * （托管在册识别面）；外卖袋坏 pos=失效退出腿清出+独立 WARN（判断书-R1 T3/[4] 分流——
+ * 塞站腿永不承接），好外卖袋无 ExpiryTick=永不过期，站缺=袋留包节流 WARN 重探（店界内
+ * 出现站即自愈，非自动清出）。</p>
  *
  * <p>守恒前提（T6/F-8266 残余文书）：袋/纸均 stacksTo(1)（OTC ModItems:79/:73 反编译定谳）
  * ——actDeliver 全量抽取恰 1 只零余量、insertItemStacked 整入整剩零半取；若未来袋可叠：
@@ -296,12 +301,24 @@ public class WaiterPackTask extends MaidCheckRateTask {
                 }
             }
         }
+        // 店解析上提（判断书-R1 T4/[5]——塞站腿 1b 与腿 2 共用单次解析：店界=绑店机位圆心
+        // 16 格，女仆位圆心=店域扫描族唯一违例〔Collect/Greet 先例皆以机为锚〕；店机不可
+        // 解析=无店界，塞站本不该自发跑=宁缺毋滥与腿 2 同门〔知情取舍：修复前「店未配对机
+        // 但站恰在女仆边」可塞站，修复后不能——塞站是店业务，店界语义必须以店为锚〕）
+        RestaurantKey restaurant = WaiterScheduler.getRestaurantKey(maid);
+        if (restaurant == null) {
+            return false; // 无执照=非营业女仆（前置绑定面）
+        }
+        BellOrderRedirect.MachineResolution resolution = BellOrderRedirect.resolvePairedMachine(level, restaurant);
+        if (resolution.kind() != BellOrderRedirect.Resolution.UNIQUE || resolution.machine() == null) {
+            return false; // UNPAIRED/BLOCKED=本店不可解析（宁丢不误写；WARN 已在解析面）
+        }
         // 腿 1b：已持外卖袋→塞站（F-9259 ②线——DELIVER 按单据类型分流右半边；站缺/满=
-        // 节流 WARN 袋留包落 PACK 腿续跑，生产力保持禁掉地）
+        // 节流 WARN 袋留包落 PACK 腿续跑，生产力保持禁掉地；圆心=绑店机位〔T4 店界语义〕）
         int deliverySlot = inv != null ? findDeliveryBagSlot(level, inv) : -1;
         if (deliverySlot >= 0) {
             JiuhuStationBlockEntity station = JiuhuStationBlockEntity.findNearbyStation(level,
-                    maid.blockPosition(), STATION_SCAN_RADIUS);
+                    resolution.machine().getBlockPos(), STATION_SCAN_RADIUS);
             if (station != null && station.hasEmptySlot()) {
                 CompoundTag bagNbt = DataCompat.copy(inv.getStackInSlot(deliverySlot));
                 this.leg = Leg.DELIVER_STATION;
@@ -313,19 +330,11 @@ public class WaiterPackTask extends MaidCheckRateTask {
                     station == null ? "station-absent" : "station-full");
             if (RuntimeState.get().shouldLog(stationKey, level.getGameTime(), WARN_INTERVAL_TICKS)) {
                 LOGGER.warn("[mrb] 外卖袋塞站暂缓（{}——袋留包下拍重探，落 PACK 腿保持生产力）：station={}",
-                        station == null ? "范围无速递站" : "站槽满",
+                        station == null ? "店界内无速递站" : "站槽满",
                         station == null ? "无" : station.getBlockPos().toShortString());
             }
         }
-        // 腿 2：本店操作台（执照→店机解析 UNIQUE→店账容器位表→台面两查）
-        RestaurantKey restaurant = WaiterScheduler.getRestaurantKey(maid);
-        if (restaurant == null) {
-            return false; // 无执照=非营业女仆（前置绑定面）
-        }
-        BellOrderRedirect.MachineResolution resolution = BellOrderRedirect.resolvePairedMachine(level, restaurant);
-        if (resolution.kind() != BellOrderRedirect.Resolution.UNIQUE || resolution.machine() == null) {
-            return false; // UNPAIRED/BLOCKED=本店不可解析（宁丢不误写；WARN 已在解析面）
-        }
+        // 腿 2：本店操作台（店账容器位表→台面两查——店解析已上提两腿共用）
         ShopLedger ledger = resolution.machine().getData(ModAttachments.SHOP_LEDGER);
         for (Long posLong : ledger.positionsOfKind(OtcStorage.ShopBlockKind.COUNTERTOP.ledgerKey())) {
             BlockPos counterPos = BlockPos.of(posLong);
@@ -343,13 +352,22 @@ public class WaiterPackTask extends MaidCheckRateTask {
     }
 
     /**
-     * 操作台腿候选两查：①台上方袋块/落地袋（托管在册=待取）②台内铃单纸可打包
+     * 操作台腿候选三查：①台上方袋块（识别面=isTakeableBag 单源——判断书-R1 T3/[3] 发现
+     * 面对齐拾取面）②落地袋 ItemEntity（bagScanBox 同界同构）③台内铃单纸/外卖纸可打包
      * （simulate 全闸=纸在+未过期+餐齐+包装足，OTC getAutomationStatus:61-83）。
      */
     private boolean counterLegCandidate(ServerLevel level, BlockPos counterPos) {
         if (level.getBlockEntity(counterPos.above()) instanceof TakeoutBagBlockEntity bagBe
-                && isBellBag(level, bagBe.getBagStack())) {
+                && isTakeableBag(level, bagBe.getBagStack())) {
             return true;
+        }
+        // T3/[3] 落地袋候选段（发现面与拾取面判据对称 R26——takeBellBagItemEntity 同构
+        // AABB；外卖袋块/落地袋不进发现面=PACK_TAKE 永不分派、inv-full WARN 无重探入口）
+        for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, bagScanBox(counterPos),
+                e -> e.isAlive() && !e.getItem().isEmpty())) {
+            if (isTakeableBag(level, entity.getItem())) {
+                return true;
+            }
         }
         if (!(level.getBlockEntity(counterPos) instanceof TakeoutBoxBlockEntity counter)) {
             return false;
@@ -491,12 +509,19 @@ public class WaiterPackTask extends MaidCheckRateTask {
         }
     }
 
+    /**
+     * 袋扫描 AABB 单源（R18 判据单源——counterLegCandidate 发现面与 takeBellBagItemEntity
+     * 拾取面两消费点共用同界；BAG_SCAN_GROW=0.3 台上方袋块拾取框同口径）。
+     */
+    private static AABB bagScanBox(BlockPos counterPos) {
+        double g = BAG_SCAN_GROW;
+        return new AABB(counterPos.getX() - g, counterPos.getY(), counterPos.getZ() - g,
+                counterPos.getX() + 1 + g, counterPos.getY() + 2, counterPos.getZ() + 1 + g);
+    }
+
     /** 落地袋拾取（tryPackOrder 台上方被占=ItemEntity 掉落态 :203-209；同识别门扩 isTakeableBag）。 */
     private void takeBellBagItemEntity(ServerLevel level, BlockPos counterPos, IItemHandler inv) {
-        double g = BAG_SCAN_GROW;
-        AABB box = new AABB(counterPos.getX() - g, counterPos.getY(), counterPos.getZ() - g,
-                counterPos.getX() + 1 + g, counterPos.getY() + 2, counterPos.getZ() + 1 + g);
-        for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, box,
+        for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, bagScanBox(counterPos),
                 e -> e.isAlive() && !e.getItem().isEmpty())) {
             ItemStack bag = entity.getItem();
             if (!isTakeableBag(level, bag)) {
@@ -665,8 +690,11 @@ public class WaiterPackTask extends MaidCheckRateTask {
         }
         boolean discharged = false;
         try {
+            // 圆心=targetPos 站位（判断书-R1 T4/[5]——到点重验 dist=0 必含原站，站被拆=
+            // 附近他站换站与女仆圆心行为等价〔推演，前提=3 格内女仆位与站位同 chunk 已载〕；
+            // stop :213 判空在前 null 安全）
             JiuhuStationBlockEntity station = JiuhuStationBlockEntity.findNearbyStation(level,
-                    maid.blockPosition(), STATION_SCAN_RADIUS);
+                    targetPos, STATION_SCAN_RADIUS);
             if (station != null && station.hasEmptySlot()
                     && station.addDeliveryBag(bag, stationMachinePosOf(bag), maid.getOwnerUUID(),
                             maid.getUUID())) {
@@ -684,7 +712,7 @@ public class WaiterPackTask extends MaidCheckRateTask {
             String key = throttleKey(level, 0L, station == null ? "station-absent" : "station-full");
             if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
                 LOGGER.warn("[mrb] 外卖袋塞站未执行（{}——袋回包下拍重探）：orderId={} station={}",
-                        station == null ? "范围无速递站" : "站槽满",
+                        station == null ? "店界内无速递站" : "站槽满",
                         station == null ? "无" : station.getBlockPos().toShortString());
             }
         } finally {
@@ -726,6 +754,10 @@ public class WaiterPackTask extends MaidCheckRateTask {
      * OrderId+order_machine.dimension 且托管条目非活动」=本腿职责（isActivePackage=false
      * ——条目已删/machineDim 失配/pending·SETTLED 非活动态均清出）；原「OrderId+dim 同构
      * NBT 物品手塞边角误清面」已由物品面门消掉（R2-fix T1/F-8312，登记随门清偿）。
+     * 判断书-R1 T3/[4] 豁免分流：好外卖袋（delivery_pos 可用=塞站腿可处置）豁免照旧；
+     * 坏外卖袋（Delivery=true 而 pos 缺/坏——塞站腿永不承接）不再豁免落清出路径（orderId
+     * 不在托管账→isActivePackage false 自然放行——escrow 唯一入口=铃单流，外卖单不入
+     * 托管账），WARN 文案按消费面分句 R26。
      */
     private void dropDeadBellBag(ServerLevel level, EntityMaid maid, @Nullable IItemHandler inv) {
         if (inv == null) {
@@ -736,9 +768,12 @@ public class WaiterPackTask extends MaidCheckRateTask {
             if (!isBellBagItem(stack)) {
                 continue; // T6/F-8312 物品面门——非袋物品零 NBT 读零误清
             }
-            if (isDeliveryBagItem(stack)) {
-                continue; // F-9259 ②线：外卖袋豁免（无托管条目≠死袋——塞站腿承接，站缺=滞包有界重探）
+            boolean deliveryFace = isDeliveryBagItem(stack);
+            if (deliveryFace && isDeliveryBag(stack)) {
+                continue; // F-9259 ②线：好外卖袋豁免（delivery_pos 可用=塞站腿可处置；站缺=滞包重探）
             }
+            // 坏外卖袋（deliveryFace 而 !isDeliveryBag=塞站腿永不承接）不再豁免——落既有
+            // 清出路径（判断书-R1 T3/[4]）
             CompoundTag nbt = DataCompat.copy(stack);
             if (nbt == null) {
                 continue;
@@ -756,7 +791,12 @@ public class WaiterPackTask extends MaidCheckRateTask {
             Block.popResource(level, maid.blockPosition(), dead);
             String key = throttleKey(level, 0L, "dead-bag-drop"); // 族别=失效袋清出（无店坐标键——F-7988：orderId 只进消息体，throttleAt 无淘汰面防随单数增长）
             if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
-                LOGGER.warn("[mrb] 失效铃单袋清出女仆背包（托管条目不在册或已非活动态（超时退款闭环/维度失配））：orderId={} dim={}", id, dim);
+                if (deliveryFace) {
+                    // 判断书-R1 T3/[4] 文案分句 R26（独立整行——钉面锚文案本体）
+                    LOGGER.warn("[mrb] 失效外卖袋清出女仆背包（delivery_pos 缺/坏——塞站腿永不承接，世界掉落可捡回）：orderId={} dim={}", id, dim);
+                } else {
+                    LOGGER.warn("[mrb] 失效铃单袋清出女仆背包（托管条目不在册或已非活动态（超时退款闭环/维度失配））：orderId={} dim={}", id, dim);
+                }
             }
         }
     }

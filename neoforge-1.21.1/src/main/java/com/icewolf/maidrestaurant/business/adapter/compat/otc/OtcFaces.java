@@ -205,10 +205,23 @@ public final class OtcFaces {
      * 配对职每 20t 翻新配对态，未配对店不入账=全桥总开关语义）。归属卫生界（F-8209，
      * V4.1 迁移丢半径补回）：16 格内取最近，超界=无归属返回 null（zone 落地前过渡裁决
      * ——非店界）；BE 取回失败=陈旧自报就地删（tick 心跳回填自愈）。isLoaded 纯查询闸
-     * （F-7977）。
+     * （F-7977）。两参版=16 格卫生界默认（单行委托三参重载——DisposeOrder/ChefTakeOrder
+     * /OrderTranslator 兜底/LedgerEventRouter 四既有消费者语义保形零改动）。
      */
     @Nullable
     public static OrderMachineBlockEntity nearestPairedMachine(ServerLevel level, BlockPos pos) {
+        return nearestPairedMachine(level, pos, ATTRIBUTION_RADIUS_SQR);
+    }
+
+    /**
+     * 位置→最近配对店机·半径参数化（判断书-R1 T1——发现/归属双半径失配消解）：行为发现面
+     * （WaiterCollectTask.findDirtyPlate）传 COLLECT_SCAN_RADIUS 派生平方——归属半径从
+     * 发现圈常量派生=二者结构性锁定（R18 禁复制字面量），「升圈只改发现常量被 16 格归属
+     * 判据原路截回」的失配不可再发。其余语义与两参版一致（锁定判据/陈旧自报删/平局取小
+     * posLong/isLoaded 纯查询闸）。
+     */
+    @Nullable
+    public static OrderMachineBlockEntity nearestPairedMachine(ServerLevel level, BlockPos pos, double maxDistSqr) {
         String dimension = level.dimension().location().toString();
         OrderMachineBlockEntity best = null;
         long bestPosLong = Long.MAX_VALUE;
@@ -227,8 +240,8 @@ public final class OtcFaces {
                 continue; // 锁定判据=T-A/F-8314 谓词单源（非本机锁定=不冒充归属）
             }
             double dist = machinePos.distSqr(pos);
-            if (dist > ATTRIBUTION_RADIUS_SQR) {
-                continue; // 超界不选（归属卫生界——zone 过渡裁决非店界，主题 B）
+            if (dist > maxDistSqr) {
+                continue; // 超界不选（归属卫生界——zone 过渡裁决非店界，主题 B；半径=T1 参数化）
             }
             if (dist < bestDist || (dist == bestDist && machinePosLong < bestPosLong)) {
                 best = machine;

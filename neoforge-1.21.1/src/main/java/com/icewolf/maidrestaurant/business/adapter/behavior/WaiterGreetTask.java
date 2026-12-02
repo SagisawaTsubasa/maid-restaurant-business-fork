@@ -59,7 +59,9 @@ import org.slf4j.LoggerFactory;
  * warnThrottled F-8302 键文分离；verbose 开关=GlobalConfig.verboseLog()。实例无状态
  * （跨女仆共享安全）。走位中客移动/消失=stop 到点臂原地重发现（空=静默终结，常态
  * 竞态——另一女仆先接/客过期 despawn，checkWalkInDespawn 12000t 既有面兜底）；持纸态
- * 到点=操作台落台臂（ChefTakeOrderTask stop 镜像——落台优先于邻域客重发现）。</p>
+ * 到点=操作台落台臂（ChefTakeOrderTask stop 镜像——落台优先于邻域客重发现）；判断书-R1
+ * T9/[9] 对齐=check/start 持纸可落台亦先落台（接待后备——stop 面域语义全生命周期化，
+ * 高峰先落台多跑一趟换纸不滞包，知情取舍登记判断书 §八-2）。</p>
  */
 public class WaiterGreetTask extends MaidCheckRateTask {
 
@@ -98,6 +100,11 @@ public class WaiterGreetTask extends MaidCheckRateTask {
             if (machine == null) {
                 return false;
             }
+            // 判断书-R1 T9/[9] 落台优先序对齐（stop 面域语义「落台优先于邻域客」全生命周期
+            // 化——持纸可落台先落台，接待后备；臂②落台不设独立闸既定口径保持）
+            if (OrderTranslator.carryingOrderPaper(maid) && canPlaceCarriedPaper(level, maid)) {
+                return true;
+            }
             if (findCustomer(level, maid, machine) != null) {
                 // 臂①接待入口（SCHED_AUTO_ACCEPT 闸只拦此臂——T4/F-9245 无板=默认关）
                 if (!ScheduleBoardBlockEntity.isScheduleBoardEnabled(level,
@@ -106,7 +113,7 @@ public class WaiterGreetTask extends MaidCheckRateTask {
                 }
                 return true;
             }
-            return canPlaceCarriedPaper(level, maid); // 臂②落台（T1/F-9242——闸外：纸已在包=接待闭环收尾）
+            return false; // 臂②判真已前置放行（持纸落台位缺=canPlaceCarriedPaper 内 WARN 已落/无纸无客=本拍不启动）
         } catch (Throwable t) {
             logGuard(level, "check", t);
             return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
@@ -120,6 +127,26 @@ public class WaiterGreetTask extends MaidCheckRateTask {
             if (machine == null) {
                 return; // check 同拍绑店链已核——漂移瞬态臂零动作自愈
             }
+            // 判断书-R1 T9/[9] 落台优先（check 同构序——持纸先走落台段，无落台位再落接待臂
+            // 保持生产力；原「不可达臂」shortcut 随改序退役=target==null 现为合法后备臂）
+            if (OrderTranslator.carryingOrderPaper(maid)) {
+                BlockPos counter = findCounter(level, maid);
+                BlockPos target = counter != null ? counter : findClip(level, maid);
+                if (target != null) {
+                    if (isCloseEnough(maid, target)) {
+                        if (counter != null) {
+                            placeCarriedPaper(level, maid, counter);
+                        } else {
+                            placeCarriedPaperAtClip(level, maid, target);
+                        }
+                    } else {
+                        MemoryUtil.setWalkAndLookTargetMemories(maid, target, target,
+                                this.movementSpeed, 0);
+                    }
+                    return;
+                }
+                // target==null=落台位竞态消失或持纸落台位缺的后备臂（check 同拍已核/已让路）
+            }
             LivingEntity customer = findCustomer(level, maid, machine);
             if (customer != null) {
                 BlockPos target = customer.blockPosition();
@@ -129,25 +156,6 @@ public class WaiterGreetTask extends MaidCheckRateTask {
                     MemoryUtil.setWalkAndLookTargetMemories(maid, target, target,
                             this.movementSpeed, 0);
                 }
-                return;
-            }
-            // 臂②持纸落台（T1/F-9242 迎宾腿第二段——wiki :559「走向操作台落单」；D-4 第三去向
-            // =台满/缺台回落挂单夹）
-            BlockPos counter = findCounter(level, maid);
-            BlockPos target = counter != null ? counter : findClip(level, maid);
-            if (target == null) {
-                // shortcut: 不可达臂（check 同拍 carrying+counter/clip 已核——ChefTakeOrderTask start 同款），<何时升级>=宿主 Behavior 时序契约变化或 check/start 拆 tick
-                return;
-            }
-            if (isCloseEnough(maid, target)) {
-                if (counter != null) {
-                    placeCarriedPaper(level, maid, counter);
-                } else {
-                    placeCarriedPaperAtClip(level, maid, target);
-                }
-            } else {
-                MemoryUtil.setWalkAndLookTargetMemories(maid, target, target,
-                        this.movementSpeed, 0);
             }
         } catch (Throwable t) {
             logGuard(level, "start", t);

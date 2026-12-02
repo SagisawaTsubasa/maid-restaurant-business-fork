@@ -28,8 +28,10 @@ import java.util.List;
  * LEGACY-NEG（六裁除腿+T5 六串残留零回流）。</p>
  *
  * <p>残余声明（RESIDUALS）：GUI/menu 面+BER 渲染面+network packet=呈现批缓建（block
- * 右键 GUI 腿裁除=shortcut 在码面）；WaiterPackTask 塞站腿（findNearbyStation 消费点）
- * =断点后续批（本批仅落 block 面，消费侧接线挂断点清单）；completeDelivery 收益直发面
+ * 右键 GUI 腿裁除=shortcut 在码面）；〔判断书-R1 T4 随批订正：WaiterPackTask 塞站腿
+ * （findNearbyStation 消费点）=真机清偿批 F-9259 ②线已接线且圆心=绑店机位店界语义完整
+ * （判断书-R1 T4/[5] 修复），消费面钉=SelfCheckV5Wp6 PIN-DELIVERY-FACE——原「断点后续批」
+ * 句自残余清单移除〕；completeDelivery 收益直发面
  * （配送费结算给女仆主人，wiki 0.5.8⑧ 差异面，不经店账本三截断）=规格申报项归主会话；
  * blockstate/model 客户端解析=server-only 门盲区（runServer 不解析资源），真机核=WP8
  * （R19 教训面）；schedule_board 死配方已删（7cd13fd——M 键 order_menu=前置 0.5.2 已
@@ -89,7 +91,8 @@ public final class SelfCheckV5Wp7 {
         String buildGradle = Files.readString(Path.of(args[2]));
 
         RESIDUALS.add("GUI/menu 面+BER 渲染面+network packet=呈现批缓建（block 右键 GUI 腿裁除=shortcut 在码面）");
-        RESIDUALS.add("WaiterPackTask 塞站腿（findNearbyStation 消费点）=断点后续批（本批仅落 block 面，消费侧接线挂断点清单）");
+        // 判断书-R1 T4 随批订正：原「WaiterPackTask 塞站腿=断点后续批」残留句移除——真机清偿批
+        // F-9259 ②线已接线（DELIVER_STATION 腿）+圆心=绑店机位语义完整，消费面钉=Wp6 PIN-DELIVERY-FACE
         RESIDUALS.add("completeDelivery 收益直发面（配送费结算给女仆主人，wiki 0.5.8⑧ 差异面，不经店账本三截断）=规格申报项归主会话裁决");
         RESIDUALS.add("blockstate/model 客户端解析=server-only 门盲区（runServer 不解析资源），真机核=WP8（R19 教训面）");
         RESIDUALS.add("schedule_board 死配方已删（7cd13fd——M 键 order_menu=前置 0.5.2 已退役、数据包加载 ERROR 噪音源；恢复=git 57ce019 树内取回），非残余勿再重开");

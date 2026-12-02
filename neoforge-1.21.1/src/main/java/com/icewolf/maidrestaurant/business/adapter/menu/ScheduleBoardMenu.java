@@ -22,7 +22,9 @@ import javax.annotation.Nullable;
  * import，package-info 保证满格不放宽）。
  *
  * <p>0.3.0 裁形：getMinPlatesToWash 配读行裁除（两阈值载体=打单机附件，V5 裁定
- * 2026-11-10 R3#10；GUI 无阈值行）；其余开关/时段读面 0.3.0 原样。</p>
+ * 2026-11-10 R3#10；GUI 无阈值行）；其余开关/时段读面 0.3.0 原样。现状订正（判断书-R1
+ * T8/[7]——F-9262/D-2 复活）：minPlatesSynced DataSlot 配读行已恢复（服务端逐拍读附件
+ * 现值供差分探测）、GUI 阈值行已回——裁除句为沿革记录。</p>
  */
 public class ScheduleBoardMenu extends AbstractContainerMenu {
 

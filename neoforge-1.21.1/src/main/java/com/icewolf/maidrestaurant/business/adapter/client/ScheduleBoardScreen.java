@@ -17,7 +17,9 @@ import net.minecraft.world.entity.player.Inventory;
  * 营业时间四态循环按钮/总开关/自动接单/六功能开关/铃声开关。
  * 0.3.0 裁形=洗碗阈值区（minPlates 三件：阈值行+加减钮+区域绘制）随两阈值载体裁除
  * （V5 裁定 2026-11-10 R3#10 载体=打单机附件——GUI 呈现归编辑视图批），其余布局/文案
- * 逐行原样。文案=0.3.0 硬编码中文字面原样（0.3.0 本面零 lang 键——申报）。
+ * 逐行原样。现状订正（判断书-R1 T8/[7]——F-9262/D-2 复活）：阈值行已回 GUI（案 B=值
+ * 读写打单机附件 ShopRules，加减钮随行——裁除句为沿革记录）。文案=0.3.0 硬编码中文字面
+ * 原样（0.3.0 本面零 lang 键——申报）。
  */
 public class ScheduleBoardScreen extends AbstractContainerScreen<ScheduleBoardMenu> {
     private static final int GUI_WIDTH = 220;

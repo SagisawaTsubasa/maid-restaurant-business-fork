@@ -415,6 +415,20 @@ public final class OrderTranslator {
                     }
                 }
             }
+            // T2/[2] 复合卡 exec 刷新对称半边（R26——单菜幂等臂同形；夹→台搬运后 exec=夹位
+            // 滞留→心跳 probeOtcOrder 按 exec 位探纸两面皆无→Probe.GONE→撤卡并取消全部子单
+            // 在途。幂等判据=hasExec/execOf 既有读面零新键；刷新落 INFO 同口径非静默；
+            // composite=核心槽 ItemStack 引用直写安全〔单菜臂先例同形态〕）
+            if (composite != null
+                    && (!OtcRestockCards.hasExec(composite)
+                        || OtcRestockCards.execOf(composite) != execPosLong)) {
+                CompoundTag tag = ItemData.get(composite);
+                tag.putLong(OtcRestockCards.TAG_EXEC, execPosLong);
+                ItemData.save(composite, tag);
+                core.setChanged();
+                LOGGER.info("[mrb] 复合卡执行位刷新（夹→台搬运幂等不重建）：parent={} exec={}",
+                        orderId, execPosLong);
+            }
             // missing 差集→子条目集（指南=立牌桥查表；无指南菜=既有 noGuide 拒绝臂观测）
             List<OtcRestockCards.SubEntry> missing = new ArrayList<>();
             for (Map.Entry<String, Integer> food : foods.entrySet()) {
@@ -426,7 +440,7 @@ public final class OrderTranslator {
                     noGuide.add(food.getKey());
                     continue;
                 }
-                missing.add(new OtcRestockCards.SubEntry(guide, food.getValue()));
+                missing.add(new OtcRestockCards.SubEntry(guide, food.getValue(), food.getKey())); // 判断书-R1 T5 快照——原菜 id 即枚举键
             }
             if (!missing.isEmpty()) {
                 boolean ok;

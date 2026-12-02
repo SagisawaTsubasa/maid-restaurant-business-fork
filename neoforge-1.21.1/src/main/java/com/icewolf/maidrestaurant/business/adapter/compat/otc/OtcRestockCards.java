@@ -104,11 +104,20 @@ public final class OtcRestockCards {
     public static final int MAX_ZONE_SIZE = 128;
 
     /**
-     * 复合卡子条目份数键（F-9263——菜指南栈面 TAG_INT；dishId=guideOutputId 单源读、
-     * childId=deriveChildId(parent#dish) 展开臂派生，子条目仅份数需存。键面单源=本类
-     * R18）。
+     * 复合卡子条目份数键（F-9263——菜指南栈面 TAG_INT；dishId 读面=快照键优先（见下）
+     * fallback guideOutputId、childId=deriveChildId(parent#dish) 展开臂派生。键面单源=
+     * 本类 R18）。
      */
     public static final String TAG_SUB_COUNT = "fork_sub_count";
+
+    /**
+     * 复合卡子条目菜 id 快照键（判断书-R1 T5/[8]——捕获/展开时按原菜落快照：手持 GUI 换
+     * slot 1 指南后，盘点/展开/撤卡三读面从快照取=全链不错位〔撤卡按新菜派生会取消从未
+     * 入队的子单且原菜在途漏取消〕。读面单源=subDishIdOf（快照优先、guide 实读 fallback
+     * =旧档过渡兼容）；写点恰 2=建/扩卡同点（照 TAG_SUB_COUNT 既有模式扩展）。
+     * 键面单源=本类 R18。
+     */
+    public static final String TAG_SUB_DISH = "fork_sub_dish";
 
     private static final long WARN_INTERVAL_TICKS = 1200L;
 
@@ -168,8 +177,10 @@ public final class OtcRestockCards {
 
     // ============ 复合卡族（F-9263 真机清偿批步骤 5b——一单一卡解核心槽容量墙）============
 
-    /** 复合卡子条目（构造对齐用——guide 调用方已拷贝或由本类拷贝；count=纸面 foods 份数）。 */
-    record SubEntry(ItemStack guide, int count) {
+    /** 复合卡子条目（构造对齐用——guide 调用方已拷贝或由本类拷贝；count=纸面 foods 份数；
+     * dishId=原菜 id 快照〔判断书-R1 T5/[8]——构造方=OrderTranslator missing 差集臂，dishId
+     * 即枚举键零额外解析〕）。 */
+    record SubEntry(ItemStack guide, int count, String dishId) {
     }
 
     /**
@@ -184,13 +195,13 @@ public final class OtcRestockCards {
                 && RestockOrderItem.getInventory(stack).getSlots() > 2;
     }
 
-    /** 复合卡子条目菜 id 列表（covered 盘点/撤卡 cancel——guideOutputId 单源读；格 1..N 逐格，空格/读不出=跳过）。 */
+    /** 复合卡子条目菜 id 列表（covered 盘点/撤卡 cancel——subDishIdOf 快照优先单源读〔判断书-R1 T5/[8]〕；格 1..N 逐格，空格/读不出=跳过）。 */
     public static List<String> compositeDishesOf(ItemStack card) {
         List<String> dishes = new ArrayList<>();
         var inventory = RestockOrderItem.getInventory(card);
         for (int i = 1; i < inventory.getSlots(); i++) {
             ItemStack guide = inventory.getStackInSlot(i);
-            String dishId = guide.isEmpty() ? null : guideOutputId(guide);
+            String dishId = subDishIdOf(guide);
             if (dishId != null) {
                 dishes.add(dishId);
             }
@@ -225,6 +236,8 @@ public final class OtcRestockCards {
             ItemStack guide = sub.guide().copy();
             CompoundTag guideTag = ItemData.get(guide);
             guideTag.putInt(TAG_SUB_COUNT, sub.count());
+            // 判断书-R1 T5/[8] 快照——原菜 id 落子格（手持换指南后读面不错位）
+            guideTag.putString(TAG_SUB_DISH, sub.dishId());
             ItemData.save(guide, guideTag);
             inventory.setStackInSlot(RestockOrderItem.SLOT_RECIPE + 1 + i, guide);
         }
@@ -258,6 +271,8 @@ public final class OtcRestockCards {
             ItemStack guide = sub.guide().copy();
             CompoundTag guideTag = ItemData.get(guide);
             guideTag.putInt(TAG_SUB_COUNT, sub.count());
+            // 判断书-R1 T5/[8] 快照——同建卡点（写点恰 2 钉面）
+            guideTag.putString(TAG_SUB_DISH, sub.dishId());
             ItemData.save(guide, guideTag);
             extended.setStackInSlot(base + i, guide);
         }
@@ -271,9 +286,12 @@ public final class OtcRestockCards {
      * 逐子条目构造 Size=2 临时卡（zone=格 0 共享重编码、格 1=该菜指南、count=子条目份数、
      * order_id=childId={@link #deriveChildId}(parent,true,dish) 派生不变）→INSTANCE.process
      * 原版路径（deficit/inflight/batch≤64/containers 缓存语义零复制——临时卡无 fork 标记=
-     * 非复合=无递归；request.source=childId 与旧逐菜卡同键=inflight 匹配面不变）。子条目
-     * 份数键缺/非 TAG_INT=跳过+节流 WARN（错误必须响禁静默装 0——vanilla count≤0 惰性语义
-     * 对齐）。返回=任一子条目产请求（vanilla process 返回值语义）。
+     * 非复合=无递归；request.source=childId 与旧逐菜卡同键=inflight 匹配面不变）。错误
+     * 必须响三臂（判断书-R1 T6/[10] 同函数错误响应一致化）：①zone 卡缺/坏=整卡本拍早退
+     * +节流 WARN（治本=手持 GUI 锁复合卡槽 0 归前置 OTC 面——超范围不自带）；②份数键缺/
+     * 非 TAG_INT=跳过+节流 WARN；③菜 id 读不出（快照缺+指南失配方）=跳过+节流 WARN。
+     * count≤0 保持静默=vanilla 惰性语义对齐（非错误）。dishId 读=subDishIdOf 快照优先
+     * （判断书-R1 T5/[8]）。返回=任一子条目产请求（vanilla process 返回值语义）。
      */
     public static boolean processCompositeCard(ServerLevel level, RestaurantKey restaurant,
             ItemStack card) {
@@ -281,6 +299,13 @@ public final class OtcRestockCards {
         long anchor = hasExec(card) ? execOf(card) : 0L;
         var inventory = RestockOrderItem.getInventory(card);
         AbstractZone zone = RestockOrderItem.getZone(inventory);
+        if (zone == null) {
+            // 判断书-R1 T6/[10] 错误必须响（zone 卡被换/缺=整卡每 240t 空转零 WARN——早退
+            // 省掉已知必 false 的逐子条目空转；anchor=execOf 或 0L 哨兵与份数键臂同构）
+            warnThrottled(level, anchor, "composite-zone-missing",
+                    "复合卡区卡缺/坏（格 0 被换/坏档？），整卡本拍不产请求：parent={} slot=0", parent);
+            return false;
+        }
         boolean any = false;
         for (int i = 1; i < inventory.getSlots(); i++) {
             ItemStack guide = inventory.getStackInSlot(i);
@@ -295,8 +320,15 @@ public final class OtcRestockCards {
                 continue;
             }
             int count = guideTag.getInt(TAG_SUB_COUNT);
-            String dishId = guideOutputId(guide);
-            if (dishId == null || count <= 0) {
+            String dishId = subDishIdOf(guide);
+            if (dishId == null) {
+                // 判断书-R1 T6/[10] 错误必须响（指南失配方静默跳过=与份数键臂不对称——一致化）
+                warnThrottled(level, anchor, "composite-sub-no-dish",
+                        "复合卡子条目菜 id 读不出（指南失配方/快照缺），本子条目本拍跳过：parent={} slot={}",
+                        parent, i);
+                continue;
+            }
+            if (count <= 0) {
                 continue;
             }
             ItemStack temp = buildSubCard(zone, guide, count,
@@ -398,6 +430,23 @@ public final class OtcRestockCards {
     }
 
     /**
+     * 子条目菜 id 读单源（判断书-R1 T5/[8]——盘点/展开/撤卡三读面共用，R18 禁三点复制
+     * 读法）：TAG_SUB_DISH 快照优先（捕获时按原菜落）；快照缺=guide 实读 fallback
+     * （guideOutputId——现状行为过渡兼容）。
+     * shortcut: 旧档复合卡无快照键仍从当前指南反推=现状局限, 旧档自然消化（无存档接续）后删 fallback
+     */
+    @Nullable
+    private static String subDishIdOf(ItemStack guide) {
+        if (guide.isEmpty()) {
+            return null;
+        }
+        CompoundTag guideTag = ItemData.peek(guide);
+        String snapshot = guideTag.contains(TAG_SUB_DISH, CompoundTag.TAG_STRING)
+                ? guideTag.getString(TAG_SUB_DISH) : "";
+        return snapshot.isEmpty() ? guideOutputId(guide) : snapshot;
+    }
+
+    /**
      * 卡面成品菜 id 读（预制盘点/日志自证——格 1 指南成品判据；读不出=null）。读面走
      * {@link RestockOrderItem#getInventory} 重建 handler（上游公开 API，无直写面）。
      */
@@ -467,8 +516,13 @@ public final class OtcRestockCards {
                 var cardInventory = RestockOrderItem.getInventory(card);
                 for (int s = 1; s < cardInventory.getSlots(); s++) {
                     ItemStack guide = cardInventory.getStackInSlot(s);
-                    String dishId = guide.isEmpty() ? null : guideOutputId(guide);
+                    String dishId = subDishIdOf(guide);
                     if (dishId == null) {
+                        // 判断书-R1 T5/[8] 残余可见性（快照缺+指南失配方=「错的取消」治本后
+                        // 唯一残余臂——响非静默）
+                        warnThrottled(level, core.getBlockPos().asLong(), "withdraw-sub-no-dish",
+                                "复合卡子条目 dishId 不可读，该子单在途可能漏取消：parent={} slot={}",
+                                parentOrderId, s);
                         continue;
                     }
                     cancelBoth(level, core, deriveChildId(parentOrderId, true, dishId));

@@ -98,6 +98,13 @@ import net.minecraft.core.Direction;
  * 新增；历史 M 变异账面=原样记录不改写（错账修账面不修钉留痕纪律）。宣称面（R21）=本轮
  * 防护面声明与钉点逐一对齐，无「臂体互换必红」类超诺。</p>
  *
+ * <p>判断书-R1 修复批钉面增补（2026-12-03 真机清偿批 R1-fix）：钉OtcFaces-RADIUS 机械
+ * 重锚（T1——判据行参数化 maxDistSqr+三参重载签名行，两参委托默认保形）+钉CAPTURE-复合
+ * exec 刷新臂（T2——R25② 锚 INFO 文案本体）+钉CARD-SUB-DISH（T5——快照写点恰 2+读面
+ * 单源 subDishIdOf 恰 4）+钉CARD-COMPONENT-OBS（T6——zone 缺/失配方两 WARN 整行锚）。
+ * 锚现值=修后码面实取（判断书 T7 §九「以实取订正窗口」条款）。宣称面（R21①）=各新钉
+ * 按钉点如实写：源文本在位性钉，行为语义=runServer/真机面残余防线照旧。</p>
+ *
  * <p>用法：gradlew selfCheckV5Wp4；args[0]=src/main/java 根（红拍副本树传副本根，缺参=
  * 接线钉记红）；args[1]=maid_restaurant_business.mixins.json 路径。</p>
  */
@@ -322,9 +329,10 @@ public final class SelfCheckV5Wp4 {
                 hasExactLine(faces, "if (!OtcPairing.isLockedPairing(core, machinePos)) {"));
         check("钉OtcFaces-最近配对机平局取小 posLong 失守",
                 hasExactLine(faces, "if (dist < bestDist || (dist == bestDist && machinePosLong < bestPosLong)) {"));
-        check("钉OtcFaces-RADIUS 归属卫生界缺失/漂移（主题 B——16 格过渡裁决非店界，越界不选；R1-fix T1/F-9225 private→public 可见性放宽=行为发现面诊断消费，机械重锚）",
+        check("钉OtcFaces-RADIUS 归属卫生界缺失/漂移（主题 B——16 格过渡裁决非店界，越界不选；R1-fix T1/F-9225 private→public 可见性放宽；判断书-R1 T1 双半径失配消解机械重锚：判据行参数化 maxDistSqr+三参重载签名行在位——两参委托默认保形、行为发现面传发现圈派生平方）",
                 countLines(faces, "public static final int ATTRIBUTION_RADIUS_SQR = 16 * 16;") == 1
-                        && countLines(faces, "if (dist > ATTRIBUTION_RADIUS_SQR) {") == 1);
+                        && countLines(faces, "if (dist > maxDistSqr) {") == 1
+                        && hasExactLine(faces, "public static OrderMachineBlockEntity nearestPairedMachine(ServerLevel level, BlockPos pos, double maxDistSqr) {"));
         check("钉COREPOS-FACES 归属校对反查改引失守（主题 I 同族收编后 WP9 机械同步——machine→core=wingCoreOf 单源）",
                 hasExactLine(faces, "RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machinePos);"));
         check("钉PAIRING-NOCOMPOSE-FACES 配对几何散写禁形失守（.below()/.above()/pairingPos(machine 字面——几何只住 OtcPairing）",
@@ -440,6 +448,13 @@ public final class SelfCheckV5Wp4 {
                 !reconciler.contains(".below()") && !reconciler.contains(".above()") && !reconciler.contains("pairingPos(machine"));
         check("钉PAIRING-NOCOMPOSE-CARD 配对几何散写禁形失守（OtcRestockCards——几何只住 OtcPairing）",
                 !cards.contains(".below()") && !cards.contains(".above()") && !cards.contains("pairingPos(machine"));
+        check("钉CARD-SUB-DISH 子条目菜 id 快照缺失（判断书-R1 T5/[8]——写点恰 2=建/扩卡同点+读面单源 subDishIdOf 恰 4〔定义+盘点/展开/撤卡三读点，删任一读点即红——R25 删行为留串判据〕）",
+                countLines(cards, "guideTag.putString(TAG_SUB_DISH, sub.dishId());") == 2
+                        && countLines(cards, "String dishId = subDishIdOf(guide);") == 3
+                        && countLines(cards, "private static String subDishIdOf(ItemStack guide) {") == 1);
+        check("钉CARD-COMPONENT-OBS 复合卡展开面错误观测缺失（判断书-R1 T6/[10]——zone 缺/菜 id 读不出两 WARN 消息整行锚，注释化/删 WARN 留 continue 即红 R25②）",
+                hasExactLine(cards, "\"复合卡区卡缺/坏（格 0 被换/坏档？），整卡本拍不产请求：parent={} slot=0\", parent);")
+                        && hasExactLine(cards, "\"复合卡子条目菜 id 读不出（指南失配方/快照缺），本子条目本拍跳过：parent={} slot={}\","));
     }
 
     private static void pinTranslator(Path srcRoot) throws IOException {
@@ -486,6 +501,8 @@ public final class SelfCheckV5Wp4 {
                 hasAdjacentPair(translator, "if (orderId == null || orderId.isEmpty()) {", "return;"));
         check("钉WITHDRAW-NOID-GUARD-MACHINE 守卫体观测腿失守（F-8227 随批清偿——withdrawForMachine 守卫体 debugThrottled withdraw-no-id 恰 1，掏空守卫体即红）",
                 countLines(translator, "debugThrottled(level, machine.getBlockPos().asLong(), \"withdraw-no-id\",") == 1);
+        check("钉CAPTURE-复合 exec 刷新臂缺失（判断书-R1 T2/[2]——复合臂对称半边 R26，夹→台搬运 exec 滞留夹位被心跳判 GONE 撤卡并取消全部子单在途；R25② 锚 INFO 文案本体）",
+                hasExactLine(translator, "LOGGER.info(\"[mrb] 复合卡执行位刷新（夹→台搬运幂等不重建）：parent={} exec={}\","));
     }
 
     private static void pinEntry12(Path srcRoot) throws IOException {

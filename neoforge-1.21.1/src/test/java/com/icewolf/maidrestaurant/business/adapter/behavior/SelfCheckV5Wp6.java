@@ -38,8 +38,9 @@ import java.util.List;
  *     与 !nbt.contains(delivery_pos 禁形（F-8272：规范回退形态必红——MA1 并入行定制变异
  *     假绿缺口闭合）+守恒动作锚（extractItem→popResource(dead)→WARN 三行序+pop 计数
  *     ——F-8274：删 pop 袋蒸发/extract 改引用复制均红）；</li>
- * <li>PIN-PROBE-FALLTHROUGH（T3）：probe 签名→「腿 2」标记区段内 return false==0
- *     （DELIVER 失败臂短路回归即红——M3c）；</li>
+ * <li>PIN-PROBE-FALLTHROUGH（T3；判断书-R1 T4 机械重锚 0→2）：probe 签名→「腿 2」标记
+ *     区段内 return false==2（店解析上提后两处合法臂=无执照/解析失败；DELIVER/腿 1b 段
+ *     短路回归即红——M3c 判别力保持）；</li>
  * <li>PIN-PACK-ACTION（T7/F-8264 主体）：PACK simulate/实打/两取袋调用五锚计数窗
  *     （simulate↔实打互换=双锚互红——M7b）；</li>
  * <li>PIN-FAIL-LEG：送达失败腿有序三锚（placePackageAt→reportDeliveryFailure→popResource
@@ -57,6 +58,18 @@ import java.util.List;
  *     （注释化即红——R3 报告实证两处零锚观测面（拒送 WARN+actDeliver 复验 WARN）
  *     随 F-8273 清偿全部入册，「唯一零锚」旧口径不实已订正）；</li>
  * <li>PIN-SEAM：resolvePairedMachine public seam 在位（WaiterPackTask 消费前提）。</li>
+ * <li>PIN-DELIVERY-FACE（判断书-R1 T7/[6] 新钉族）：F-9259 新交付面骨架+观测面——锚现值
+ *     =修后码面实取（判断书 §九「以实取订正窗口」条款）：isDeliveryPaperNbt( 3..3（删
+ *     任一析取消费点即红）/Leg.DELIVER_STATION 3..3（删腿 1b 赋值即红）/findNearbyStation(
+ *     level, 2..2（锚不含圆心实参=对 T4 圆心改动鲁棒——删任一调用即红）/addDeliveryBag(
+ *     1..1/isDeliveryBagItem( 4..4（isTakeableBag 退化删析取即红）/probe 区段
+ *     findDeliveryBagSlot(level, inv) 1..1（整腿 1b 删除即红）/getEntitiesOfClass(
+ *     ItemEntity.class 2..2（发现面落地袋候选段——T3/[3] 随批，删段即红）/好外卖袋豁免
+ *     判据行 1..1（T3/[4] 豁免回退无条件即红）/坏外卖袋清出 WARN 整行锚（T3/[4] 随批，
+ *     注释化即红）；</li>
+ * <li>PIN-GREET-PAPER-FIRST（判断书-R1 T9/[9] 随批可选钉落位）：WaiterGreetTask check 落台
+ *     优先序锚（canPlaceCarriedPaper(level, maid) 首现先于 findCustomer(level, maid,
+ *     machine)——序交换回退即红，R25①变体）。</li>
  * </ul>
  * 红绿自检=R23 副本制（变异改临时副本重跑本钉，源树零接触；先红后绿=RRVPF V 步）。
  */
@@ -124,9 +137,11 @@ public final class SelfCheckV5Wp6 {
                 "inv.extractItem(slot, stack.getCount(), false)",
                 "Block.popResource(level, maid.blockPosition(), dead)",
                 "LOGGER.warn(\"[mrb] 失效铃单袋清出女仆背包");
+        // 判断书-R1 T4/[5] 机械重锚：店解析上提腿 1b 前=区段内两处合法 return false（无执照/
+        // 解析失败臂）——期望 0→2；DELIVER/腿 1b 段短路回归（+1）即红（M3c 判别力保持）
         pinRegion("PIN-PROBE-FALLTHROUGH", packTask,
                 "private boolean probe(ServerLevel level, EntityMaid maid)", "// 腿 2：本店操作台",
-                "return false", 0);
+                "return false", 2);
         pin("PIN-PACK-ACTION", "CountertopAutomationApi.execute(level, counterPos,", packTask, 2, 2);
         pin("PIN-PACK-ACTION", "Action.PACK, null, true)", packTask, 1, 1);
         pin("PIN-PACK-ACTION", "Action.PACK, null, false)", packTask, 1, 1);
@@ -152,6 +167,25 @@ public final class SelfCheckV5Wp6 {
         pin("PIN-FAIL-OBS", "waiter-pack-inv-full", packTask, 2, 2);
         pinLine("PIN-FAIL-OBS", "LOGGER.warn(\"[mrb] 背包满——台上方袋留原位下拍重试：counter={}\", counterPos.toShortString());", packTask);
         pinLine("PIN-FAIL-OBS", "LOGGER.warn(\"[mrb] 背包满——落地袋残量留实体下拍重试：counter={}\", counterPos.toShortString());", packTask);
+
+        // ---- 判断书-R1 T7/[6] 新钉族 PIN-DELIVERY-FACE（F-9259 新交付面骨架+观测面；锚现值
+        //      =修后码面实取；T3/[3][4] 随批钉一并落）----
+        pin("PIN-DELIVERY-FACE", "isDeliveryPaperNbt(", packTask, 3, 3);
+        pin("PIN-DELIVERY-FACE", "Leg.DELIVER_STATION", packTask, 3, 3);
+        pin("PIN-DELIVERY-FACE", "JiuhuStationBlockEntity.findNearbyStation(level,", packTask, 2, 2);
+        pin("PIN-DELIVERY-FACE", "addDeliveryBag(", packTask, 1, 1);
+        pin("PIN-DELIVERY-FACE", "isDeliveryBagItem(", packTask, 4, 4);
+        pinRegion("PIN-DELIVERY-FACE", packTask,
+                "private boolean probe(ServerLevel level, EntityMaid maid)", "// 腿 2：本店操作台",
+                "findDeliveryBagSlot(level, inv)", 1);
+        pin("PIN-DELIVERY-FACE", "getEntitiesOfClass(ItemEntity.class", packTask, 2, 2);
+        pin("PIN-DELIVERY-FACE", "if (deliveryFace && isDeliveryBag(stack)) {", packTask, 1, 1);
+        pinLine("PIN-DELIVERY-FACE", "LOGGER.warn(\"[mrb] 失效外卖袋清出女仆背包（delivery_pos 缺/坏——塞站腿永不承接，世界掉落可捡回）：orderId={} dim={}\", id, dim);", packTask);
+
+        // ---- 判断书-R1 T9/[9] 随批可选钉（落台优先序——序交换回退即红，R25①变体）----
+        String greetTask = read(src, "com/icewolf/maidrestaurant/business/adapter/behavior/WaiterGreetTask.java");
+        pinOrder("PIN-GREET-PAPER-FIRST", greetTask,
+                "canPlaceCarriedPaper(level, maid)", "findCustomer(level, maid, machine)");
 
         if (VIOLATIONS.isEmpty()) {
             System.out.println("SelfCheckV5Wp6 GREEN（WP6 送包裹腿钉面全过）");

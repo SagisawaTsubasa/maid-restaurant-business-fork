@@ -19,8 +19,9 @@ import org.slf4j.LoggerFactory;
 /**
  * 排班表更新网络包（V5-WP10 主题④排班表恢复——0.3.0 同名类直迁裁形：TYPE_MIN_PLATES 裁除
  * 〔两阈值载体=打单机附件，V5 裁定 2026-11-10 R3#10 在案，GUI 无阈值行〕；TYPE_AUTO_ACCEPT
- * 保留〔V5 BE 开关组含 autoAccept〕）。注册=ScheduleBoardNetwork（playToServer，主线程
- * enqueueWork 防御深度同 CollectNetwork 口径）。
+ * 保留〔V5 BE 开关组含 autoAccept〕。现状订正（判断书-R1 T8/[7]——F-9262/D-2 复活）：
+ * TYPE_MIN_PLATES=7 在役（阈值行已恢复——上句裁除口径为沿革记录））。注册=ScheduleBoardNetwork
+ * （playToServer，主线程 enqueueWork 防御深度同 CollectNetwork 口径）。
  *
  * <p>T1a/F-9197 C2S 鉴权腿（0.3.0 原件无网络威胁模型，V5 补齐）：handle 三闸=①菜单闸
  * （containerMenu instanceof ScheduleBoardMenu+菜单 pos 与包 pos 绑定——CollectNetwork

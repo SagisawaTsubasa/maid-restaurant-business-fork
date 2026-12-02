@@ -13,8 +13,9 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
  * <p>载体纪律（定稿批 §五，2026-11-26）：账本四账+PrecookTargets+两阈值+翻译记录表统一挂
  * OTC 打单机 OrderMachineBlockEntity 数据附件——附件类型是全局键（任何 IAttachmentHolder
  * 均可挂，注册不按 holder 类型），NeoForge 21.1.251 一切 BE extends AttachmentHolder。
- * 附件变更后调用方须对打单机 setChanged() 标脏（持久化纪律）。附件类型现役=shop_ledger
- * +precook_targets，随消费批增量注册；注册管=初批建成（R2-fix 主题 H② 现时态订正）。</p>
+ * 附件变更后调用方须对打单机 setChanged() 标脏（持久化纪律）。附件类型现役三件=shop_ledger
+ * +precook_targets+shop_rules（判断书-R1 T8/[7] 订正——shop_rules=F-9262/D-2 案 B 第三
+ * 附件在役），随消费批增量注册；注册管=初批建成（R2-fix 主题 H② 现时态订正）。</p>
  */
 public final class ModAttachments {
 
