@@ -242,15 +242,19 @@ public class WaiterRestockTask extends MaidCheckRateTask {
     }
 
     /**
-     * 到点动作分相（R1-fix T2 双腿并列）：料源=抽耗材入包（纸腿缺额在先=取革，否则取盘——
-     * 与 resolveTarget 料源选择同优先序）；货架=放耗材写属性（纸架=皮革/盘架=净盘）。
+     * 到点动作分相（R1-fix T2 双腿并列）：料源=抽耗材入包——取革臂判据=纸缺且全店有革源
+     * （与 resolveTarget 料源臂同谓词——R3-fix/F-9233 料源穿透下探：原「缺额架存在性」代理
+     * 在纸缺无革态误派取革臂→内容闸静默否决→盘腿饿死）；否则→取盘臂；货架=放耗材写属性
+     * （纸架=皮革/盘架=净盘）；目标无对应耗材=方法内内容闸否决零动作自愈（R2-fix T-A/F-9231）。
      */
     private void arrive(ServerLevel level, EntityMaid maid, BlockPos target) {
         if (papersProperty(level.getBlockState(target)) != null) {
             putLeatherToShelf(level, maid, target);
         } else if (platesProperty(level.getBlockState(target)) != null) {
             putCleanPlateToShelf(level, maid, target);
-        } else if (findDeficitShelf(level, maid) != null) {
+        } else if (findDeficitShelf(level, maid) != null && findLeatherSource(level, maid) != null) {
+            // R3-fix/F-9233：取革臂谓词=料源穿透下探（与 resolveTarget 臂1 同源）——纸缺无革态
+            // 下探取盘臂，饿死循环断根；漂移态由 take 方法内容闸否决零动作自愈（F-9231）
             takeLeatherFromSource(level, maid, target);
         } else {
             takeCleanPlateFromSource(level, maid, target);

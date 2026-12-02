@@ -54,8 +54,10 @@ import org.slf4j.LoggerFactory;
  *
  * <p>0.3.0 静默 catch 两处升级=错误必须响（家规）：safeSetMachineActive/setMachineActive
  * 异常=节流 WARN（幂等由 setMachineActive 内部按实际 active 判等提供——lastMachineActive
- * 防抖态已删〔R1-fix T4/F-9216：默认 true 不播种不持久化=重启吞 true 向 force 写病灶除根〕，
- * 外部改 active 即时校正零陈旧窗）。静态反射缓存=reflectionInitialized/
+ * 防抖态已删〔R1-fix T4/F-9216：默认 true 不播种不持久化=重启吞 true 向 force 写病灶除根〕；
+ * 切档/绑机/载入首拍按 schedule 校正——落位（已载）才应用，未载不定闩下拍重试〔R3-fix/
+ * F-9234〕；平时不干预〔R2-fix T-C/F-9230〕；外部改动在下次 force 或跨相位时才回收）。
+ * 静态反射缓存=reflectionInitialized/
  * activeField 两枚（0.3.0 原样，进程级一次性探针非跨存档状态=RuntimeState 治理面外，同
  * OtcFaces fridgeUpper/fridgeLower 先例）。</p>
  */
@@ -123,7 +125,7 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
     private int workSchedule = SCHEDULE_ALL;
     /** 下班铃开关（默认开）。 */
     private boolean bellEnabled = true;
-    /** 上一次的时间段：0=白天, 1=黑夜, -1=未初始化（tick 状态——BE 实例字段随存档往返外=瞬态防抖，0.3.0 原样；ALL/CLOSED 模式下兼任 force 已应用闩〔R2-fix T-C/F-9230〕）。 */
+    /** 上一次的时间段：0=白天, 1=黑夜, -1=未初始化（tick 状态——BE 实例字段随存档往返外=瞬态防抖，0.3.0 原样；ALL/CLOSED 模式下兼任 force 已应用闩〔R2-fix T-C/F-9230〕——落位（已载）才置位，未载重臂回 -1〔R3-fix/F-9234〕）。 */
     private int lastDayPhase = -1;
     /** tick 节拍（100t 检查窗口锚——0.3.0 原样）。 */
     private long lastCheckTick = 0;
@@ -363,7 +365,7 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
         try {
             setMachineActive(active);
         } catch (Exception e) {
-            LOGGER.warn("[mrb] 排班表设置打单机营业状态失败（设置失败，下轮重试）：pos={} active={}",
+            LOGGER.warn("[mrb] 排班表设置打单机营业状态失败（须重绑/切档/板重载恢复；白天黑天模式跨相位自愈）：pos={} active={}",
                     this.worldPosition, active, e);
         }
     }
@@ -372,10 +374,11 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
      * 检查并更新打单机营业状态（0.3.0 原样全新时间段比较方案）：
      * 全天/歇业=切换时设一次；白天/黑天=只在跨日出/日落相位时设一次（到休息时间响铃）。
      * T1b：force 入口三处=setWorkSchedule（既有）+bindMachine（绑机即应用）+tick 载入首拍
-     * （lastDayPhase=-1=未应用既有瞬态标记——零新增变量）；ALL/CLOSED 臂 force 消费一次后
-     * 置当前相位解除闩（R2-fix T-C/F-9230——闩原被两臂恒置 -1 永不解除=每 100t 强制校正
-     * 病灶），重复 force 由 setMachineActive 内部按实际 active 判等幂等（R1-fix T4/F-9216
-     * 防抖态删除后口径）；DAY/NIGHT 相位臂零改（dayTime/currentPhase 上提共享）。
+     * （lastDayPhase=-1=未应用既有瞬态标记——零新增变量）；force 落位（isLoaded 通过）才
+     * 应用+解闩，未载重臂回 -1 下拍重试（R3-fix/F-9234）；相位差臂未载闩不动重试、铃随落位；
+     * ALL/CLOSED steady state 对 machine 零调用零写（R2-fix T-C/F-9230 保持），重复 force 由
+     * setMachineActive 内部按实际 active 判等幂等（R1-fix T4/F-9216 防抖态删除后口径）；
+     * DAY/NIGHT 相位臂零改（dayTime/currentPhase 上提共享）。
      */
     private void checkAndUpdateMachineState(boolean force) {
         if (this.level == null || this.level.isClientSide) return;
@@ -386,37 +389,56 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
         // 全天模式：切换时设置为营业，平时不干预
         if (this.workSchedule == SCHEDULE_ALL) {
             if (force) {
-                safeSetMachineActive(true);
+                // R3-fix/F-9234：落位（已载）才应用+解闩；未载=重臂回 -1 下拍重试（原=静默跳写仍解闩→ALL 档开机丢失）
+                if (this.level.isLoaded(this.boundMachinePos)) {
+                    safeSetMachineActive(true);
+                    lastDayPhase = currentPhase;
+                } else {
+                    lastDayPhase = -1;
+                }
             }
-            lastDayPhase = currentPhase; // force 闩解除（R2-fix T-C/F-9230）——平时不干预自此成立
             return;
         }
 
         // 歇业模式：切换时设置为停业，平时不干预
         if (this.workSchedule == SCHEDULE_CLOSED) {
             if (force) {
-                safeSetMachineActive(false);
+                // R3-fix/F-9234：同 ALL 臂（落位才解闩，未载重臂）
+                if (this.level.isLoaded(this.boundMachinePos)) {
+                    safeSetMachineActive(false);
+                    lastDayPhase = currentPhase;
+                } else {
+                    lastDayPhase = -1;
+                }
             }
-            lastDayPhase = currentPhase; // force 闩解除（R2-fix T-C/F-9230）
             return;
         }
 
         // 白天/黑天模式：使用时间段比较检测时间节点（dayTime/currentPhase 已上提共享）
 
         if (force) {
-            // 切换模式时立即设置一次
-            boolean inWorkTime = isInWorkTime(dayTime);
-            safeSetMachineActive(inWorkTime);
-        } else if (lastDayPhase >= 0 && lastDayPhase != currentPhase) {
-            // 时间段发生变化（跨过了日出或日落），才设置打单机状态
-            boolean inWorkTime = isInWorkTime(dayTime);
-            safeSetMachineActive(inWorkTime);
-            // 如果刚到休息时间（不在工作时间），响铃
-            if (!inWorkTime) {
-                playBellSound();
+            // 切换模式时立即设置一次（R3-fix/F-9234：落位才解闩，未载重臂下拍重试）
+            if (this.level.isLoaded(this.boundMachinePos)) {
+                safeSetMachineActive(isInWorkTime(dayTime));
+                lastDayPhase = currentPhase;
+            } else {
+                lastDayPhase = -1;
             }
+            return;
         }
-
+        if (lastDayPhase >= 0 && lastDayPhase != currentPhase) {
+            // 时间段发生变化（跨过了日出或日落），才设置打单机状态
+            // （R3-fix/F-9234 同族收口：未载=闩不动下拍重试，应用与铃随落位一并走——原=静默跳写闩照常前进）
+            if (this.level.isLoaded(this.boundMachinePos)) {
+                boolean inWorkTime = isInWorkTime(dayTime);
+                safeSetMachineActive(inWorkTime);
+                if (!inWorkTime) {
+                    playBellSound();
+                }
+                lastDayPhase = currentPhase;
+            }
+            return;
+        }
         lastDayPhase = currentPhase;
     }
 
@@ -438,13 +460,14 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
     /**
      * 设置打单机营业状态（0.3.0 原样反射写面；失败节流 WARN 升级=错误必须响——0.3.0 静默
      * catch 家规升级申报。T1b：BE 缺位/反射探缺失两静默臂改节流 WARN；getBlockEntity 前
-     * isLoaded 闸（未载跳过，重载后相位臂自愈——F-7977 纯查询闸家族））。
+     * isLoaded 闸——未载跳过〔F-7977 纯查询闸家族〕，重试由调用方 force 闩承载：未载不解闩
+     * 下拍重试〔R3-fix/F-9234〕）。
      */
     private void setMachineActive(boolean active) {
         if (!this.hasBoundMachine || this.boundMachinePos == null) return;
         if (this.level == null || this.level.isClientSide) return;
 
-        // T1b 同族/F-7977 纯查询闸：未载无可设（禁主线程同步载区块），重载后相位臂自愈
+        // T1b 同族/F-7977 纯查询闸：未载跳过（禁主线程同步载区块）；重试由调用方 force 闩承载——未载不解闩下拍重试（R3-fix/F-9234）
         if (!this.level.isLoaded(this.boundMachinePos)) return;
 
         BlockEntity be = this.level.getBlockEntity(this.boundMachinePos);
@@ -483,7 +506,7 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
                         this.worldPosition.toShortString());
             }
         } catch (Exception e) {
-            LOGGER.warn("[mrb] 排班表反射设置打单机 active 失败（下轮相位切换重试）：pos={}",
+            LOGGER.warn("[mrb] 排班表反射设置打单机 active 失败（须重绑/切档/板重载恢复；白天黑天模式跨相位自愈）：pos={}",
                     this.worldPosition, e);
         }
     }
@@ -528,7 +551,7 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
             }
 
             // 检查并更新营业状态（T1b：lastDayPhase=-1=载入后未应用的既有瞬态标记→首拍 force 应用；
-            // ALL/CLOSED 臂消费 force 后置当前相位解除闩〔R2-fix T-C/F-9230〕——首拍后
+            // force 落位才应用+解闩，未载重臂回 -1 下拍重试〔R3-fix/F-9234〕——首拍后
             // lastDayPhase≥0 恢复原「跨相位才设+到休息时间响铃/平时不干预」语义）
             board.checkAndUpdateMachineState(board.lastDayPhase < 0);
         } catch (Exception e) {
