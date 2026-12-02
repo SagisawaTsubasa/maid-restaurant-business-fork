@@ -51,7 +51,7 @@ import org.slf4j.LoggerFactory;
  * 口径）：无持=走料源（到点 extract 入背包）→ 下窗有持=走货架（到点 put）。断供风险实证
  * 背景：OTC 原生只自动化「架→台」最后一段（RestaurantSupplyCompatApi 官方通道），货架
  * 断供卡死装盘/打包链（MISSING_PLATE/PACKAGING 无自动恢复）——本任务=storageZone→货架
- * 实物补给腿。断供（缺额架在而全店无对应耗材）=check 节流 WARN 可见（F-9148；盘腿断供
+ * 实物补给腿。断供（缺额架在而全店无可取对应耗材）=check 节流 WARN 可见（F-9148；盘腿断供
  * =no-clean-plate 键同形）。resolveTarget 腿序=包装袋腿在先（forge 单腿原序保持）、盘腿
  * 随后；持革而纸架满=下探盘腿（forge 单腿 return 语义的双腿并列固有差，check 面闸整体
  * 触发——R1-fix T2 plan.reason 申报在案）。
@@ -114,20 +114,19 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             if (shelf == null && plateShelf == null) {
                 return false;
             }
-            // 双腿并列（R1-fix T2/F-9222）：纸腿断供 WARN 形=F-9148 原样，盘腿同构 no-clean-plate
+            // 双腿并列（R1-fix T2/F-9222）：断供 WARN 形=F-9148 原样；可用性单次求值复用
+            // （R4-fix/F-9237：原 return 对 WARN 段已算判据无信息重算——find 族 6→4/count 族 4→2）
             boolean leatherOk = shelf == null || countLeather(maid) > 0 || findLeatherSource(level, maid) != null;
-            if (!leatherOk) {
-                warnThrottled(level, maid, "no-leather", "有缺额包装架但全店无皮革（包装断供）");
+            if (shelf != null && !leatherOk) {
+                warnThrottled(level, maid, "no-leather", "有缺额包装架但全店无可取皮革（包装断供——操作台等只读存放面不可抽取不计入料源）");
             }
             boolean plateOk = plateShelf == null || countCleanPlate(maid) > 0 || findCleanPlateSource(level, maid) != null;
-            if (!plateOk) {
-                warnThrottled(level, maid, "no-clean-plate", "有缺额餐盘架但全店无净盘（餐盘断供——装盘 MISSING_PLATE 恢复路径=storage 有净盘即自动补，净盘生产端=玩家投放/洗碗链）");
+            if (plateShelf != null && !plateOk) {
+                warnThrottled(level, maid, "no-clean-plate", "有缺额餐盘架但全店无可取净盘（餐盘断供——装盘 MISSING_PLATE 恢复路径=storage 有可取净盘即自动补，净盘生产端=玩家投放/洗碗链；只读存放面不计入）");
             }
-            // R2-fix T-A/F-9228-b：check 闸收紧=可执行目标判据（空置腿 vacuous true 臂消——
-            // 判据与修后 resolveTarget 可动作集逐项相等=check true ⟺ start 有动作，空转 start
-            // 消；WARN 在 return 之前=信号不丢）
-            return (shelf != null && (countLeather(maid) > 0 || findLeatherSource(level, maid) != null))
-                    || (plateShelf != null && (countCleanPlate(maid) > 0 || findCleanPlateSource(level, maid) != null));
+            // R2-fix T-A/F-9228-b：check 闸收紧=可执行目标判据（判据与修后 resolveTarget 可动作集
+            // 逐项相等=check true ⟺ start 有动作；WARN 在 return 之前=信号不丢；R4-fix/F-9237 复用局部量）
+            return (shelf != null && leatherOk) || (plateShelf != null && plateOk);
         } catch (Throwable t) {
             logGuard(level, "check", t);
             return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
@@ -248,9 +247,10 @@ public class WaiterRestockTask extends MaidCheckRateTask {
      * （纸架=皮革/盘架=净盘）；目标无对应耗材=方法内内容闸否决零动作自愈（R2-fix T-A/F-9231）。
      */
     private void arrive(ServerLevel level, EntityMaid maid, BlockPos target) {
-        if (papersProperty(level.getBlockState(target)) != null) {
+        BlockState targetState = level.getBlockState(target);
+        if (papersProperty(targetState) != null) {
             putLeatherToShelf(level, maid, target);
-        } else if (platesProperty(level.getBlockState(target)) != null) {
+        } else if (platesProperty(targetState) != null) {
             putCleanPlateToShelf(level, maid, target);
         } else if (findDeficitShelf(level, maid) != null && findLeatherSource(level, maid) != null) {
             // R3-fix/F-9233：取革臂谓词=料源穿透下探（与 resolveTarget 臂1 同源）——纸缺无革态
@@ -288,8 +288,8 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         if (ok) {
             LOGGER.info("[mrb] 补货取皮：source={} need={}", sourcePos.toShortString(), need);
         } else {
-            LOGGER.info("[mrb] 补货取皮不足（余量掉落可见非静默销毁）：source={} need={}",
-                    sourcePos.toShortString(), need);
+            warnThrottled(level, maid, "take-leather-short", "补货取皮未成或不足额（料源拒发=零掉落零移动；背包拒收=部分取余量掉落可见，非静默销毁）：source="
+                    + sourcePos.toShortString() + " need=" + need);
         }
     }
 
@@ -318,8 +318,8 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         if (ok) {
             LOGGER.info("[mrb] 补货取盘：source={} need={}", sourcePos.toShortString(), need);
         } else {
-            LOGGER.info("[mrb] 补货取盘不足（余量掉落可见非静默销毁）：source={} need={}",
-                    sourcePos.toShortString(), need);
+            warnThrottled(level, maid, "take-plate-short", "补货取盘未成或不足额（料源拒发=零掉落零移动；背包拒收=部分取余量掉落可见，非静默销毁）：source="
+                    + sourcePos.toShortString() + " need=" + need);
         }
     }
 
@@ -493,8 +493,9 @@ public class WaiterRestockTask extends MaidCheckRateTask {
                 if (!level.isLoaded(pos)) {
                     continue;
                 }
-                IntegerProperty prop = papersProperty(level.getBlockState(pos));
-                if (prop == null || level.getBlockState(pos).getValue(prop) >= MAX_SHELF_PAPERS) {
+                BlockState state = level.getBlockState(pos);
+                IntegerProperty prop = papersProperty(state);
+                if (prop == null || state.getValue(prop) >= MAX_SHELF_PAPERS) {
                     continue;
                 }
                 double d = maid.blockPosition().distSqr(pos);
@@ -519,8 +520,9 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             if (!level.isLoaded(pos)) {
                 continue;
             }
-            IntegerProperty prop = papersProperty(level.getBlockState(pos));
-            if (prop == null || level.getBlockState(pos).getValue(prop) >= MAX_SHELF_PAPERS) {
+            BlockState state = level.getBlockState(pos);
+            IntegerProperty prop = papersProperty(state);
+            if (prop == null || state.getValue(prop) >= MAX_SHELF_PAPERS) {
                 continue;
             }
             double d = maid.blockPosition().distSqr(pos);
@@ -538,8 +540,9 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         if (shelf == null) {
             return 0;
         }
-        IntegerProperty prop = papersProperty(level.getBlockState(shelf));
-        return prop == null ? 0 : MAX_SHELF_PAPERS - level.getBlockState(shelf).getValue(prop);
+        BlockState state = level.getBlockState(shelf);
+        IntegerProperty prop = papersProperty(state);
+        return prop == null ? 0 : MAX_SHELF_PAPERS - state.getValue(prop);
     }
 
     /** 最近缺额餐盘架需量（取盘段容量口径单源——R1-fix T2 盘腿镜像；无缺额餐盘架=0）。 */
@@ -548,8 +551,9 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         if (shelf == null) {
             return 0;
         }
-        IntegerProperty prop = platesProperty(level.getBlockState(shelf));
-        return prop == null ? 0 : MAX_SHELF_PLATES - level.getBlockState(shelf).getValue(prop);
+        BlockState state = level.getBlockState(shelf);
+        IntegerProperty prop = platesProperty(state);
+        return prop == null ? 0 : MAX_SHELF_PLATES - state.getValue(prop);
     }
 
     /**
@@ -572,8 +576,9 @@ public class WaiterRestockTask extends MaidCheckRateTask {
                 if (!level.isLoaded(pos)) {
                     continue;
                 }
-                IntegerProperty prop = platesProperty(level.getBlockState(pos));
-                if (prop == null || level.getBlockState(pos).getValue(prop) >= MAX_SHELF_PLATES) {
+                BlockState state = level.getBlockState(pos);
+                IntegerProperty prop = platesProperty(state);
+                if (prop == null || state.getValue(prop) >= MAX_SHELF_PLATES) {
                     continue;
                 }
                 double d = maid.blockPosition().distSqr(pos);
@@ -598,8 +603,9 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             if (!level.isLoaded(pos)) {
                 continue;
             }
-            IntegerProperty prop = platesProperty(level.getBlockState(pos));
-            if (prop == null || level.getBlockState(pos).getValue(prop) >= MAX_SHELF_PLATES) {
+            BlockState state = level.getBlockState(pos);
+            IntegerProperty prop = platesProperty(state);
+            if (prop == null || state.getValue(prop) >= MAX_SHELF_PLATES) {
                 continue;
             }
             double d = maid.blockPosition().distSqr(pos);
@@ -611,8 +617,18 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         return best;
     }
 
+    /** 料源可取判据单源（R18）：simulate 探针非空=首件可抽取实况——R4-fix/F-9236：
+     * count>0 会命中只读面（OTC 操作台 count=菜槽实数而 extract 禁取）→ check 真
+     * arrive 空转成环；禁取面 extract 恒空集被排除（OtcStorage 分流矩阵首行）。 */
+    private static boolean canExtract(ServerLevel level, BlockPos pos,
+            @Nullable IMaidStorage storage, Ingredient ing) {
+        return storage != null && !storage.extract(level, pos, ing, 1, true).isEmpty();
+    }
+
     /**
-     * 皮革料源发现：storageZone 内 IMaidStorage.count(皮革)&gt;0 取最近；
+     * 皮革料源发现：storageZone 内可取皮革源取最近（可取判据=canExtract simulate 探针
+     * ——R4-fix/F-9236：count&gt;0 会命中只读操作台〔count=菜槽实数而 extract 禁取〕
+     * →check 真 arrive 空转成环；F-9202 的 count 面属 OtcStorage 注册层不动）；
      * storageZone 未配=返 null（店配置面非故障，同 findDeficitShelf storage 臂判——
      * F-9134 null 守卫：宿主 getStorageZone 可空，裸迭代=NPE 崩服面）。
      */
@@ -630,7 +646,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
                 continue;
             }
             IMaidStorage storage = StorageRegistry.tryGetAt(level, pos);
-            if (storage == null || storage.count(level, pos, leather) <= 0) {
+            if (!canExtract(level, pos, storage, leather)) {
                 continue;
             }
             double d = maid.blockPosition().distSqr(pos);
@@ -644,7 +660,10 @@ public class WaiterRestockTask extends MaidCheckRateTask {
 
     /**
      * 净盘料源发现（R1-fix T2/F-9222 盘腿——镜像 findLeatherSource 形，Ingredient 换
-     * CLEAN_PLATE 注册键；storageZone 未配=返 null 同 F-9134 null 守卫口径）。
+     * CLEAN_PLATE 注册键；可取判据=canExtract simulate 探针——R4-fix/F-9236 同镜：
+     * count&gt;0 会命中只读操作台〔count=菜槽实数而 extract 禁取〕→check 真 arrive
+     * 空转成环；F-9202 的 count 面属 OtcStorage 注册层不动；storageZone 未配=返 null
+     * 同 F-9134 null 守卫口径）。
      */
     @Nullable
     private BlockPos findCleanPlateSource(ServerLevel level, EntityMaid maid) {
@@ -660,7 +679,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
                 continue;
             }
             IMaidStorage storage = StorageRegistry.tryGetAt(level, pos);
-            if (storage == null || storage.count(level, pos, plate) <= 0) {
+            if (!canExtract(level, pos, storage, plate)) {
                 continue;
             }
             double d = maid.blockPosition().distSqr(pos);

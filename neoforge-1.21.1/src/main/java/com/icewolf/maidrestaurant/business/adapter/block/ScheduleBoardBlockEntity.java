@@ -53,7 +53,8 @@ import org.slf4j.LoggerFactory;
  * 单遍扫（不回 0.3.0 全扫）。</p>
  *
  * <p>0.3.0 静默 catch 两处升级=错误必须响（家规）：safeSetMachineActive/setMachineActive
- * 异常=节流 WARN（幂等由 setMachineActive 内部按实际 active 判等提供——lastMachineActive
+ * 异常=直接 WARN（每次实际调用失败即响）；BE 缺位/反射字段空两条跳过臂=RuntimeState
+ * 1200t 节流〔T1b〕（幂等由 setMachineActive 内部按实际 active 判等提供——lastMachineActive
  * 防抖态已删〔R1-fix T4/F-9216：默认 true 不播种不持久化=重启吞 true 向 force 写病灶除根〕；
  * 切档/绑机/载入首拍按 schedule 校正——落位（已载）才应用，未载不定闩下拍重试〔R3-fix/
  * F-9234〕；平时不干预〔R2-fix T-C/F-9230〕；外部改动在下次 force 或跨相位时才回收）。
@@ -357,7 +358,8 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
     }
 
     /**
-     * 安全设置打单机状态（异常面升级=节流 WARN 禁静默——错误必须响家规；幂等由被调方
+     * 安全设置打单机状态（异常=直接 WARN 禁静默（每次实际调用失败即响——调用频次由
+     * force 闩设计压低位〔R2-fix T-C/F-9230、R3-fix/F-9234〕）——错误必须响家规；幂等由被调方
      * setMachineActive 内部按实际 active 判等提供〔R1-fix T4/F-9216：外层 lastMachineActive
      * 防抖删除——默认 true 不播种不持久化=重启吞 true 向 force 写，判据比的是上次意图非现态〕）。
      */
@@ -458,8 +460,9 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
     }
 
     /**
-     * 设置打单机营业状态（0.3.0 原样反射写面；失败节流 WARN 升级=错误必须响——0.3.0 静默
-     * catch 家规升级申报。T1b：BE 缺位/反射探缺失两静默臂改节流 WARN；getBlockEntity 前
+     * 设置打单机营业状态（0.3.0 原样反射写面；异常臂=直接 WARN，BE 缺位/反射探缺失两
+     * 跳过臂=节流 WARN〔T1b〕——错误必须响，0.3.0 静默 catch 家规升级申报。T1b：BE 缺位/
+     * 反射探缺失两静默臂改节流 WARN；getBlockEntity 前
      * isLoaded 闸——未载跳过〔F-7977 纯查询闸家族〕，重试由调用方 force 闩承载：未载不解闩
      * 下拍重试〔R3-fix/F-9234〕）。
      */
