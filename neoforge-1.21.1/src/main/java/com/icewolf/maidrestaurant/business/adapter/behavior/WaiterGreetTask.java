@@ -209,13 +209,16 @@ public class WaiterGreetTask extends MaidCheckRateTask {
 
     /**
      * 接待动作点：GreetBridge 复刻全序（false=客已被接（竞态常态）静默终结不 WARN）；
-     * T1/F-9242 后置持纸判定——纸满包掉脚边（InvUtil.getItemToMaid 0.5.3 :275-284 返 void
-     * 满包静默 spawnAtLocation 实证）=paper-dropped WARN（错误必须响，落台臂无从承接）。
+     * 后置持纸基数差值判定（F-9252 收口——R1-fix 存在性布尔在已持纸态恒盲：greet 成功
+     * 恰产一张纸，入包⟺after=before+1、纸满包掉脚边⟺after=before〔InvUtil.getItemToMaid
+     * 0.5.3 :275-284 返 void 满包静默 spawnAtLocation 实证〕）=paper-dropped WARN（错误
+     * 必须响，落台臂无从承接；T1/F-9242 观测意图保持，判定形式取代）。
      */
     private void greetNow(ServerLevel level, EntityMaid maid, LivingEntity customer) {
+        int papersBefore = OrderTranslator.countCarriedOrderPapers(maid);
         boolean ok = GreetBridge.greet(level, customer, maid);
         if (ok) {
-            if (!OrderTranslator.carryingOrderPaper(maid)) {
+            if (OrderTranslator.countCarriedOrderPapers(maid) != papersBefore + 1) {
                 warnThrottled(level, maid, "paper-dropped", "接待产单纸未入包（背包满掉落脚边——待玩家捡拾，女仆落台臂与 DisposeOrder 均不可达该纸）");
             }
             if (GlobalConfig.verboseLog()

@@ -73,7 +73,10 @@ public final class OrderTranslator {
     /**
      * OTC 订单纸类型判据单源（R18 配对判据单源——判断书-WP7-R1 T3/F-9166：写口判据与
      * 捕获判据双源漂移消解；消费者=本类 captureExec+HeartbeatAuditor matchesOrderId
-     * +OrderClipBlock.isOrderItem（写口类型闸）+viewHandler.isItemValid 经委托收紧）。
+     * +OrderClipBlock.isOrderItem（写口类型闸）+viewHandler.isItemValid 经委托收紧
+     * +本类持纸四方法〔carrying/extract/peek/count〕委托+ChefTakeOrderTask 挑纸两闸
+     * （R2-fix T-R2-C/F-9253 收编——start 挑纸复检闸与 pickTarget 扫描闸内联判型副本
+     * 直换单源））。
      * @Nullable 契约=F-8295 null 安全（原 stack.isEmpty() 对 null 形参 NPE——审查报告指认属实）。
      */
     public static boolean isOtcOrderPaper(@Nullable ItemStack stack) {
@@ -188,6 +191,23 @@ public final class OrderTranslator {
             }
         }
         return false;
+    }
+
+    /**
+     * 持纸基数单源（R2-fix T-R2-B/F-9252——greetNow 差值观测判据载体；与持纸三方法
+     * 同族同形：同一 inv 源、同一 isOtcOrderPaper 委托。逐槽计数不累 stack.getCount()
+     * ——订单纸恒带唯一 OrderId NBT 互不同栈（OTC OrderGenerator :54 allocateOrderId
+     * 实证），每槽至多一纸）。
+     */
+    public static int countCarriedOrderPapers(EntityMaid maid) {
+        IItemHandler inv = maid.getAvailableInv(false);
+        int n = 0;
+        for (int i = 0; i < inv.getSlots(); i++) {
+            if (isOtcOrderPaper(inv.getStackInSlot(i))) {
+                n++;
+            }
+        }
+        return n;
     }
 
     /** 取自包订单纸单源（T1/F-9242 收编——ChefTakeOrderTask 迁入；首张纸整栈取出）。 */

@@ -43,8 +43,8 @@ import org.slf4j.LoggerFactory;
  * ④归餐盘架=缺额餐盘架两遍法放入（T7/F-9248 收口=WaiterRestockTask 放盘段单源直引）。
  * 相位=resolveTarget 单源自观察分相（无实例状态，跨女仆共享安全——同 WaiterRestockTask
  * 口径）：持净盘→走缺额餐盘架归架；机内净盘可取且可执行（T3/F-9244 谓词收紧=背包能收
- * ≥1 净盘〔simulate 探针〕∨缺额餐盘架在——零动作环消失）→走机取净盘（腾机优先于投料
- * ——堵机自解镜像 0.3 fork10⑤「先取净盘腾位再回插」语义，V5 无任务上下文=下一拍
+ * ≥1 净盘〔simulate 探针〕——F-9251 收口：缺额架析取支删除，零动作环消失）→走机取净盘
+ * （腾机优先于投料——堵机自解镜像 0.3 fork10⑤「先取净盘腾位再回插」语义，V5 无任务上下文=下一拍
  * check 天然续走投料臂）；脏盘≥阈值→走机投料。0.3 TaskManager 断点续做/认领放行面
  * 不迁移（V5 行为任务打断=stop，下一拍 check 相位机天然重启——认领制已退役零对应面）。</p>
  *
@@ -129,14 +129,15 @@ public class WaiterWashTask extends MaidCheckRateTask {
 
     /**
      * 相位解析单源（臂序申报）：①持净盘→缺额餐盘架（归架优先——背包净化先于取机净盘，
-     * 防背包净盘滞留放大）；②机内净盘可取→最近 READY 机（腾机优先于投料——堵机自解
-     * 镜像 0.3 fork10⑤；绕阈值同 0.3 fork10⑥净盘发现腿）。R4-fix/F-9237 可执行目标判据
-     * +T3/F-9244 谓词收紧：臂谓词与 arrive 可动作集逐项相等（常态）——②=canTakeCleanPlates
-     * 机∧（背包能收 ≥1 净盘〔simulate 探针〕∨存在缺额餐盘架）；包满且无缺额架→臂②不选
-     * =零动作环消失（washer-no-capacity 节流 WARN 只锚真堵态〔机 READY 而包收不下〕防假警
-     * R22——「机洗中包等待」常态不 WARN）；③脏盘≥阈值→最近 IDLE 机（投料触发）；全无=null
-     * （零动作）。到点漂移=内容闸零动作自愈（F-9231 同族；竞态半边由既有零动作自愈+行为
-     * 重启承载，如实申报）。
+     * 防背包净盘滞留放大）；②机内净盘可取∧背包能收 ≥1 净盘〔simulate 探针——F-9251 收口：
+     * 缺额架析取支删除，归架由臂①承载；countCleanPlate==0 时缺额架与臂②动作面（取净盘
+     * 入包）无交集，R1 判断书 T3-3a 草图缺陷修正〕→最近 READY 机（腾机优先于投料——堵机
+     * 自解镜像 0.3 fork10⑤；绕阈值同 0.3 fork10⑥净盘发现腿）。R4-fix/F-9237 可执行目标
+     * 判据+T3/F-9244 谓词收紧：臂谓词与 arrive 可动作集逐项相等（常态）；washer-no-capacity
+     * 节流 WARN=臂②判据 false 而 READY 机在场（真堵/待腾包态——有脏盘下探臂③投脏盘腾包、
+     * 持净盘走臂①归架腾位后自愈，观测面恢复=R1 T3-3a 响面设计原意）；③脏盘≥阈值→
+     * 最近 IDLE 机（投料触发）；全无=null（零动作）。到点漂移=内容闸零动作自愈（F-9231
+     * 同族；竞态半边由既有零动作自愈+行为重启承载，如实申报）。
      */
     @Nullable
     private BlockPos resolveTarget(ServerLevel level, EntityMaid maid) {
@@ -147,11 +148,10 @@ public class WaiterWashTask extends MaidCheckRateTask {
             }
         }
         BlockPos washerReady = null;
-        if (canReceiveCleanPlate(maid)
-                || WaiterRestockTask.findDeficitPlateShelf(level, maid, UID) != null) {
+        if (canReceiveCleanPlate(maid)) {
             washerReady = findWasher(level, maid, true);
         } else if (findWasher(level, maid, true) != null) {
-            warnThrottled(level, maid, "washer-no-capacity", "洗碗机已备净盘但背包无余量且无缺额餐盘架（真堵态——积压上限=背包容量有界，归架腾包后自愈）");
+            warnThrottled(level, maid, "washer-no-capacity", "洗碗机已备净盘但背包无余量（真堵/待腾包态——有脏盘则下探臂③投脏盘腾包，持净盘则臂①归架腾位后自愈；积压上限=背包容量有界）");
         }
         if (washerReady != null) {
             return washerReady;
@@ -166,6 +166,9 @@ public class WaiterWashTask extends MaidCheckRateTask {
      * 背包能收 ≥1 净盘判据（T3/F-9244 臂②可执行判据——simulate 探针，镜像 Restock
      * canExtract 探针形态 R18 同判据家族：insertItemStacked simulate=true 余量空=可收下，
      * 探针非空/空=可执行；耗材引用=WaiterRestockTask.CLEAN_PLATE_ID 单源直引）。
+     * F-9251 收口注：R1-fix 曾并「∨缺额架」析取支，其边际生效面只在包满且无净盘态且与
+     * 臂②动作面（取净盘入包）无交集（判据失效残臂）——本批删除，堵态 WARN 恢复可达
+     * （R1 判断书 T3-3a 响面设计原意恢复）。
      */
     private static boolean canReceiveCleanPlate(EntityMaid maid) {
         IItemHandler inv = maid.getAvailableInv(false);

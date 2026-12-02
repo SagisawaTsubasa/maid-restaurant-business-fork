@@ -3,7 +3,6 @@ package com.icewolf.maidrestaurant.business.adapter.behavior;
 import cn.breezeth.ordertocook.api.MenuFoodCompatApi;
 import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
 import cn.breezeth.ordertocook.block.entity.TakeoutBoxBlockEntity;
-import cn.breezeth.ordertocook.item.OrderItem;
 import cn.breezeth.ordertocook.util.DataCompat;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.google.common.collect.ImmutableMap;
@@ -143,7 +142,7 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
                     return;
                 }
                 ItemStack paper = pick.machine().getItems().get(pick.slot());
-                if (paper.isEmpty() || !(paper.getItem() instanceof OrderItem)) {
+                if (!OrderTranslator.isOtcOrderPaper(paper)) {
                     return;
                 }
                 IItemHandler inv = maid.getAvailableInv(false);
@@ -249,7 +248,7 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
         var items = machine.getItems();
         for (int i = 0; i < items.size(); i++) {
             ItemStack paper = items.get(i);
-            if (paper.isEmpty() || !(paper.getItem() instanceof OrderItem)) {
+            if (!OrderTranslator.isOtcOrderPaper(paper)) {
                 continue;
             }
             CompoundTag nbt = DataCompat.copy(paper);
