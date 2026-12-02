@@ -13,7 +13,8 @@
     "BoardBlockEntityMixin",
     "RestaurantCoreDropMixin",
     "RestockOrderProcessorMixin",
-    "OrderMachineFoodListMixin"
+    "OrderMachineFoodListMixin",
+    "DishwasherBlockEntityMixin"
   ],
   "client": [
     "OrderMachineScreenMixin",

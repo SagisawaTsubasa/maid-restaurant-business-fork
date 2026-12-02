@@ -2,7 +2,10 @@ package com.icewolf.maidrestaurant.business.adapter.mixin;
 
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.icewolf.maidrestaurant.business.adapter.behavior.DisposeOrderTask;
+import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterCollectTask;
+import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterGreetTask;
 import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterPackTask;
+import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterWashTask;
 import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterPlateTask;
 import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterRestockTask;
 import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
@@ -36,6 +39,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * →PLATE 实做）+WaiterRestockTask（包装架/餐盘架补货差事——forge 同族直迁，包装袋=皮革面+补餐盘=PLATES 面双腿并列〔R1-fix T2/F-9222 用户裁本批补腿已落码〕；
  * 打包面 WaiterPackTask 独立件不重复）。
  *
+ * <p>WP12：追加 WaiterGreetTask（接待=复刻 OTC 玩家右键三步语义，GreetBridge 桥承载）
+ * +WaiterCollectTask（收盘=堂食链尾段）+WaiterWashTask（洗碗五段 fork 侧=触发/投料/
+ * 取净/归架，机洗段 DishwasherBlockEntity 五段机 BE 自驱——wiki 0.5.4 机制 4 全规格）。
+ *
  * <p>WP4'：追加 DisposeOrderTask（过期纸处置=厨师+侍者双族挂载，施工定⑭责任归属；
  * 设计源=Forge b8d45ee 同名挂载行直迁——TaskChefMixin 同批新建承接厨师族）。
  * F-8306 声明订正（WP4p-fix）：侍者挂载有效面=机器源取纸+自包暂存；zone/寻桶依赖厨师执照
@@ -64,7 +71,7 @@ public abstract class TaskWaiterMixin {
             if (!MRB$FIRST_SHOT) {
                 MRB$FIRST_SHOT = true;
                 if (GlobalConfig.verboseLog()) {
-                    MRB$LOGGER.info("[mrb] [verbose] TaskWaiterMixin 注入体首拍自证（server mixin apply 真机可证面——WP10 日志清单）：pack+plate+restock+dispose 差事已追加");
+                MRB$LOGGER.info("[mrb] [verbose] TaskWaiterMixin 注入体首拍自证（server mixin apply 真机可证面——WP12 日志清单）：greet+collect+wash+pack+plate+restock+dispose 差事已追加");
                 }
             }
             List<Pair<Integer, BehaviorControl<? super EntityMaid>>> tasks = cir.getReturnValue();
@@ -73,6 +80,11 @@ public abstract class TaskWaiterMixin {
                 tasks.add(Pair.of(5, new WaiterPlateTask(60, 0.4F, 2.5)));
                 tasks.add(Pair.of(5, new WaiterRestockTask(60, 0.4F, 2.5)));
                 tasks.add(Pair.of(5, new DisposeOrderTask(60, 0.4F, 2.5)));
+                // WP12 接待+洗碗链批：接待（GreetBridge 三步语义）/收盘（堂食链尾段）/
+                // 洗碗（五段 fork 侧：触发投料取净归架，机洗段 BE 自驱）三差事并列
+                tasks.add(Pair.of(5, new WaiterGreetTask(60, 0.4F, 2.5)));
+                tasks.add(Pair.of(5, new WaiterCollectTask(60, 0.4F, 2.5)));
+                tasks.add(Pair.of(5, new WaiterWashTask(60, 0.4F, 2.5)));
             }
         } catch (Throwable t) {
             // 降级=不追加（fork 差事缺席前置链保活）；节流 ERROR 留观测（错误必须响）
