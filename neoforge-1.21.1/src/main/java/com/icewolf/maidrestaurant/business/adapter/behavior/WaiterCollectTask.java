@@ -12,6 +12,7 @@ import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.init.ModEntities;
 import com.mastermarisa.maid_restaurant.maid.behavior.base.MaidCheckRateTask;
+import com.mastermarisa.maid_restaurant.utils.ChefScheduler;
 import com.mastermarisa.maid_restaurant.utils.InvUtil;
 import com.mastermarisa.maid_restaurant.utils.MemoryUtil;
 import com.mastermarisa.maid_restaurant.utils.PosUtil;
@@ -36,12 +37,15 @@ import org.slf4j.LoggerFactory;
  * ——本任务收走脏盘入女仆背包（背包缓冲=收盘线与洗碗线两线交接，wiki :519/:562）。
  *
  * <p>发现面=最近配对机（{@link OtcFaces#nearestPairedMachine}，未配对店返 null 常态零
- * WARN）为中心 24×±8 格体扫 FoodPlateBlock 脏盘态（水平 24=OTC findEmptyChair :226
- * 客 spawn 圈同值、垂直 ±8=:228-229 同值；shortcut: 区圈外脏盘不发现，<何时升级>=
- * 施工定⑪ 店界/定位链落地批改按 zone）。脏盘态判定=state.hasProperty(STAGE)∧
+ * WARN）为中心 16×±8 圆判据体扫 FoodPlateBlock 脏盘态（水平 16=T5/F-9246 归属卫生界
+ * 收紧=OtcFaces.ATTRIBUTION_RADIUS_SQR 派生单源；圆判据 dx²+dz² 先于方块读=OTC
+ * findEmptyChair :226-242 同形态 T3/F-9250 性能腿，垂直 ±8=:228-229 同值；
+ * shortcut: 盘无归属标签，16 格=归属卫生界收紧非精确限店（<32 格双店仍可能互扫重叠）,
+ * <何时升级>=施工定⑪ 店界/定位链批；区圈外脏盘不发现同挂⑪）。可收判据=
+ * {@link #isCollectibleDirtyPlate} 谓词单源（T3/F-9250 收口——state.hasProperty(STAGE)∧
  * {@link FoodPlateBlock#isDirtyStage}（public static，:59 实证——(stage-1)%4==3 吃毕
- * 段）∧BE 非吃动画中（isEatingSequenceActive=false 双保险——该态时 eatingTicks 已=-1
- * 〔FoodPlateBlockEntity :78〕，plateStack 恒=dirty_plate）。</p>
+ * 段）∧BE 非吃动画中∧plateStack=dirty_plate 五判据一体；幽灵盘〔脏盘态+空 BE 栈〕
+ * 发现面落选=复选环断根）。</p>
  *
  * <p>动作面=镜像 OTC FoodPlateBlock.useWithoutItem 收取序（:113-157，fork 自写无
  * Player 通道——0.3 DishwashingBridge.collectDirtyPlate 的 FakePlayer 通道 V5 采纳账
@@ -54,16 +58,18 @@ import org.slf4j.LoggerFactory;
  *
  * <p>形态=WaiterPlateTask 同模板：锁键=TARGET_POS VALUE_ABSENT（Neo 1.21.1 家规）；
  * 五覆写 catch(Throwable)+logGuard 护栏；排班闸=SCHED_AUTO_COLLECT「收盘」（数据面
- * WP10 已恢复默认开——本批落行为消费点；machine null=跳闸同 WaiterPlateTask 口径）。
- * 实例无状态（跨女仆共享安全）。音效腿省略=外观面（行为面等价，Restock 先例）。</p>
+ * WP10 已恢复默认开——本批落行为消费点；machine null=跳闸同 WaiterPlateTask 口径）；
+ * 执照面前置=T6/F-9247（prep/storage zone 均无则收盘不启动——洗碗链入口与 Wash/Restock
+ * 执照面同口径，脏盘留桌=显式残余非静默）。实例无状态（跨女仆共享安全）。音效腿省略=
+ * 外观面（行为面等价，Restock 先例）。</p>
  */
 public class WaiterCollectTask extends MaidCheckRateTask {
 
     public static final String UID = "MrbCollect";
     private static final Logger LOGGER = LoggerFactory.getLogger("mrb/WaiterCollect");
     private static final long WARN_INTERVAL_TICKS = 200L;
-    /** 发现圈水平半径（OTC OrderNpcManager.findEmptyChair :226 radius=24 实证同值——客活动圈）。 */
-    public static final int COLLECT_SCAN_RADIUS = 24;
+    /** 发现圈水平半径（T5/F-9246 归属卫生界收紧=OtcFaces.ATTRIBUTION_RADIUS_SQR 派生 16 格——禁复制字面量 R18 单源；OTC findEmptyChair :226 原 24 收紧）。 */
+    public static final int COLLECT_SCAN_RADIUS = (int) Math.sqrt(OtcFaces.ATTRIBUTION_RADIUS_SQR);
     /** 发现圈垂直半径（同 :228-229 minY/maxY ±8 同值）。 */
     public static final int COLLECT_SCAN_VERTICAL = 8;
 
@@ -91,6 +97,12 @@ public class WaiterCollectTask extends MaidCheckRateTask {
             OrderMachineBlockEntity machine = OtcFaces.nearestPairedMachine(level, maid.blockPosition());
             if (machine != null && !ScheduleBoardBlockEntity.isScheduleBoardEnabled(level,
                     machine.getBlockPos(), ScheduleBoardBlockEntity.SCHED_AUTO_COLLECT)) {
+                return false;
+            }
+            // T6/F-9247 执照面前置（Wash findWasher/Restock find 族同口径——收盘是洗碗链入口，
+            // 洗碗链有执照面则入口同面；纯侍者收盘无洗碗出口=脏盘留桌，F-9221 同族挂账不清偿本体）
+            if (ChefScheduler.getPrepZone(maid) == null && ChefScheduler.getStorageZone(maid) == null) {
+                warnThrottled(level, maid, "no-chef-zone", "无厨师执照或工作区未设（prep/storage zone 均无），收盘不启动（纯侍者收盘无洗碗出口——F-9221 同族挂账，脏盘留桌待有执照侍者/玩家处理）");
                 return false;
             }
             return findDirtyPlate(level, maid) != null;
@@ -176,28 +188,18 @@ public class WaiterCollectTask extends MaidCheckRateTask {
     }
 
     /**
-     * 收取动作点（镜像 useWithoutItem 收取序 :119-156）：内容闸（isDirtyStage+BE 非吃
-     * 动画+plateStack 恒=dirty_plate）→入女仆包→清 plateStack→拆方块（先清后拆=onRemove
-     * 不双份）；内容闸否决=零动作自愈（F-9231 同族——途中被玩家收走/方块漂移）。
+     * 收取动作点（镜像 useWithoutItem 收取序 :119-156）：拆前复查={@link
+     * #isCollectibleDirtyPlate} 谓词单源（T3/F-9250 收口——发现面同谓词，途中漂移/幽灵盘
+     * 零动作自愈 F-9231 同族）→入女仆包→清 plateStack→拆方块（先清后拆=onRemove 不双份）。
+     * plate-stack-mismatch WARN 随谓词收口退役（偏差申报：复选环断根后该观测面失锚——幽灵
+     * 盘不进 discover；BE 缺失臂零 WARN 保留防假警=F-9250 判断书口径）。
      */
     private void collectNow(ServerLevel level, EntityMaid maid, BlockPos pos) {
-        BlockState state = level.getBlockState(pos);
-        if (!(state.getBlock() instanceof FoodPlateBlock)
-                || !state.hasProperty(FoodPlateBlock.STAGE)
-                || !FoodPlateBlock.isDirtyStage(state.getValue(FoodPlateBlock.STAGE))) {
-            return; // 内容闸：途中被收/漂移——零动作自愈
+        if (!isCollectibleDirtyPlate(level, pos)) {
+            return; // 内容闸：途中漂移/幽灵盘——零动作自愈（T3/F-9250 谓词单源）
         }
-        if (!(level.getBlockEntity(pos) instanceof FoodPlateBlockEntity plateBe)
-                || plateBe.isEatingSequenceActive()) {
-            return; // 内容闸：动画中不收（早取语义排除）
-        }
+        FoodPlateBlockEntity plateBe = (FoodPlateBlockEntity) level.getBlockEntity(pos);
         ItemStack plateStack = plateBe.getPlateStack();
-        if (plateStack.isEmpty()
-                || !plateStack.is(ModItems.DIRTY_PLATE.get())) {
-            warnThrottled(level, maid, "plate-stack-mismatch",
-                    "脏盘态方块内 plateStack 非 dirty_plate（OTC 语义漂移，跳过防误收）pos=" + pos.toShortString());
-            return;
-        }
         InvUtil.getItemToMaid(maid, plateStack.copy());
         plateBe.setPlateStack(ItemStack.EMPTY);
         level.removeBlock(pos, false);
@@ -210,8 +212,35 @@ public class WaiterCollectTask extends MaidCheckRateTask {
     }
 
     /**
-     * 脏盘发现：最近配对机 24×±8 格体扫 FoodPlateBlock 脏盘态（BlockPos.betweenClosed
-     * 产出可复用 MutableBlockPos——best 必 immutable()）；无配对机=返 null（常态零 WARN）。
+     * 可收脏盘判据单源（T3/F-9250 收口——发现面与拆前复查同谓词 R18：FoodPlateBlock+
+     * STAGE dirty 段+BE 存在且非吃动画+plateStack=dirty_plate 五判据一体；幽灵盘〔脏盘态
+     * +空 BE 栈——FoodPlateBlockEntity.loadAdditional 缺 PlateStack 键回落 EMPTY :120-130
+     * 机制通道〕发现面落选=复选环断根）。静默 boolean=零动作自愈面（BE 缺失/动画臂零
+     * WARN 保留——到点漂移自愈常态，不设新 WARN 防假警 R22）。
+     */
+    static boolean isCollectibleDirtyPlate(ServerLevel level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        if (!(state.getBlock() instanceof FoodPlateBlock)
+                || !state.hasProperty(FoodPlateBlock.STAGE)
+                || !FoodPlateBlock.isDirtyStage(state.getValue(FoodPlateBlock.STAGE))) {
+            return false;
+        }
+        if (!(level.getBlockEntity(pos) instanceof FoodPlateBlockEntity plateBe)
+                || plateBe.isEatingSequenceActive()) {
+            return false;
+        }
+        ItemStack plateStack = plateBe.getPlateStack();
+        return !plateStack.isEmpty() && plateStack.is(ModItems.DIRTY_PLATE.get());
+    }
+
+    /**
+     * 脏盘发现：最近配对机 16×±8 圆判据体扫（T5/F-9246 半径收紧+T3/F-9250 圆判据先于
+     * 方块读——OTC findEmptyChair :226-242 同形态省角区方块读；BlockPos.betweenClosed
+     * 产出可复用 MutableBlockPos——best 必 immutable()）；可收判据=
+     * {@link #isCollectibleDirtyPlate} 谓词单源（幽灵盘不选=复选环发现面断根）；
+     * 无配对机=返 null（常态零 WARN）。
+     * shortcut: 逐格扫描=模板形态, <何时升级>=施工定⑪ 定位链批（zone/客位索引化或
+     * chunk getBlockEntities 遍历）。
      */
     @Nullable
     private BlockPos findDirtyPlate(ServerLevel level, EntityMaid maid) {
@@ -225,14 +254,16 @@ public class WaiterCollectTask extends MaidCheckRateTask {
         for (BlockPos pos : BlockPos.betweenClosed(
                 center.offset(-COLLECT_SCAN_RADIUS, -COLLECT_SCAN_VERTICAL, -COLLECT_SCAN_RADIUS),
                 center.offset(COLLECT_SCAN_RADIUS, COLLECT_SCAN_VERTICAL, COLLECT_SCAN_RADIUS))) {
+            int dx = pos.getX() - center.getX();
+            int dz = pos.getZ() - center.getZ();
+            if (dx * dx + dz * dz > COLLECT_SCAN_RADIUS * COLLECT_SCAN_RADIUS) {
+                continue; // 圆判据（T3/F-9250 性能腿——省角区 ~21% 方块读）
+            }
             if (!level.isLoaded(pos)) {
                 continue;
             }
-            BlockState state = level.getBlockState(pos);
-            if (!(state.getBlock() instanceof FoodPlateBlock)
-                    || !state.hasProperty(FoodPlateBlock.STAGE)
-                    || !FoodPlateBlock.isDirtyStage(state.getValue(FoodPlateBlock.STAGE))) {
-                continue;
+            if (!isCollectibleDirtyPlate(level, pos)) {
+                continue; // T3/F-9250 谓词收口——幽灵盘不选，复选环发现面断根
             }
             double d = maid.blockPosition().distSqr(pos);
             if (d < bestDist) {

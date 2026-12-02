@@ -118,7 +118,7 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
     private boolean autoCollect = true;
     private boolean autoWash = true;
 
-    // 自动接单配置（默认关闭，需要玩家手动开启）
+    // 自动接单配置（默认关闭，需要玩家手动开启；无板时本闸按默认关判——T4/F-9245，:300 源头特判臂）
     private boolean autoAccept = false;
 
     // ===== WP10 时段排班抽回面字段（0.3.0 原样）=====
@@ -291,13 +291,16 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
     }
 
     /**
-     * 检查打单机附近的排班表中指定配置是否启用（0.3.x 原样）：没有排班表=默认 true
-     * （全部启用）；总开关关闭=false 全禁；per-type 按开关。消费点=接单（本批）
-     * +预制巡检/铃单改道（随批）+洗碗/收盘/装盘/接单 accept（随各行为线落位批）。
+     * 检查打单机附近的排班表中指定配置是否启用（0.3.x 原样+AUTO_ACCEPT 无板例外）：没有
+     * 排班表=默认 true（全部启用，与七闸字段默认 true 一致），唯 AUTO_ACCEPT 例外按默认
+     * 关判（T4/F-9245——autoAccept 字段默认 false、「自动接单开关（默认关闭）」GUI 只在
+     * 排班表 Screen，无板=开关无载体时取字段默认语义，与 WP10 数据面拍板一致）；总开关
+     * 关闭=false 全禁；per-type 按开关。消费点=接单（本批）+预制巡检/铃单改道（随批）
+     * +洗碗/收盘/装盘/接单 accept（随各行为线落位批）。
      */
     public static boolean isScheduleBoardEnabled(ServerLevel level, BlockPos machinePos, int configType) {
         ScheduleBoardBlockEntity board = getNearbyScheduleBoard(level, machinePos);
-        if (board == null) return true; // 没有排班表，默认全部启用（0.3.x 原样）
+        if (board == null) return configType != SCHED_AUTO_ACCEPT; // 无板=开关无载体：AUTO_ACCEPT 按字段默认关判（T4/F-9245——数据面 autoAccept 默认 false 同源），其余闸默认全部启用（0.3.x 原样）
         if (!board.isAutoEnabled()) return false; // 总开关关闭，全部禁用
         return switch (configType) {
             case SCHED_AUTO_DELIVERY -> board.isAutoDelivery();

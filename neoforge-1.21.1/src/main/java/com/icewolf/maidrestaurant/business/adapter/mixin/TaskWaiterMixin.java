@@ -68,12 +68,6 @@ public abstract class TaskWaiterMixin {
     private void mrb$appendPackTask(EntityMaid maid,
                                     CallbackInfoReturnable<List<Pair<Integer, BehaviorControl<? super EntityMaid>>>> cir) {
         try {
-            if (!MRB$FIRST_SHOT) {
-                MRB$FIRST_SHOT = true;
-                if (GlobalConfig.verboseLog()) {
-                MRB$LOGGER.info("[mrb] [verbose] TaskWaiterMixin 注入体首拍自证（server mixin apply 真机可证面——WP12 日志清单）：greet+collect+wash+pack+plate+restock+dispose 差事已追加");
-                }
-            }
             List<Pair<Integer, BehaviorControl<? super EntityMaid>>> tasks = cir.getReturnValue();
             if (tasks != null) {
                 tasks.add(Pair.of(MRB$PACK_TASK_PRIORITY, new WaiterPackTask()));
@@ -85,6 +79,15 @@ public abstract class TaskWaiterMixin {
                 tasks.add(Pair.of(5, new WaiterGreetTask(60, 0.4F, 2.5)));
                 tasks.add(Pair.of(5, new WaiterCollectTask(60, 0.4F, 2.5)));
                 tasks.add(Pair.of(5, new WaiterWashTask(60, 0.4F, 2.5)));
+                // T8/F-9249 自证后置：置闩+INFO 移到 add 全成后（修前先置闩先 INFO 后 add
+                // ——add 抛异常/tasks==null 时日志已宣称成功且闩已置=假绿自证；失败不置闩
+                // 下一拍重新自证，catch 臂节流 ERROR 覆盖语义）；INFO 补 tasks.size() 实数
+                if (!MRB$FIRST_SHOT) {
+                    MRB$FIRST_SHOT = true;
+                    if (GlobalConfig.verboseLog()) {
+                        MRB$LOGGER.info("[mrb] [verbose] TaskWaiterMixin 注入体首拍自证（server mixin apply 真机可证面——WP12 日志清单）：greet+collect+wash+pack+plate+restock+dispose 差事已追加 tasks={}", tasks.size());
+                    }
+                }
             }
         } catch (Throwable t) {
             // 降级=不追加（fork 差事缺席前置链保活）；节流 ERROR 留观测（错误必须响）

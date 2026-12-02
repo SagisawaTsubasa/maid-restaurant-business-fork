@@ -51,16 +51,17 @@ public abstract class TaskChefMixin {
     private void mrb$appendDisposeTask(EntityMaid maid,
                                        CallbackInfoReturnable<List<Pair<Integer, BehaviorControl<? super EntityMaid>>>> cir) {
         try {
-            if (!MRB$FIRST_SHOT) {
-                MRB$FIRST_SHOT = true;
-                if (GlobalConfig.verboseLog()) {
-                    MRB$LOGGER.info("[mrb] [verbose] TaskChefMixin 注入体首拍自证（server mixin apply 真机可证面——WP10 日志清单）：take-order+dispose 差事已追加");
-                }
-            }
             List<Pair<Integer, BehaviorControl<? super EntityMaid>>> tasks = cir.getReturnValue();
             if (tasks != null) {
                 tasks.add(Pair.of(5, new ChefTakeOrderTask(60, 0.4F, 2.5)));
                 tasks.add(Pair.of(MRB$DISPOSE_TASK_PRIORITY, new DisposeOrderTask(60, 0.4F, 2.5)));
+                // T8/F-9249 自证后置（TaskWaiterMixin 同款——add 全成后置闩+实数；失败不置闩下一拍重证）
+                if (!MRB$FIRST_SHOT) {
+                    MRB$FIRST_SHOT = true;
+                    if (GlobalConfig.verboseLog()) {
+                        MRB$LOGGER.info("[mrb] [verbose] TaskChefMixin 注入体首拍自证（server mixin apply 真机可证面——WP10 日志清单）：take-order+dispose 差事已追加 tasks={}", tasks.size());
+                    }
+                }
             }
         } catch (Throwable t) {
             // 降级=不追加（fork 差事缺席前置链保活）；节流 ERROR 留观测（错误必须响）

@@ -4,7 +4,9 @@ import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
 import cn.breezeth.ordertocook.block.entity.TakeoutBoxBlockEntity;
 import cn.breezeth.ordertocook.item.OrderItem;
 import cn.breezeth.ordertocook.util.DataCompat;
+import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
+import com.icewolf.maidrestaurant.business.adapter.ledger.LedgerEventRouter;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModAttachments;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.icewolf.maidrestaurant.business.domain.ledger.ShopLedger;
@@ -20,6 +22,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.items.IItemHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -119,6 +122,96 @@ public final class OrderTranslator {
         CompoundTag nbt = DataCompat.copy(stack);
         return nbt != null && nbt.contains("ExpiryTick", CompoundTag.TAG_LONG)
                 && !nbt.getString("OrderId").isEmpty();
+    }
+
+    // ============ 落台序单源（R1-fix T1/F-9242 迎宾腿第二段收口——ChefTakeOrderTask/WaiterGreetTask 两消费侧）============
+
+    /**
+     * 落台核心收口状态（T1/F-9242——两消费侧按状态各自 warnThrottled/INFO 分句 R26；
+     * NOT_CARRYING=持纸判定后竞态截胡，零动作自愈面）。
+     */
+    public enum CounterPlaceResult {
+        /** 操作台缺位（BE 非操作台/漂移）。 */
+        COUNTER_MISSING,
+        /** 纸专槽 0 被占（不覆盖塞纸）。 */
+        SLOT_OCCUPIED,
+        /** 持过期纸（纸留包交 DisposeOrder 回收——禁落台禁掉地）。 */
+        EXPIRED_HELD,
+        /** 包内已无订单纸（竞态截胡——静默零动作自愈）。 */
+        NOT_CARRYING,
+        /** 落台成功（槽 0 已置纸+captureAtCounter 已行+setChanged 已落）。 */
+        SUCCESS
+    }
+
+    /**
+     * 落台核心单源（T1/F-9242——ChefTakeOrderTask.placePaper 契约序整段迁入 static：
+     * 台缺/槽 0 占/过期三闸→取自包纸→set(0,paper)→entryGuard("maid-counter-capture")
+     * captureAtCounter→setChanged。entryGuard 键共用=F-9200 既有防双计面键面单源保持；
+     * WARN/INFO 分句归两消费侧（R26）；行为等价申报=Chef 两调用点（start/stop 到点臂）
+     * 改调共享核心零语义变化（过期闸从 NBT 版换栈面版——peek 载体恒 OTC 纸=类型闸恒真
+     * 等价）。挂单夹去向不接线（shortcut: 夹去向未接线沿 ChefTakeOrderTask 既有先例,
+     * <何时升级>=挂单夹接线批⑯清偿——wiki :559 三去向 fork 既有先例只实现放台；
+     * 打单机=纯生产订单不收纸=用户域规则，本核心落位面仅操作台〔instanceof
+     * TakeoutBoxBlockEntity 结构自证〕）。
+     */
+    public static CounterPlaceResult placePaperAtCounter(ServerLevel level, EntityMaid maid,
+            BlockPos counterPos) {
+        if (!(level.getBlockEntity(counterPos) instanceof TakeoutBoxBlockEntity counter)) {
+            return CounterPlaceResult.COUNTER_MISSING;
+        }
+        if (!counter.getItems().get(0).isEmpty()) {
+            return CounterPlaceResult.SLOT_OCCUPIED;
+        }
+        ItemStack carried = peekCarriedPaper(maid);
+        if (isOtcPaperExpired(carried, level.getGameTime())) {
+            // 过期纸处置腿（F-9147 stop-gap 兑现——DisposeOrder 落地批 WP4'）：纸留背包交
+            // DisposeOrderTask 自包腿回收，禁落台禁掉地；接单/迎宾入口已让路（check 持过期纸拒启）
+            return CounterPlaceResult.EXPIRED_HELD;
+        }
+        ItemStack paper = extractCarriedPaper(maid);
+        if (paper.isEmpty()) {
+            return CounterPlaceResult.NOT_CARRYING;
+        }
+        counter.getItems().set(0, paper);
+        LedgerEventRouter.entryGuard("maid-counter-capture", level, counterPos.asLong(),
+                () -> captureAtCounter(level, counterPos));
+        counter.setChanged();
+        return CounterPlaceResult.SUCCESS;
+    }
+
+    /** 持纸判定单源（T1/F-9242 收编——ChefTakeOrderTask 迁入；判据=isOtcOrderPaper 判据单源 R18，「OrderItem instanceof」第三处复制消解）。 */
+    public static boolean carryingOrderPaper(EntityMaid maid) {
+        IItemHandler inv = maid.getAvailableInv(false);
+        for (int i = 0; i < inv.getSlots(); i++) {
+            if (isOtcOrderPaper(inv.getStackInSlot(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 取自包订单纸单源（T1/F-9242 收编——ChefTakeOrderTask 迁入；首张纸整栈取出）。 */
+    public static ItemStack extractCarriedPaper(EntityMaid maid) {
+        IItemHandler inv = maid.getAvailableInv(false);
+        for (int i = 0; i < inv.getSlots(); i++) {
+            ItemStack stack = inv.getStackInSlot(i);
+            if (isOtcOrderPaper(stack)) {
+                return inv.extractItem(i, stack.getCount(), false);
+            }
+        }
+        return ItemStack.EMPTY;
+    }
+
+    /** 持纸窥视单源（T1/F-9242 收编——ChefTakeOrderTask 迁入；首张纸只读不取，落台前过期复检/orderId 日志用）。 */
+    public static ItemStack peekCarriedPaper(EntityMaid maid) {
+        IItemHandler inv = maid.getAvailableInv(false);
+        for (int i = 0; i < inv.getSlots(); i++) {
+            ItemStack stack = inv.getStackInSlot(i);
+            if (isOtcOrderPaper(stack)) {
+                return stack;
+            }
+        }
+        return ItemStack.EMPTY;
     }
 
     // ============ 捕获执行位单源（三路合流——B 方案建卡面）============

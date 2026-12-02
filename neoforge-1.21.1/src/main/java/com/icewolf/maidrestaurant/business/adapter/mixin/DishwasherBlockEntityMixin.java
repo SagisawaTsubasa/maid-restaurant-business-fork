@@ -32,7 +32,9 @@ import org.spongepowered.asm.mixin.Unique;
  * 偏差一笔（对照原 takeCleanPlates :105-118「全取+溢出掉落」）：**容量内取+剩余留机**
  * ——取净盘臂先模拟容量，部分取时不 setState（留 CLEAR_READY 下拍续取）——防女仆
  * 自动链「取→溢出掉落→再取」循环（ItemEntity 持续堆叠面）；偏差申报在 plan.reason，
- * WP8 真机观察项候选。音效腿省略=外观面（行为面等价，WaiterRestockTask 先例）。
+ * WP8 真机观察项候选。部分取落脏+sync=T2/F-9243（R13 守恒——宿主 state==5 整段跳过
+ * tickServer 落脏臂，partial 减量修前无任何落脏路径；setChanged+宿主 sync=Renderer
+ * /Jade 消费面同拍刷新）。音效腿省略=外观面（行为面等价，WaiterRestockTask 先例）。
  * 物品判定=ModItems.DIRTY_PLATE/CLEAN_PLATE 直引（registry :65-66 public DeferredHolder
  * ——fork 自家 adapter.registry.ModItems 异名同 SimpleName，本类 import 全限定 OTC 包）。</p>
  */
@@ -40,13 +42,18 @@ import org.spongepowered.asm.mixin.Unique;
 public abstract class DishwasherBlockEntityMixin implements MrbDishwasherExt {
 
     @Shadow
-    private int state;
-
-    @Shadow
     private int storedPlates;
 
     @Shadow
     protected abstract void setState(int state, int timer);
+
+    /**
+     * 宿主私有 sync（1.3.6 反编译 :170-174 private 带体——level.sendBlockUpdated 唯一点）
+     * shadow（T2/F-9243；声明形态同 {@link #setState} 先例=protected abstract 宽化，
+     * 宿主 private 方法 mixin 标准通道）。
+     */
+    @Shadow
+    protected abstract void sync();
 
     /** 投料上限（宿主 MAX_PLATES=16 :43 实证同值——private 常量不 shadow，字面同值+锚）。 */
     @Unique
@@ -106,6 +113,8 @@ public abstract class DishwasherBlockEntityMixin implements MrbDishwasherExt {
             return 0;
         }
         this.storedPlates -= taken;
+        self.setChanged(); // T2/F-9243 守恒：partial 减量落脏（宿主 state==5 跳过 tickServer 落脏臂——不落脏=存档重载复制净盘，R13）
+        this.sync(); // T2/F-9243 客户端一致性：DishwasherRenderer/Jade 消费 storedPlates（宿主 sync=唯一 sendBlockUpdated 点，必修非可选）
         if (this.storedPlates <= 0) {
             this.storedPlates = 0;
             this.setState(1, 14); // 全取=原语义 :116 同款回 EMPTY_IN 段；部分取=留 CLEAR_READY 下拍续取

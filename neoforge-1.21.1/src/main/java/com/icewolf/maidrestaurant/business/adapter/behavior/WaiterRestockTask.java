@@ -43,7 +43,9 @@ import org.slf4j.LoggerFactory;
  * （PlateShelfBlock 0..18，CLEAN_PLATE 料源——镜像 papers 两遍法同守恒/回滚观测面）；
  * 打包面=Neo 既有 {@link WaiterPackTask} 独立件不重复。净盘生产端=玩家投放/未来洗碗链——
  * 本腿只承载补给半边：装盘线 MISSING_PLATE 恢复路径=storage 有净盘即自动补〔真机面归
- * WP8 观察项随批申报〕。
+ * WP8 观察项随批申报〕。T7/F-9248 单源锚：putCleanPlateToShelf/countCleanPlate/
+ * findDeficitPlateShelf 三 public static=Wash 侧共享消费（键族 taskUid 参数化——放盘段
+ * sceneLabel「补货放盘/洗碗放盘」按消费点分句 R26）。
  * 链=缺额架（papers&lt;10 或 PLATES&lt;18）→ 取耗材（先女仆背包后 storageZone 内
  * IMaidStorage 源）→ 走位 → 写属性放入（两遍法同守恒；音效腿省略=外观面，行为面等价）。
  *
@@ -110,7 +112,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
                 return false;
             }
             BlockPos shelf = findDeficitShelf(level, maid);
-            BlockPos plateShelf = findDeficitPlateShelf(level, maid);
+            BlockPos plateShelf = findDeficitPlateShelf(level, maid, UID);
             if (shelf == null && plateShelf == null) {
                 return false;
             }
@@ -166,7 +168,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             }
         }
         if (countCleanPlate(maid) > 0) {
-            BlockPos shelf = findDeficitPlateShelf(level, maid);
+            BlockPos shelf = findDeficitPlateShelf(level, maid, UID);
             if (shelf != null) {
                 return shelf;
             }
@@ -177,7 +179,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
                 return src;
             }
         }
-        if (findDeficitPlateShelf(level, maid) != null) {
+        if (findDeficitPlateShelf(level, maid, UID) != null) {
             return findCleanPlateSource(level, maid);
         }
         return null;
@@ -251,7 +253,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         if (papersProperty(targetState) != null) {
             putLeatherToShelf(level, maid, target);
         } else if (platesProperty(targetState) != null) {
-            putCleanPlateToShelf(level, maid, target);
+            putCleanPlateToShelf(level, maid, target, UID, "补货放盘");
         } else if (findDeficitShelf(level, maid) != null && findLeatherSource(level, maid) != null) {
             // R3-fix/F-9233：取革臂谓词=料源穿透下探（与 resolveTarget 臂1 同源）——纸缺无革态
             // 下探取盘臂，饿死循环断根；漂移态由 take 方法内容闸否决零动作自愈（F-9231）
@@ -406,9 +408,13 @@ public class WaiterRestockTask extends MaidCheckRateTask {
     /**
      * 放盘段（R1-fix T2/F-9222 盘腿——镜像放皮段两遍法同守恒〔F-9141 先算 put 落盘成功才
      * extract 扣库存+F-9149/R26 extractItem 实取&lt;请求反向补偿〕+T9 compensated 判读同形；
-     * 写 PLATES 属性；音效腿省略=外观面）。
+     * 写 PLATES 属性；音效腿省略=外观面）。T7/F-9248 收口 public static（Wash 侧共享消费
+     * 锚——内部逻辑逐行保形零语义变化，仅形态 static 化+taskUid 键族/sceneLabel 文案参数
+     * 化：键构造单源=R18 本义、sceneLabel 进 INFO 文案按消费点分句 R26；F-9227/F-9232 已
+     * 销案语义在重构中保持——既有保证点名）。
      */
-    private void putCleanPlateToShelf(ServerLevel level, EntityMaid maid, BlockPos shelfPos) {
+    public static void putCleanPlateToShelf(ServerLevel level, EntityMaid maid, BlockPos shelfPos,
+            String taskUid, String sceneLabel) {
         IItemHandler inv = maid.getAvailableInv(false);
         BlockState state = level.getBlockState(shelfPos);
         IntegerProperty prop = platesProperty(state);
@@ -437,7 +443,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             return;
         }
         if (!level.setBlock(shelfPos, state.setValue(prop, plates), 3)) {
-            warnThrottled(level, maid, "setblock-failed", "餐盘架落盘失败");
+            warnThrottledTask(level, maid, taskUid, sceneLabel + "暂缓", "setblock-failed", "餐盘架落盘失败");
             return;
         }
         int remaining = put;
@@ -464,12 +470,12 @@ public class WaiterRestockTask extends MaidCheckRateTask {
                 // R2-fix T-A/F-9232：同拍重试一次（镜像放皮段——零新状态同一调用复用）
                 compensated = level.setBlock(shelfPos, state.setValue(prop, plates - remaining), 3);
             }
-            warnThrottled(level, maid, "extract-shortfall", compensated
+            warnThrottledTask(level, maid, taskUid, sceneLabel + "暂缓", "extract-shortfall", compensated
                     ? "放盘实取不足已回滚 plates=-" + remaining
                     : "放盘实取不足且回滚落盘两次失败，餐盘架超发 " + remaining + " 净盘且余量仍在包（重存会双记，须人工核对货架/拆机重置）");
         }
         maid.swing(InteractionHand.OFF_HAND);
-        LOGGER.info("[mrb] 补货放盘：put={} shelf={} plates={}", put,
+        LOGGER.info("[mrb] {}：put={} shelf={} plates={}", sceneLabel, put,
                 shelfPos.toShortString(), remaining > 0 && !compensated ? plates : plates - remaining);
     }
 
@@ -547,7 +553,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
 
     /** 最近缺额餐盘架需量（取盘段容量口径单源——R1-fix T2 盘腿镜像；无缺额餐盘架=0）。 */
     private int plateNeed(ServerLevel level, EntityMaid maid) {
-        BlockPos shelf = findDeficitPlateShelf(level, maid);
+        BlockPos shelf = findDeficitPlateShelf(level, maid, UID);
         if (shelf == null) {
             return 0;
         }
@@ -558,15 +564,17 @@ public class WaiterRestockTask extends MaidCheckRateTask {
 
     /**
      * 缺额餐盘架发现（R1-fix T2/F-9222 盘腿——镜像 findDeficitShelf：prepZone+storageZone
-     * 两区扫 PlateShelfBlock（PLATES&lt;满值）；两区均 null=no-chef-zone 同键节流互抑〔与纸腿
-     * 同文案单源〕）。
+     * 两区扫 PlateShelfBlock（PLATES&lt;满值）；两区均 null=no-chef-zone 节流 WARN）。
+     * T7/F-9248 收口 public static（Wash 侧共享消费锚——no-chef-zone 键族 taskUid 参数化，
+     * 同文案单源 R18 对齐=「同文案单源」宣称兑现：Wash/Restock 两侧各自持有同文案字符串
+     * 的复制面消解，中性文案「缺额餐盘架发现面为空」两消费侧一致）。
      */
     @Nullable
-    private BlockPos findDeficitPlateShelf(ServerLevel level, EntityMaid maid) {
+    public static BlockPos findDeficitPlateShelf(ServerLevel level, EntityMaid maid, String taskUid) {
         AbstractZone prep = ChefScheduler.getPrepZone(maid);
         AbstractZone storage = ChefScheduler.getStorageZone(maid);
         if (prep == null && storage == null) {
-            warnThrottled(level, maid, "no-chef-zone", "无厨师执照或工作区未设（prep/storage zone 均无），补货发现面为空（侍者惰性面已登记挂账——纯侍者需厨师执照提供工作区，同 DisposeOrderTask 口径）");
+            warnThrottledTask(level, maid, taskUid, "差事暂缓", "no-chef-zone", "无厨师执照或工作区未设（prep/storage zone 均无），缺额餐盘架发现面为空（侍者惰性面已登记挂账——纯侍者需厨师执照提供工作区）");
             return null;
         }
         BlockPos best = scanZonePlateShelf(level, maid, prep, null, null);
@@ -591,9 +599,9 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         return best;
     }
 
-    /** 单区缺额餐盘架扫描（盘腿发现双区扫描的 prep 侧臂——镜像 scanZoneShelf）。 */
+    /** 单区缺额餐盘架扫描（盘腿发现双区扫描的 prep 侧臂——镜像 scanZoneShelf；T7/F-9248 static 化=findDeficitPlateShelf 共享 static 内部消费面）。 */
     @Nullable
-    private BlockPos scanZonePlateShelf(ServerLevel level, EntityMaid maid, @Nullable AbstractZone zone,
+    private static BlockPos scanZonePlateShelf(ServerLevel level, EntityMaid maid, @Nullable AbstractZone zone,
                                         @Nullable BlockPos best, @Nullable Double bestDist) {
         if (zone == null) {
             return best;
@@ -704,8 +712,8 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         return n;
     }
 
-    /** 持净盘计数（R1-fix T2 盘腿——镜像 countLeather，耗材=CLEAN_PLATE 注册键）。 */
-    private static int countCleanPlate(EntityMaid maid) {
+    /** 持净盘计数（R1-fix T2 盘腿——镜像 countLeather，耗材=CLEAN_PLATE 注册键；T7/F-9248 收口 public static=Wash 侧共享消费锚）。 */
+    public static int countCleanPlate(EntityMaid maid) {
         IItemHandler inv = maid.getAvailableInv(false);
         Ingredient plate = Ingredient.of(BuiltInRegistries.ITEM.get(CLEAN_PLATE_ID));
         int n = 0;
@@ -770,6 +778,20 @@ public class WaiterRestockTask extends MaidCheckRateTask {
                 + "|" + maid.getUUID() + "|" + causeKey;
         if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
             LOGGER.warn("[mrb] 补货暂缓：{}（可见告警非静默回落）", detail);
+        }
+    }
+
+    /**
+     * 键族参数化节流 WARN（T7/F-9248 收口共享 static 键构造单源——taskUid 进键族构造=R18
+     * 本义，prefix 进文案=R26 消费点分句；消费面=putCleanPlateToShelf/findDeficitPlateShelf
+     * 两共享 static 的 WARN 腿；键族=「维度|behavior|taskUid|女仆 UUID|causeKey」同族）。
+     */
+    private static void warnThrottledTask(ServerLevel level, EntityMaid maid, String taskUid,
+            String prefix, String causeKey, String detail) {
+        String key = level.dimension().location() + "|behavior|" + taskUid
+                + "|" + maid.getUUID() + "|" + causeKey;
+        if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
+            LOGGER.warn("[mrb] {}：{}（可见告警非静默回落）", prefix, detail);
         }
     }
 }

@@ -1,15 +1,19 @@
 package com.icewolf.maidrestaurant.business.adapter.behavior;
 
 import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
+import cn.breezeth.ordertocook.block.entity.TakeoutBoxBlockEntity;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.google.common.collect.ImmutableMap;
 import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntity;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.GreetBridge;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OrderTranslator;
 import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
+import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
 import com.mastermarisa.maid_restaurant.init.ModEntities;
 import com.mastermarisa.maid_restaurant.maid.behavior.base.MaidCheckRateTask;
+import com.mastermarisa.maid_restaurant.utils.ChefScheduler;
 import com.mastermarisa.maid_restaurant.utils.MemoryUtil;
 import com.mastermarisa.maid_restaurant.utils.PosUtil;
 import javax.annotation.Nullable;
@@ -27,25 +31,35 @@ import org.slf4j.LoggerFactory;
 
 /**
  * 侍者·接待（fork 新增线，wiki 0.5.4 工作线总表「接待（fork 新增）」——OTC 客流到店
- * →走向迎接→复刻 OTC 玩家右键接待语义；WP12 主题①新写，Neo 基准线）。动作点=
- * {@link GreetBridge#greet}（compat.otc 桥唯一接触面，wiki :516 迎宾拍板形态）。
+ * →走向迎接→复刻 OTC 玩家右键接待语义；WP12 主题①新写，Neo 基准线；R1-fix T1/F-9242
+ * 迎宾腿两段补全=接待+落台（wiki :559——「纸入背包→走向操作台落单」第二段原被截断：
+ * 机制 2 既有面承接在 V5 注入形态不存在，落台段由本任务臂②承载）。动作点=
+ * {@link GreetBridge#greet}（compat.otc 桥唯一接触面，wiki :516 迎宾拍板形态）+
+ * {@link OrderTranslator#placePaperAtCounter}（落台序单源——ChefTakeOrderTask 同契约）。
  *
  * <p>形态=前置白拿基类 {@link MaidCheckRateTask} 子类，挂载=TaskWaiter
  * {@code createBrainTasks} 注入（DS I-9），WaiterPlateTask 同模板。发现面=最近配对机
  * （{@link OtcFaces#nearestPairedMachine}，未配对店=纯前置店零动作不 WARN——OTC walk-in
- * 客只在配对语境出生）为中心 AABB 扫 {@code otc_walkin} 待接待客，半径 24=OTC
+ * 客只在配对语境出生）为中心 AABB 扫 {@code otc_walkin} 待接待客：半径 24=OTC
  * findEmptyChair（OrderNpcManager :226）客 spawn 圈同值——客必在该圈内，方角差集=发现
- * 面宽容无碍（动作面有 awaitingGreet 精确闸）。排班闸=SCHED_AUTO_ACCEPT「自动接单」
- * （数据面 WP10 已恢复，默认关=店主显式开——本批落行为消费点；闸锚=最近配对机，
- * machine null=跳闸与 isScheduleBoardEnabled 无板默认启用语义一致，WaiterPlateTask
- * 同口径）。客流到店→走向迎接→到点接待（纸入女仆包）——本任务只到「纸入包」为止
- * （wiki :559 迎宾腿流程终点；纸落执行位后续=机制 2 既有面承接）。</p>
+ * 面宽容无碍（动作面有 awaitingGreet 精确闸）；T5/F-9246 店归属过滤=客
+ * otc_walkin_machine_pos 标签须等于本店配对机位（{@link GreetBridge#machinePosOf}——
+ * 缺/坏标签客落选=保守正确：OTC walk-in 客必带标签，缺标签=异常态）。排班闸=
+ * SCHED_AUTO_ACCEPT「自动接单」只拦臂①接待入口（数据面 WP10 已恢复，默认关=店主显式
+ * 开；T4/F-9245 无板=默认关〔与 autoAccept 字段默认 false 一致——isScheduleBoardEnabled
+ * 源头特判〕；machine null=跳闸指无配对机店〔未配对店零接待=全桥总开关语义〕，与无板
+ * 语义不同面）；臂②落台不设独立闸（纸已在包，落台是接待闭环收尾）。迎宾腿两段=
+ * ①接待（纸入包=中途态，wiki :559）②持纸走向操作台落单（findCounter 依赖 prepZone=
+ * 落台段自带执照面，纯侍者持纸滞包 counter-missing WARN=F-9221 挂账同语义族；持过期纸
+ * 让路 DisposeOrder=ChefTakeOrderTask check 镜像 F-9229 对称保持）。
+ * shortcut: 夹去向未接线沿 ChefTakeOrderTask 既有先例, <何时升级>=挂单夹接线批（⑯ 清偿）。</p>
  *
  * <p>锁键=TARGET_POS VALUE_ABSENT（Neo 1.21.1 家规——上游行为全家同键=同优先级互斥
  * 显式第二道闸）；五覆写 catch(Throwable)+logGuard 护栏（Neo T1/R3fix 纪律）；
  * warnThrottled F-8302 键文分离；verbose 开关=GlobalConfig.verboseLog()。实例无状态
  * （跨女仆共享安全）。走位中客移动/消失=stop 到点臂原地重发现（空=静默终结，常态
- * 竞态——另一女仆先接/客过期 despawn，checkWalkInDespawn 12000t 既有面兜底）。</p>
+ * 竞态——另一女仆先接/客过期 despawn，checkWalkInDespawn 12000t 既有面兜底）；持纸态
+ * 到点=操作台落台臂（ChefTakeOrderTask stop 镜像——落台优先于邻域客重发现）。</p>
  */
 public class WaiterGreetTask extends MaidCheckRateTask {
 
@@ -78,12 +92,17 @@ public class WaiterGreetTask extends MaidCheckRateTask {
             if (!super.checkExtraStartConditions(level, maid)) {
                 return false;
             }
-            OrderMachineBlockEntity machine = OtcFaces.nearestPairedMachine(level, maid.blockPosition());
-            if (machine != null && !ScheduleBoardBlockEntity.isScheduleBoardEnabled(level,
-                    machine.getBlockPos(), ScheduleBoardBlockEntity.SCHED_AUTO_ACCEPT)) {
-                return false;
+            if (findCustomer(level, maid) != null) {
+                // 臂①接待入口（SCHED_AUTO_ACCEPT 闸只拦此臂——T4/F-9245 无板=默认关；
+                // machine null=跳闸指无配对机店〔未配对店零接待=全桥总开关语义〕）
+                OrderMachineBlockEntity machine = OtcFaces.nearestPairedMachine(level, maid.blockPosition());
+                if (machine != null && !ScheduleBoardBlockEntity.isScheduleBoardEnabled(level,
+                        machine.getBlockPos(), ScheduleBoardBlockEntity.SCHED_AUTO_ACCEPT)) {
+                    return false;
+                }
+                return true;
             }
-            return findCustomer(level, maid) != null;
+            return canPlaceCarriedPaper(level, maid); // 臂②落台（T1/F-9242——闸外：纸已在包=接待闭环收尾）
         } catch (Throwable t) {
             logGuard(level, "check", t);
             return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
@@ -94,14 +113,26 @@ public class WaiterGreetTask extends MaidCheckRateTask {
     protected void start(ServerLevel level, EntityMaid maid, long gameTime) {
         try {
             LivingEntity customer = findCustomer(level, maid);
-            if (customer == null) {
+            if (customer != null) {
+                BlockPos target = customer.blockPosition();
+                if (isCloseEnough(maid, target)) {
+                    greetNow(level, maid, customer);
+                } else {
+                    MemoryUtil.setWalkAndLookTargetMemories(maid, target, target,
+                            this.movementSpeed, 0);
+                }
                 return;
             }
-            BlockPos target = customer.blockPosition();
-            if (isCloseEnough(maid, target)) {
-                greetNow(level, maid, customer);
+            // 臂②持纸落台（T1/F-9242 迎宾腿第二段——wiki :559「走向操作台落单」）
+            BlockPos counter = findCounter(level, maid);
+            if (counter == null) {
+                // shortcut: 不可达臂（check 同拍 carrying+counter 已核——ChefTakeOrderTask start 同款），<何时升级>=宿主 Behavior 时序契约变化或 check/start 拆 tick
+                return;
+            }
+            if (isCloseEnough(maid, counter)) {
+                placeCarriedPaper(level, maid, counter);
             } else {
-                MemoryUtil.setWalkAndLookTargetMemories(maid, target, target,
+                MemoryUtil.setWalkAndLookTargetMemories(maid, counter, counter,
                         this.movementSpeed, 0);
             }
         } catch (Throwable t) {
@@ -146,9 +177,16 @@ public class WaiterGreetTask extends MaidCheckRateTask {
         try {
             BlockPos target = walkTargetOf(maid);
             if (target != null && isCloseEnough(maid, target)) {
-                LivingEntity customer = customerNear(level, target);
-                if (customer != null) {
-                    greetNow(level, maid, customer);
+                if (OrderTranslator.carryingOrderPaper(maid)
+                        && level.getBlockEntity(target) instanceof TakeoutBoxBlockEntity) {
+                    placeCarriedPaper(level, maid, target); // 臂②到点臂（ChefTakeOrderTask stop 镜像——落台优先）
+                } else {
+                    OrderMachineBlockEntity machine = OtcFaces.nearestPairedMachine(level, maid.blockPosition());
+                    BlockPos center = machine == null ? null : machine.getBlockPos();
+                    LivingEntity customer = customerNear(level, center, target);
+                    if (customer != null) {
+                        greetNow(level, maid, customer);
+                    }
                 }
             }
         } catch (Throwable t) {
@@ -169,21 +207,89 @@ public class WaiterGreetTask extends MaidCheckRateTask {
         }
     }
 
-    /** 接待动作点：GreetBridge 复刻全序（false=客已被接（竞态常态）静默终结不 WARN）。 */
+    /**
+     * 接待动作点：GreetBridge 复刻全序（false=客已被接（竞态常态）静默终结不 WARN）；
+     * T1/F-9242 后置持纸判定——纸满包掉脚边（InvUtil.getItemToMaid 0.5.3 :275-284 返 void
+     * 满包静默 spawnAtLocation 实证）=paper-dropped WARN（错误必须响，落台臂无从承接）。
+     */
     private void greetNow(ServerLevel level, EntityMaid maid, LivingEntity customer) {
         boolean ok = GreetBridge.greet(level, customer, maid);
-        if (ok && GlobalConfig.verboseLog()
-                && RuntimeState.get().shouldLog(level.dimension().location() + "|behavior|" + UID
-                        + "|greet-done|" + maid.getUUID(), level.getGameTime(), 60L)) {
-            LOGGER.info("[mrb] [verbose] 接待完成 customer={} maid={}",
-                    customer.blockPosition().toShortString(), maid.getUUID());
+        if (ok) {
+            if (!OrderTranslator.carryingOrderPaper(maid)) {
+                warnThrottled(level, maid, "paper-dropped", "接待产单纸未入包（背包满掉落脚边——待玩家捡拾，女仆落台臂与 DisposeOrder 均不可达该纸）");
+            }
+            if (GlobalConfig.verboseLog()
+                    && RuntimeState.get().shouldLog(level.dimension().location() + "|behavior|" + UID
+                            + "|greet-done|" + maid.getUUID(), level.getGameTime(), 60L)) {
+                LOGGER.info("[mrb] [verbose] 接待完成 customer={} maid={}",
+                        customer.blockPosition().toShortString(), maid.getUUID());
+            }
         }
+    }
+
+    /**
+     * 臂②持纸落台前置闸（T1/F-9242）：持 OTC 订单纸（判据收编 OrderTranslator 单源）∧
+     * 非过期纸（持过期纸让路 DisposeOrder——ChefTakeOrderTask.check 镜像，F-9229 对称
+     * 保持）∧prepZone 内有空位操作台（findCounter 依赖厨师执照工作区=落台段自带执照面；
+     * 纯侍者持纸滞包 counter-missing WARN=F-9221 挂账同语义族，wiki :559 落台段规格既有）。
+     */
+    private boolean canPlaceCarriedPaper(ServerLevel level, EntityMaid maid) {
+        if (!OrderTranslator.carryingOrderPaper(maid)) {
+            return false;
+        }
+        if (OrderTranslator.isOtcPaperExpired(OrderTranslator.peekCarriedPaper(maid),
+                level.getGameTime())) {
+            // 持过期纸让路 DisposeOrder 处置任务（自包腿——女仆自己管自己的包）：
+            // 落台不再复检循环；DisposeOrder 无桶 DROP 腿保证过期纸不驻留（F-9229 对称保持）
+            warnThrottled(level, maid, "expired-held", "持过期纸落台不启动，留包待处置任务回收");
+            return false;
+        }
+        BlockPos counter = findCounter(level, maid);
+        if (counter == null) {
+            warnThrottled(level, maid, "counter-missing", "持纸但 zone 内无空位操作台（停摆可见——纯侍者无 prep zone 同此面 F-9221 挂账语义；前单占台待 PACKED 清槽自愈）");
+            return false;
+        }
+        return true;
+    }
+
+    /** 落台动作点（T1/F-9242 臂②到点臂——OrderTranslator.placePaperAtCounter 单源调用，WARN/INFO 分句 R26）。 */
+    private void placeCarriedPaper(ServerLevel level, EntityMaid maid, BlockPos counterPos) {
+        switch (OrderTranslator.placePaperAtCounter(level, maid, counterPos)) {
+            case COUNTER_MISSING -> warnThrottled(level, maid, "counter-gone", "落台时操作台缺位");
+            case SLOT_OCCUPIED -> warnThrottled(level, maid, "slot0-occupied", "纸专槽 0 被占，不覆盖塞纸");
+            case EXPIRED_HELD -> warnThrottled(level, maid, "expired-held", "过期纸留包待处置任务回收（check 已让路，到点漂移臂）");
+            case NOT_CARRYING -> {
+                // 竞态：纸被截胡——零动作自愈
+            }
+            case SUCCESS -> LOGGER.info("[mrb] 迎宾落台入台：counter={}", counterPos.toShortString());
+        }
+    }
+
+    /** 操作台发现：prepZone 内扫 TakeoutBox 且纸专槽 0 空位（ChefTakeOrderTask.findCounter 同款口径——zone 外台不发现=施工定⑪ 未落）。 */
+    @Nullable
+    private BlockPos findCounter(ServerLevel level, EntityMaid maid) {
+        AbstractZone zone = ChefScheduler.getPrepZone(maid);
+        if (zone == null) {
+            return null;
+        }
+        for (BlockPos pos : zone) {
+            if (!level.isLoaded(pos)) {
+                continue;
+            }
+            if (level.getBlockEntity(pos) instanceof TakeoutBoxBlockEntity counter
+                    && counter.getItems().get(0).isEmpty()) {
+                return pos;
+            }
+        }
+        return null;
     }
 
     /**
      * 待接待客发现：最近配对机 24 格圈 AABB 扫（GREET_SCAN_RADIUS/GREET_SCAN_VERTICAL=
      * OTC findEmptyChair :226/:228-229 实证同值），谓词=GreetBridge.awaitingGreet
-     * （otc_walkin∧非 interacted），取最近；无配对机=纯前置店返 null（常态零 WARN）。
+     * （otc_walkin∧非 interacted）∧店归属过滤（T5/F-9246——{@link GreetBridge#machinePosOf}
+     * 须等于本店配对机位；缺/坏标签客落选=保守正确），取最近；无配对机=纯前置店返 null
+     * （常态零 WARN）。
      */
     @Nullable
     private LivingEntity findCustomer(ServerLevel level, EntityMaid maid) {
@@ -197,6 +303,9 @@ public class WaiterGreetTask extends MaidCheckRateTask {
         double bestDist = Double.MAX_VALUE;
         for (LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class, box,
                 GreetBridge::awaitingGreet)) {
+            if (!center.equals(GreetBridge.machinePosOf(entity))) {
+                continue; // T5/F-9246 店归属过滤——非本店客不接
+            }
             double d = maid.blockPosition().distSqr(entity.blockPosition());
             if (d < bestDist) {
                 bestDist = d;
@@ -206,12 +315,18 @@ public class WaiterGreetTask extends MaidCheckRateTask {
         return best;
     }
 
-    /** 走位落点邻域客重发现（stop 到点臂用——走位目标客可能移动，原位 2 格邻域扫）。 */
+    /**
+     * 走位落点邻域客重发现（stop 到点臂用——走位目标客可能移动，原位 2 格邻域扫）；
+     * T5/F-9246 店归属过滤同谓词（center null=无配对机全落选保守）。
+     */
     @Nullable
-    private static LivingEntity customerNear(ServerLevel level, BlockPos pos) {
+    private static LivingEntity customerNear(ServerLevel level, @Nullable BlockPos center, BlockPos pos) {
         AABB box = new AABB(pos).inflate(2.0, 2.0, 2.0);
         for (LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class, box,
                 GreetBridge::awaitingGreet)) {
+            if (center == null || !center.equals(GreetBridge.machinePosOf(entity))) {
+                continue; // T5/F-9246 店归属过滤
+            }
             return entity;
         }
         return null;
@@ -228,5 +343,19 @@ public class WaiterGreetTask extends MaidCheckRateTask {
         double distHorizontal = PosUtil.distSqrHorizontal(maid, pos);
         double distVertical = Math.abs(maid.getY() - pos.getY());
         return distHorizontal <= this.closeEnoughDistSqr && distVertical <= 4.0D;
+    }
+
+    /**
+     * 行为告警节流闸（F-9044 三句式单源收编+F-8302 键文分离——T1/F-9242 臂②信号面载体，
+     * 八行为类既有同款模板）：RuntimeState.shouldLog 按 causeKey 节流；键族=「维度|behavior|
+     * 行为 UID|女仆 UUID|causeKey」稳定字面量，动点 counter 只进 detail。
+     */
+    private static void warnThrottled(ServerLevel level, EntityMaid maid, String causeKey,
+            String detail) {
+        String key = level.dimension().location() + "|behavior|" + UID
+                + "|" + maid.getUUID() + "|" + causeKey;
+        if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
+            LOGGER.warn("[mrb] 接待暂缓：{}（可见告警非静默回落）", detail);
+        }
     }
 }

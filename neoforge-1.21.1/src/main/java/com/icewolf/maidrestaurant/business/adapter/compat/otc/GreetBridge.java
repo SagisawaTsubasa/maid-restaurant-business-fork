@@ -7,6 +7,7 @@ import cn.breezeth.ordertocook.util.DataCompat;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.mastermarisa.maid_restaurant.utils.InvUtil;
 import java.util.List;
+import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.nbt.CompoundTag;
@@ -36,7 +37,8 @@ import org.slf4j.LoggerFactory;
  *
  * <p>差异三笔（对照原语义逐笔）：①纸入女仆背包=InvUtil.getItemToMaid（0.5.3 反编译
  * :275 public——insertItemStacked 满则女仆脚边 spawnAtLocation 掉落可见）替代玩家背包
- * （wiki :516「纸入女仆背包沿 0.2.4」拍板面）；②音效腿省略（EXPERIENCE_ORB_PICKUP
+ * （wiki :516「纸入女仆背包沿 0.2.4」拍板面）——背包为迎宾腿中途态，落台段由
+ * WaiterGreetTask 臂②承接（wiki :559，R1-fix T1/F-9242）；②音效腿省略（EXPERIENCE_ORB_PICKUP
  * =外观面，行为面等价——WaiterRestockTask 放架段同口径先例）；③tag 前缀常量直引 OTC
  * public 单源（OrderNpcManager.TAG_WALKIN 族 :73-77），otc_walkin_interacted 与
  * otc_level: OTC 侧无 public 常量（stripWalkInTags :1379 字面面）=本类常量收口。</p>
@@ -64,6 +66,27 @@ public final class GreetBridge {
     public static boolean awaitingGreet(LivingEntity entity) {
         return entity.getTags().contains(OrderNpcManager.TAG_WALKIN)
                 && !entity.getTags().contains(TAG_WALKIN_INTERACTED);
+    }
+
+    /**
+     * 客店归属机位解析单源（T5/F-9246——greet 内联机器位 tag 解析收编；缺/坏标签返 null=
+     * 发现面落选（保守正确：OTC walk-in 客必带标签，缺标签=异常态不该被本店接——
+     * WaiterGreetTask findCustomer/customerNear 店归属过滤消费）；greet 动作面自行回落客
+     * 当前位置（原码 :320 三层兜底语义保持）。坏标签=NumberFormatException 捕获返 null
+     * （显式落选语义非静默装正常）。
+     */
+    @Nullable
+    public static BlockPos machinePosOf(LivingEntity entity) {
+        for (String tag : entity.getTags()) {
+            if (tag.startsWith(OrderNpcManager.TAG_WALKIN_MACHINE_POS_PREFIX)) {
+                try {
+                    return BlockPos.of(Long.parseLong(tag.substring(OrderNpcManager.TAG_WALKIN_MACHINE_POS_PREFIX.length())));
+                } catch (NumberFormatException ignored) {
+                    return null; // 坏标签=发现面落选；greet 侧自行回落（原 :320 兜底语义由消费面承载）
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -128,16 +151,9 @@ public final class GreetBridge {
             customerLevel = 1;
         }
 
-        BlockPos machinePos = customer.blockPosition();
-        for (String tag : customer.getTags()) {
-            if (tag.startsWith(OrderNpcManager.TAG_WALKIN_MACHINE_POS_PREFIX)) {
-                try {
-                    machinePos = BlockPos.of(Long.parseLong(tag.substring(OrderNpcManager.TAG_WALKIN_MACHINE_POS_PREFIX.length())));
-                } catch (NumberFormatException ignored) {
-                    // 原码 :320 同款吞解析走客当前位置
-                }
-                break;
-            }
+        BlockPos machinePos = machinePosOf(customer);
+        if (machinePos == null) {
+            machinePos = customer.blockPosition(); // 原码 :320 三层兜底语义保持（greet 动作面）
         }
 
         String customerName = customer.getCustomName() != null

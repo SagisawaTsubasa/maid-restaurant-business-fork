@@ -12,7 +12,6 @@ import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcPairing;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OrderTranslator;
-import com.icewolf.maidrestaurant.business.adapter.ledger.LedgerEventRouter;
 import com.icewolf.maidrestaurant.business.domain.OrderScore;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
@@ -49,8 +48,10 @@ import org.slf4j.LoggerFactory;
  * 链=打单机待取纸 → OrderScore 挑纸+落纸双点复检（isExpired 单源——§1 勘误：OTC 过期=
  * 标记 EXPIRED 纸不消失，过期判据=纸面 {@code ExpiryTick <= gameTime}，与 OTC 自身到期臂
  * OrderItem.inventoryTick 同判；过期判据本体=OrderTranslator.isOtcPaperExpired 单源 R18）
- * → 取纸入女仆背包 → 走位操作台 → 插纸专槽 0 → {@link OrderTranslator#captureAtCounter}
- * 自家动作点直呼（捕获路①声明形态，BellOrderReroute 同契约：直呼在先 setChanged 在后）。
+ * → 取纸入女仆背包 → 走位操作台 → 落台序单源（R1-fix T1/F-9242：
+ * {@link OrderTranslator#placePaperAtCounter}——迎宾腿第二段 WaiterGreetTask 臂②与接单
+ * 落台同契约收口，本类消费=两调用点改调共享核心行为等价；captureAtCounter 在核心内直呼
+ * =捕获路①声明形态保持，BellOrderReroute 同契约：直呼在先 setChanged 在后）。
  *
  * <p>形态=前置白拿基类 {@link MaidCheckRateTask} 子类（CheckRate 节流），挂载=TaskChef
  * {@code createBrainTasks} 注入（DS I-9）。挑纸公式=V4.1 OrderScore 直迁零发明（
@@ -107,8 +108,8 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
             if (!super.checkExtraStartConditions(level, maid)) {
                 return false;
             }
-            if (carryingOrderPaper(maid)) {
-                if (OrderTranslator.isOtcPaperExpired(DataCompat.copy(peekCarriedPaper(maid)),
+            if (OrderTranslator.carryingOrderPaper(maid)) {
+                if (OrderTranslator.isOtcPaperExpired(OrderTranslator.peekCarriedPaper(maid),
                         level.getGameTime())) {
                     // 持过期纸让路 DisposeOrder 处置任务（自包腿——女仆自己管自己的包，WP4'）：
                     // 接单不再复检循环（pickTarget 挑纸本就跳过期纸，此处只断持纸停摆回路；
@@ -136,7 +137,7 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
                 // shortcut: 不可达臂（check 同 tick 保证非 null，验真[1] javap Behavior.tryStart 链），<何时升级>=宿主 Behavior 时序契约变化或 check/start 拆 tick
                 return;
             }
-            if (!carryingOrderPaper(maid)) {
+            if (!OrderTranslator.carryingOrderPaper(maid)) {
                 Pick pick = pickTarget(level, maid);
                 if (pick == null) {
                     return;
@@ -205,7 +206,7 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
     protected void stop(ServerLevel level, EntityMaid maid, long gameTime) {
         try {
             BlockPos target = walkTargetOf(maid);
-            if (target != null && isCloseEnough(maid, target) && carryingOrderPaper(maid)
+            if (target != null && isCloseEnough(maid, target) && OrderTranslator.carryingOrderPaper(maid)
                     && level.getBlockEntity(target) instanceof TakeoutBoxBlockEntity) {
                 placePaper(level, maid, target);
             }
@@ -342,35 +343,24 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
                 GlobalConfig.DELIVERY_FEE_FACTOR.get());
     }
 
-    /** 落纸动作点：插台纸专槽 0 → 直呼捕获（路①；护栏=entryGuard 共享面 F-9200，捕获失败
-     *  本拍跳过，setChanged 钩自愈重试）→ setChanged（BellOrderReroute 契约序）。 */
+    /**
+     * 落纸动作点（R1-fix T1/F-9242 改薄调用：落台序整段迁 {@link OrderTranslator#placePaperAtCounter}
+     * 单源——迎宾腿第二段同契约消费；本侧只承载 WARN/INFO 分句 R26 与观测面）。护栏=entryGuard
+     * 共享面 F-9200（键面单源在核心内），捕获失败本拍跳过 setChanged 钩自愈重试
+     * （BellOrderReroute 契约序保持）；orderId 日志=核心调用前 peek 读。
+     */
     private void placePaper(ServerLevel level, EntityMaid maid, BlockPos counterPos) {
-        if (!(level.getBlockEntity(counterPos) instanceof TakeoutBoxBlockEntity counter)) {
-            warnThrottled(level, maid, "counter-gone", "落纸时操作台缺位");
-            return;
+        String orderId = orderIdOf(OrderTranslator.peekCarriedPaper(maid));
+        switch (OrderTranslator.placePaperAtCounter(level, maid, counterPos)) {
+            case COUNTER_MISSING -> warnThrottled(level, maid, "counter-gone", "落纸时操作台缺位");
+            case SLOT_OCCUPIED -> warnThrottled(level, maid, "slot0-occupied", "纸专槽 0 被占，不覆盖塞纸");
+            case EXPIRED_HELD -> warnThrottled(level, maid, "expired-held", "过期纸留包待处置任务回收");
+            case NOT_CARRYING -> {
+                // 竞态：持纸判定后被截胡——零动作自愈（原 extract 空静默语义保形）
+            }
+            case SUCCESS -> LOGGER.info("[mrb] 接单落纸入台：orderId={} counter={}",
+                    orderId, counterPos.toShortString());
         }
-        if (!counter.getItems().get(0).isEmpty()) {
-            warnThrottled(level, maid, "slot0-occupied", "纸专槽 0 被占，不覆盖塞纸");
-            return;
-        }
-        ItemStack carried = peekCarriedPaper(maid);
-        if (isExpired(DataCompat.copy(carried), level.getGameTime())) {
-            // 过期纸处置腿（F-9147 stop-gap 兑现——DisposeOrder 落地批 WP4'）：
-            // 纸留背包交 DisposeOrderTask 自包腿回收，禁落台禁掉地；接单入口已让路
-            // （check 持过期纸拒启=无复检循环）
-            warnThrottled(level, maid, "expired-held", "过期纸留包待处置任务回收");
-            return;
-        }
-        ItemStack paper = extractCarriedPaper(maid);
-        if (paper.isEmpty()) {
-            return;
-        }
-        counter.getItems().set(0, paper);
-        LedgerEventRouter.entryGuard("maid-counter-capture", level, counterPos.asLong(),
-                () -> OrderTranslator.captureAtCounter(level, counterPos));
-        counter.setChanged();
-        LOGGER.info("[mrb] 接单落纸入台：orderId={} counter={}",
-                orderIdOf(paper), counterPos.toShortString());
     }
 
     /** 操作台发现：prepZone 内扫 TakeoutBox 且纸专槽 0 空位（zone 外台不发现=施工定⑪ 未落）。 */
@@ -390,27 +380,6 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
             }
         }
         return null;
-    }
-
-    private static boolean carryingOrderPaper(EntityMaid maid) {
-        IItemHandler inv = maid.getAvailableInv(false);
-        for (int i = 0; i < inv.getSlots(); i++) {
-            if (inv.getStackInSlot(i).getItem() instanceof OrderItem) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static ItemStack extractCarriedPaper(EntityMaid maid) {
-        IItemHandler inv = maid.getAvailableInv(false);
-        for (int i = 0; i < inv.getSlots(); i++) {
-            ItemStack stack = inv.getStackInSlot(i);
-            if (stack.getItem() instanceof OrderItem) {
-                return inv.extractItem(i, stack.getCount(), false);
-            }
-        }
-        return ItemStack.EMPTY;
     }
 
     @Nullable
@@ -452,18 +421,6 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
     private static String orderIdOf(ItemStack stack) {
         CompoundTag tag = DataCompat.copy(stack);
         return tag != null ? tag.getString("OrderId") : "?";
-    }
-
-    /** 持纸窥视：背包内第一张订单纸只读不取（placePaper 落纸前过期复检用，不动库存）。 */
-    private static ItemStack peekCarriedPaper(EntityMaid maid) {
-        IItemHandler inv = maid.getAvailableInv(false);
-        for (int i = 0; i < inv.getSlots(); i++) {
-            ItemStack stack = inv.getStackInSlot(i);
-            if (stack.getItem() instanceof OrderItem) {
-                return stack;
-            }
-        }
-        return ItemStack.EMPTY;
     }
 
     /** 挑纸结果三联（机引用+纸槽位+落位台坐标）。 */
