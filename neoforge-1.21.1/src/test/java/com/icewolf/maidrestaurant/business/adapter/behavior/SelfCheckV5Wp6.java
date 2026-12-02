@@ -136,15 +136,18 @@ public final class SelfCheckV5Wp6 {
                 "if (placePackageAt(",
                 "PlayerOrderPayment.reportDeliveryFailure(",
                 "Block.popResource(level, maid.blockPosition(), bag)");
-        pin("PIN-FAIL-LEG", "Block.popResource(level, maid.blockPosition(), bag)", packTask, 2, 2);
+        // F-9259 ②线（真机清偿批）：DELIVER_STATION 塞站腿同守恒形态第三 pop 点——计数随码 (2,2)→(3,3)
+        pin("PIN-FAIL-LEG", "Block.popResource(level, maid.blockPosition(), bag)", packTask, 3, 3);
         pin("PIN-FAIL-LEG", "PlayerOrderPayment.reportDeliveryFailure(", packTask, 1, 1);
         pinLine("PIN-FAIL-LEG", "LOGGER.warn(\"[mrb] 铃单包裹落点失败（送达失败半退+袋落女仆脚下）：orderId={} target={}\",", packTask);
         pin("PIN-POS-USABLE", "dp.contains(\"x\", CompoundTag.TAG_INT)", packTask, 1, 1);
         pin("PIN-POS-USABLE", "dp.contains(\"z\", CompoundTag.TAG_INT)", packTask, 1, 1);
         // F-8275：调用点锚——删接线第三 conjunct（deliveryPosUsable 调用）即红
-        pin("PIN-POS-USABLE", "deliveryPosUsable(nbt.getCompound(\"delivery_pos\"))", packTask, 1, 1);
+        // F-9259 ②线（真机清偿批）：isDeliveryBag 塞站判定第二消费点——计数随码 (1,1)→(2,2)
+        pin("PIN-POS-USABLE", "deliveryPosUsable(nbt.getCompound(\"delivery_pos\"))", packTask, 2, 2);
         pin("PIN-TYPE-GATE", "instanceof TakeoutBagItem", packTask, 1, 1);
-        pin("PIN-TYPE-GATE", "isBellBag(level, stack)", packTask, 1, 1);
+        // F-9259 识别面扩（真机清偿批）：isTakeableBag 单源组合第二消费点——计数随码 (1,1)→(2,2)
+        pin("PIN-TYPE-GATE", "isBellBag(level, stack)", packTask, 2, 2);
         pinLine("PIN-FAIL-OBS", "LOGGER.warn(\"[mrb] 铃单打包实打失败（纸原样留下下拍重试）：status={} orderId={} counter={}\",", packTask);
         pin("PIN-FAIL-OBS", "waiter-pack-inv-full", packTask, 2, 2);
         pinLine("PIN-FAIL-OBS", "LOGGER.warn(\"[mrb] 背包满——台上方袋留原位下拍重试：counter={}\", counterPos.toShortString());", packTask);

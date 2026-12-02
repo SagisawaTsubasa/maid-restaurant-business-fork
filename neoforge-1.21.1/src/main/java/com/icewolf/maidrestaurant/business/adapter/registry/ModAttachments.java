@@ -41,4 +41,13 @@ public final class ModAttachments {
     public static final Supplier<AttachmentType<com.icewolf.maidrestaurant.business.domain.PrecookTargets>> PRECOOK_TARGETS =
             ATTACHMENT_TYPES.register("precook_targets",
                     () -> AttachmentType.serializable(com.icewolf.maidrestaurant.business.domain.PrecookTargets::new).build());
+
+    /**
+     * 店面规则（F-9262/D-2 真机清偿批——洗碗下限阈值载体=打单机附件案 B；随消费批增量
+     * 注册纪律第二件。ShopRules=domain INBTSerializable 纯件。附件变更后调用方须打单机
+     * setChanged() 标脏（BE 附件持久化纪律，类注同款）。
+     */
+    public static final Supplier<AttachmentType<com.icewolf.maidrestaurant.business.domain.ShopRules>> SHOP_RULES =
+            ATTACHMENT_TYPES.register("shop_rules",
+                    () -> AttachmentType.serializable(com.icewolf.maidrestaurant.business.domain.ShopRules::new).build());
 }

@@ -1,11 +1,15 @@
 package com.icewolf.maidrestaurant.business.adapter.menu;
 
+import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
 import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntity;
+import com.icewolf.maidrestaurant.business.adapter.registry.ModAttachments;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModMenuTypes;
+import com.icewolf.maidrestaurant.business.domain.ShopRules;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import javax.annotation.Nullable;
@@ -25,12 +29,57 @@ public class ScheduleBoardMenu extends AbstractContainerMenu {
     private final ScheduleBoardBlockEntity blockEntity;
     private final BlockPos blockPos;
 
+    /**
+     * 洗碗下限阈值菜单同步缓存（F-9262 案 B DataSlot 载体——客户端 set() 由 vanilla
+     * ContainerSynchronizer 推送写入；服务端 get() 逐拍读附件现值供差分探测，客户端
+     * get() 返本缓存。零业务写义务：写面=TYPE_MIN_PLATES 包）。
+     */
+    private int minPlatesSynced;
+
     /** 双端统一构造：服务端=MenuProvider.createMenu 传位；客户端=MenuType factory 解 buf 传位。 */
     public ScheduleBoardMenu(int id, Inventory inventory, BlockPos blockPos) {
         super(ModMenuTypes.SCHEDULE_BOARD.get(), id);
         this.blockPos = blockPos;
         BlockEntity be = inventory.player.level().getBlockEntity(blockPos);
         this.blockEntity = be instanceof ScheduleBoardBlockEntity board ? board : null;
+        this.addDataSlot(new DataSlot() {
+            @Override
+            public int get() {
+                // 服务端=附件现值（差分推送探测源）；客户端=同步缓存（附件不同步到客户端——
+                // OTC BE update tag 不含 fork 附件，读缓存是唯一通道）
+                if (ScheduleBoardMenu.this.blockEntity != null
+                        && ScheduleBoardMenu.this.blockEntity.getLevel() != null
+                        && !ScheduleBoardMenu.this.blockEntity.getLevel().isClientSide) {
+                    return readMachineMinPlates();
+                }
+                return minPlatesSynced;
+            }
+
+            @Override
+            public void set(int value) {
+                minPlatesSynced = value;
+            }
+        });
+    }
+
+    /**
+     * 服务端附件现值读（F-9262/D-2）：绑定机附件 ShopRules.minPlatesToWash；无绑定机/
+     * 机缺位/未载=缺省 {@link ShopRules#DEFAULT_MIN_PLATES_TO_WASH}（与 WaiterWashTask
+     * 消费面无板缺省同口径——D-2 forge minPlatesToWashOf 形态）。
+     */
+    private int readMachineMinPlates() {
+        ScheduleBoardBlockEntity board = ScheduleBoardMenu.this.blockEntity;
+        if (board == null || !board.hasBoundMachine() || board.getBoundMachinePos() == null
+                || board.getLevel() == null) {
+            return ShopRules.DEFAULT_MIN_PLATES_TO_WASH;
+        }
+        if (!board.getLevel().isLoaded(board.getBoundMachinePos())) {
+            return ShopRules.DEFAULT_MIN_PLATES_TO_WASH;
+        }
+        return board.getLevel().getBlockEntity(board.getBoundMachinePos())
+                instanceof OrderMachineBlockEntity machine
+                ? machine.getData(ModAttachments.SHOP_RULES).minPlatesToWash()
+                : ShopRules.DEFAULT_MIN_PLATES_TO_WASH;
     }
 
     public BlockPos getBlockPos() {
@@ -67,4 +116,7 @@ public class ScheduleBoardMenu extends AbstractContainerMenu {
     public boolean isBellEnabled() { return blockEntity != null && blockEntity.isBellEnabled(); }
     public boolean isAutoAccept() { return blockEntity != null && blockEntity.isAutoAccept(); }
     public String getScheduleName() { return blockEntity != null ? blockEntity.getScheduleName() : "全天"; }
+
+    /** 洗碗下限阈值读（F-9262 GUI 行显示面——DataSlot 同步缓存/服务端附件现值，见构造器）。 */
+    public int getMinPlatesToWash() { return this.minPlatesSynced; }
 }

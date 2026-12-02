@@ -27,7 +27,9 @@ import org.spongepowered.asm.mixin.Unique;
  *
  * <p>语义镜像（与原方法逐段对照）：投料=canInsertDirtyPlates（:67 state==0）→从
  * IItemHandler 抽 dirty_plate ≤MAX 16（removeDirtyPlates :176-191 同款计数与上限）→
- * storedPlates=实抽数+setState(2,30)（:100 同值）；取料=canTakeCleanPlates（:71
+ * storedPlates=实抽数+setState(2,30)（:100 同值；写序口径=宿主 setState 原生块只写
+ * state/timer/两清臂+setChanged+sync〔:161-167 实证〕，storedPlates 由本镜像调用方
+ * 单独落账——F-9260 写序文书对齐）；取料=canTakeCleanPlates（:71
  * state==5∧storedPlates&gt;0）→CLEAN_PLATE 入 IItemHandler（insertItemStacked）。语义
  * 偏差一笔（对照原 takeCleanPlates :105-118「全取+溢出掉落」）：**容量内取+剩余留机**
  * ——取净盘臂先模拟容量，部分取时不 setState（留 CLEAR_READY 下拍续取）——防女仆

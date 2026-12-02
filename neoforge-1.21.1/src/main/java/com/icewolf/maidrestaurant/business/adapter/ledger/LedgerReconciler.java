@@ -1,6 +1,7 @@
 package com.icewolf.maidrestaurant.business.adapter.ledger;
 
 import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OrderTranslator;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcRestockCards;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcPairing;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcStorage;
@@ -266,6 +267,9 @@ public final class LedgerReconciler {
                 mrbVerbosePool(level, core, shopKey);
             }
             OtcRestockCards.precookAudit(level, core, machine, ledger);
+            // F-9263 重投臂（真机清偿批步骤 5b——同接缝单点四职纪律：600t 圈末「在架订单纸
+            // ×核心卡」差集复捕；异常隔离=本 try 既有 catch 圈级承接）
+            OrderTranslator.reinjectionAudit(level, machine, core, ledger);
         } catch (Throwable t) {
             // 错误必须响：巡检异常=圈级异常（毒块同族）——节流 ERROR 后本圈跳过（下圈重试）
             if (RuntimeState.get().shouldLog(shopKey + "|precook-audit-throw", level.getGameTime(), 1200)) {

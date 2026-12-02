@@ -2,16 +2,16 @@ package com.icewolf.maidrestaurant.business.adapter.behavior;
 
 import cn.breezeth.ordertocook.block.PlateShelfBlock;
 import cn.breezeth.ordertocook.block.ShelfBlock;
+import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.google.common.collect.ImmutableMap;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcStorage;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.api.IMaidStorage;
 import com.mastermarisa.maid_restaurant.core.storage.StorageRegistry;
-import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
 import com.mastermarisa.maid_restaurant.init.ModEntities;
 import com.mastermarisa.maid_restaurant.maid.behavior.base.MaidCheckRateTask;
-import com.mastermarisa.maid_restaurant.utils.ChefScheduler;
 import com.mastermarisa.maid_restaurant.utils.InvUtil;
 import com.mastermarisa.maid_restaurant.utils.MemoryUtil;
 import com.mastermarisa.maid_restaurant.utils.PosUtil;
@@ -66,8 +66,9 @@ import org.slf4j.LoggerFactory;
  * ChefScheduler.getStorageZone、StorageRegistry.tryGetAt（0.5.3 :25 实证）；
  * InvUtil.take(ServerLevel,BlockPos,IMaidStorage,IItemHandler,Ingredient,int)→boolean
  * 守恒三腿（extract→insertItemStacked 全背包→insert 回写料源→余量 ItemEntity 掉落，
- * 0.5.3 :244 实证——F-9135 取皮链换宿主单源）。货架发现=prepZone+storageZone 两区扫
- * （shortcut: 区外货架不发现，<何时升级>=施工定⑪ 定位链直迁批）。皮革源取料=IMaidStorage
+ * 0.5.3 :244 实证——F-9135 取皮链换宿主单源）。货架发现=绑店机工作圈扫（F-9221 zone
+ * 单源——OtcFaces.inWaiterZone 圈谓词，prepZone+storageZone 双区扫借用的单源替换；
+ * 区外货架不发现）。皮革源取料=IMaidStorage
  * 单源（OtcStorage 注册面，黑名单/能力掩码由注册面统一把关）。</p>
  *
  * <p>Neo 形态适配（forge 实形态差五笔，逐笔申报在 plan.reason）：①锁键=TARGET_POS
@@ -480,49 +481,27 @@ public class WaiterRestockTask extends MaidCheckRateTask {
     }
 
     /**
-     * 缺额货架发现：prepZone+storageZone 两区扫 ShelfBlock（papers&lt;满值）；两区均 null=
-     * no-chef-zone 节流 WARN（R1-fix T1/F-9221-b miss 分支信号半边——机制半边挂账
-     * WP12/施工定⑪）。
+     * 缺额货架发现：绑店机工作圈扫 ShelfBlock（papers&lt;满值；F-9221 zone 单源——
+     * {@link OtcFaces#inWaiterZone} 圈谓词，圆判据先于方块读=Collect 同性能腿；
+     * betweenClosed 可复用 MutableBlockPos——命中必 immutable()）；绑店机缺位=no-waiter-zone
+     * 节流 WARN（R1-fix T1/F-9221-b miss 分支信号半边保形——键文随绑店链面换装）。
      */
     @Nullable
     private BlockPos findDeficitShelf(ServerLevel level, EntityMaid maid) {
-        AbstractZone prep = ChefScheduler.getPrepZone(maid);
-        AbstractZone storage = ChefScheduler.getStorageZone(maid);
-        if (prep == null && storage == null) {
-            warnThrottled(level, maid, "no-chef-zone", "无厨师执照或工作区未设（prep/storage zone 均无），补货发现面为空（侍者惰性面已登记挂账——纯侍者需厨师执照提供工作区，同 DisposeOrderTask 口径）");
+        OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+        if (machine == null) {
+            warnThrottled(level, maid, "no-waiter-zone", "无侍者执照绑店或店未配对机（绑店→核心→配对机链未通——F-9221 单源替换 ChefScheduler 借用），补货发现面为空");
             return null;
         }
-        BlockPos best = scanZoneShelf(level, maid, prep, null, null);
-        double bestDist = best == null ? Double.MAX_VALUE : maid.blockPosition().distSqr(best);
-        if (storage != null) {
-            for (BlockPos pos : storage) {
-                if (!level.isLoaded(pos)) {
-                    continue;
-                }
-                BlockState state = level.getBlockState(pos);
-                IntegerProperty prop = papersProperty(state);
-                if (prop == null || state.getValue(prop) >= MAX_SHELF_PAPERS) {
-                    continue;
-                }
-                double d = maid.blockPosition().distSqr(pos);
-                if (d < bestDist) {
-                    bestDist = d;
-                    best = pos;
-                }
+        BlockPos center = machine.getBlockPos();
+        BlockPos best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (BlockPos pos : BlockPos.betweenClosed(
+                center.offset(-OtcFaces.WAITER_ZONE_RADIUS, -OtcFaces.WAITER_ZONE_VERTICAL, -OtcFaces.WAITER_ZONE_RADIUS),
+                center.offset(OtcFaces.WAITER_ZONE_RADIUS, OtcFaces.WAITER_ZONE_VERTICAL, OtcFaces.WAITER_ZONE_RADIUS))) {
+            if (!OtcFaces.inWaiterZone(center, pos)) {
+                continue;
             }
-        }
-        return best;
-    }
-
-    /** 单区缺额货架扫描（发现双区扫描的 prep 侧臂）。 */
-    @Nullable
-    private BlockPos scanZoneShelf(ServerLevel level, EntityMaid maid, @Nullable AbstractZone zone,
-                                   @Nullable BlockPos best, @Nullable Double bestDist) {
-        if (zone == null) {
-            return best;
-        }
-        double d0 = bestDist == null ? Double.MAX_VALUE : bestDist;
-        for (BlockPos pos : zone) {
             if (!level.isLoaded(pos)) {
                 continue;
             }
@@ -532,9 +511,9 @@ public class WaiterRestockTask extends MaidCheckRateTask {
                 continue;
             }
             double d = maid.blockPosition().distSqr(pos);
-            if (d < d0) {
-                d0 = d;
-                best = pos;
+            if (d < bestDist) {
+                bestDist = d;
+                best = pos.immutable();
             }
         }
         return best;
@@ -563,51 +542,29 @@ public class WaiterRestockTask extends MaidCheckRateTask {
     }
 
     /**
-     * 缺额餐盘架发现（R1-fix T2/F-9222 盘腿——镜像 findDeficitShelf：prepZone+storageZone
-     * 两区扫 PlateShelfBlock（PLATES&lt;满值）；两区均 null=no-chef-zone 节流 WARN）。
-     * T7/F-9248 收口 public static（Wash 侧共享消费锚——no-chef-zone 键族 taskUid 参数化，
+     * 缺额餐盘架发现（R1-fix T2/F-9222 盘腿——镜像 findDeficitShelf：绑店机工作圈扫
+     * PlateShelfBlock（PLATES&lt;满值）；F-9221 zone 单源——inWaiterZone 圈谓词；绑店机缺位=
+     * no-waiter-zone 节流 WARN）。
+     * T7/F-9248 收口 public static（Wash 侧共享消费锚——no-waiter-zone 键族 taskUid 参数化，
      * 同文案单源 R18 对齐=「同文案单源」宣称兑现：Wash/Restock 两侧各自持有同文案字符串
      * 的复制面消解，中性文案「缺额餐盘架发现面为空」两消费侧一致）。
      */
     @Nullable
     public static BlockPos findDeficitPlateShelf(ServerLevel level, EntityMaid maid, String taskUid) {
-        AbstractZone prep = ChefScheduler.getPrepZone(maid);
-        AbstractZone storage = ChefScheduler.getStorageZone(maid);
-        if (prep == null && storage == null) {
-            warnThrottledTask(level, maid, taskUid, "差事暂缓", "no-chef-zone", "无厨师执照或工作区未设（prep/storage zone 均无），缺额餐盘架发现面为空（侍者惰性面已登记挂账——纯侍者需厨师执照提供工作区）");
+        OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+        if (machine == null) {
+            warnThrottledTask(level, maid, taskUid, "差事暂缓", "no-waiter-zone", "无侍者执照绑店或店未配对机（绑店→核心→配对机链未通——F-9221 单源替换 ChefScheduler 借用），缺额餐盘架发现面为空");
             return null;
         }
-        BlockPos best = scanZonePlateShelf(level, maid, prep, null, null);
-        double bestDist = best == null ? Double.MAX_VALUE : maid.blockPosition().distSqr(best);
-        if (storage != null) {
-            for (BlockPos pos : storage) {
-                if (!level.isLoaded(pos)) {
-                    continue;
-                }
-                BlockState state = level.getBlockState(pos);
-                IntegerProperty prop = platesProperty(state);
-                if (prop == null || state.getValue(prop) >= MAX_SHELF_PLATES) {
-                    continue;
-                }
-                double d = maid.blockPosition().distSqr(pos);
-                if (d < bestDist) {
-                    bestDist = d;
-                    best = pos;
-                }
+        BlockPos center = machine.getBlockPos();
+        BlockPos best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (BlockPos pos : BlockPos.betweenClosed(
+                center.offset(-OtcFaces.WAITER_ZONE_RADIUS, -OtcFaces.WAITER_ZONE_VERTICAL, -OtcFaces.WAITER_ZONE_RADIUS),
+                center.offset(OtcFaces.WAITER_ZONE_RADIUS, OtcFaces.WAITER_ZONE_VERTICAL, OtcFaces.WAITER_ZONE_RADIUS))) {
+            if (!OtcFaces.inWaiterZone(center, pos)) {
+                continue;
             }
-        }
-        return best;
-    }
-
-    /** 单区缺额餐盘架扫描（盘腿发现双区扫描的 prep 侧臂——镜像 scanZoneShelf；T7/F-9248 static 化=findDeficitPlateShelf 共享 static 内部消费面）。 */
-    @Nullable
-    private static BlockPos scanZonePlateShelf(ServerLevel level, EntityMaid maid, @Nullable AbstractZone zone,
-                                        @Nullable BlockPos best, @Nullable Double bestDist) {
-        if (zone == null) {
-            return best;
-        }
-        double d0 = bestDist == null ? Double.MAX_VALUE : bestDist;
-        for (BlockPos pos : zone) {
             if (!level.isLoaded(pos)) {
                 continue;
             }
@@ -617,9 +574,9 @@ public class WaiterRestockTask extends MaidCheckRateTask {
                 continue;
             }
             double d = maid.blockPosition().distSqr(pos);
-            if (d < d0) {
-                d0 = d;
-                best = pos;
+            if (d < bestDist) {
+                bestDist = d;
+                best = pos.immutable();
             }
         }
         return best;
@@ -645,11 +602,17 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         Ingredient leather = Ingredient.of(Items.LEATHER);
         BlockPos best = null;
         double bestDist = Double.MAX_VALUE;
-        AbstractZone zone = ChefScheduler.getStorageZone(maid);
-        if (zone == null) {
+        OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+        if (machine == null) {
             return null;
         }
-        for (BlockPos pos : zone) {
+        BlockPos center = machine.getBlockPos();
+        for (BlockPos pos : BlockPos.betweenClosed(
+                center.offset(-OtcFaces.WAITER_ZONE_RADIUS, -OtcFaces.WAITER_ZONE_VERTICAL, -OtcFaces.WAITER_ZONE_RADIUS),
+                center.offset(OtcFaces.WAITER_ZONE_RADIUS, OtcFaces.WAITER_ZONE_VERTICAL, OtcFaces.WAITER_ZONE_RADIUS))) {
+            if (!OtcFaces.inWaiterZone(center, pos)) {
+                continue;
+            }
             if (!level.isLoaded(pos)) {
                 continue;
             }
@@ -660,7 +623,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             double d = maid.blockPosition().distSqr(pos);
             if (d < bestDist) {
                 bestDist = d;
-                best = pos;
+                best = pos.immutable();
             }
         }
         return best;
@@ -678,11 +641,17 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         Ingredient plate = Ingredient.of(BuiltInRegistries.ITEM.get(CLEAN_PLATE_ID));
         BlockPos best = null;
         double bestDist = Double.MAX_VALUE;
-        AbstractZone zone = ChefScheduler.getStorageZone(maid);
-        if (zone == null) {
+        OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+        if (machine == null) {
             return null;
         }
-        for (BlockPos pos : zone) {
+        BlockPos center = machine.getBlockPos();
+        for (BlockPos pos : BlockPos.betweenClosed(
+                center.offset(-OtcFaces.WAITER_ZONE_RADIUS, -OtcFaces.WAITER_ZONE_VERTICAL, -OtcFaces.WAITER_ZONE_RADIUS),
+                center.offset(OtcFaces.WAITER_ZONE_RADIUS, OtcFaces.WAITER_ZONE_VERTICAL, OtcFaces.WAITER_ZONE_RADIUS))) {
+            if (!OtcFaces.inWaiterZone(center, pos)) {
+                continue;
+            }
             if (!level.isLoaded(pos)) {
                 continue;
             }
@@ -693,7 +662,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             double d = maid.blockPosition().distSqr(pos);
             if (d < bestDist) {
                 bestDist = d;
-                best = pos;
+                best = pos.immutable();
             }
         }
         return best;

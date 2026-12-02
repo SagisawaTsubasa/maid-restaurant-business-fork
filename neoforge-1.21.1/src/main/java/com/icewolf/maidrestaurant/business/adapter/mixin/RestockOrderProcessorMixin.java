@@ -59,6 +59,29 @@ public abstract class RestockOrderProcessorMixin {
         }
     }
 
+    /**
+     * F-9263 复合卡逐菜展开（真机清偿批步骤 5b）：HEAD @Inject cancellable——fork 复合卡
+     * （{@link OtcRestockCards#isCompositeCard}）→ {@link OtcRestockCards#processCompositeCard}
+     * 逐子条目临时卡递归 INSTANCE.process（原版 deficit/inflight/batch≤64/containers 缓存
+     * 语义零复制——临时卡非复合=本注入零触碰走 vanilla；requestSource(parent#dish) 子单
+     * 派生不变）。返回值=任一子条目产请求（vanilla 返回值语义，core tick setChanged 面照常）。
+     * 护栏 catch(Throwable)+返回 false（观测面=捕获臂 WARN+TAIL 探针行——错误必须响）。
+     * R1：普通方法 HEAD（非构造器）；R7：本包=mixin 配置声明包整包禁区。
+     */
+    @Inject(method = "process(Lnet/minecraft/server/level/ServerLevel;Lcom/mastermarisa/maid_restaurant/data/restaurant/RestaurantKey;Lnet/minecraft/world/item/ItemStack;)Z",
+            at = @At("HEAD"), cancellable = true)
+    private void mrb$compositeExpand(ServerLevel level, RestaurantKey restaurant, ItemStack order,
+            CallbackInfoReturnable<Boolean> cir) {
+        try {
+            if (OtcRestockCards.isCompositeCard(order)) {
+                cir.setReturnValue(OtcRestockCards.processCompositeCard(level, restaurant, order));
+            }
+        } catch (Throwable t) {
+            MRB$LOGGER.error("[mrb] 复合卡展开异常拦截（返回 false=本拍无产请求，下轮槽重试）", t);
+            cir.setReturnValue(false);
+        }
+    }
+
     @Inject(method = "process(Lnet/minecraft/server/level/ServerLevel;Lcom/mastermarisa/maid_restaurant/data/restaurant/RestaurantKey;Lnet/minecraft/world/item/ItemStack;)Z",
             at = @At("TAIL"))
     private void mrb$probeLog(ServerLevel level, RestaurantKey restaurant, ItemStack order,

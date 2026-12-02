@@ -12,7 +12,6 @@ import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.init.ModEntities;
 import com.mastermarisa.maid_restaurant.maid.behavior.base.MaidCheckRateTask;
-import com.mastermarisa.maid_restaurant.utils.ChefScheduler;
 import com.mastermarisa.maid_restaurant.utils.InvUtil;
 import com.mastermarisa.maid_restaurant.utils.MemoryUtil;
 import com.mastermarisa.maid_restaurant.utils.PosUtil;
@@ -36,16 +35,16 @@ import org.slf4j.LoggerFactory;
  * 客吃完=FoodPlateBlockEntity 100t 吃毕动画（:65-83）转 plateStack=dirty_plate 脏盘态
  * ——本任务收走脏盘入女仆背包（背包缓冲=收盘线与洗碗线两线交接，wiki :519/:562）。
  *
- * <p>发现面=最近配对机（{@link OtcFaces#nearestPairedMachine}，未配对店返 null 常态零
- * WARN）为中心 16×±8 圆判据体扫 FoodPlateBlock 脏盘态（水平 16=T5/F-9246 归属卫生界
- * 收紧=OtcFaces.ATTRIBUTION_RADIUS_SQR 派生单源；圆判据 dx²+dz² 先于方块读=OTC
- * findEmptyChair :226-242 同形态 T3/F-9250 性能腿，垂直 ±8=:228-229 同值；
- * shortcut: 盘无归属标签，16 格=归属卫生界收紧非精确限店（<32 格双店仍可能互扫重叠）,
- * <何时升级>=施工定⑪ 店界/定位链批；区圈外脏盘不发现同挂⑪）。可收判据=
- * {@link #isCollectibleDirtyPlate} 谓词单源（T3/F-9250 收口——state.hasProperty(STAGE)∧
- * {@link FoodPlateBlock#isDirtyStage}（public static，:59 实证——(stage-1)%4==3 吃毕
- * 段）∧BE 非吃动画中∧plateStack=dirty_plate 五判据一体；幽灵盘〔脏盘态+空 BE 栈〕
- * 发现面落选=复选环断根）。</p>
+ * <p>发现面=绑店配对机（{@link OtcFaces#waiterPairedMachine}，F-9221 绑店链单源——
+ * 执照绑店→本店核心→锁定配对机；多店相邻防串店=绑店链语义）为中心 25×±9 圆判据体扫
+ * FoodPlateBlock 脏盘态（D-1 升圈——OTC 盘位生成全域水平 25=椅位圈 24 含边界+朝向邻格
+ * 1（getCustomerPlateDisplayPos=chairPos.relative(facing).above()，OTC 反编译 :1352）
+ * /垂直+9=椅位圈 ±8 上界+above；圆判据 dx²+dz² 先于方块读=T3/F-9250 性能腿保形）；
+ * 归属判据=盘位最近配对机==锚机（D-1——参照 forge WaiterCollectTask :274-278 形态，
+ * 多店紧邻防互收）。可收判据={@link #isCollectibleDirtyPlate} 谓词单源（T3/F-9250
+ * 收口——state.hasProperty(STAGE)∧{@link FoodPlateBlock#isDirtyStage}（public static，
+ * :59 实证——(stage-1)%4==3 吃毕段）∧BE 非吃动画中∧plateStack=dirty_plate 五判据
+ * 一体；幽灵盘〔脏盘态+空 BE 栈〕发现面落选=复选环断根）。</p>
  *
  * <p>动作面=镜像 OTC FoodPlateBlock.useWithoutItem 收取序（:113-157，fork 自写无
  * Player 通道——0.3 DishwashingBridge.collectDirtyPlate 的 FakePlayer 通道 V5 采纳账
@@ -59,19 +58,24 @@ import org.slf4j.LoggerFactory;
  * <p>形态=WaiterPlateTask 同模板：锁键=TARGET_POS VALUE_ABSENT（Neo 1.21.1 家规）；
  * 五覆写 catch(Throwable)+logGuard 护栏；排班闸=SCHED_AUTO_COLLECT「收盘」（数据面
  * WP10 已恢复默认开——本批落行为消费点；machine null=跳闸同 WaiterPlateTask 口径）；
- * 执照面前置=T6/F-9247（prep/storage zone 均无则收盘不启动——洗碗链入口与 Wash/Restock
- * 执照面同口径，脏盘留桌=显式残余非静默）。实例无状态（跨女仆共享安全）。音效腿省略=
- * 外观面（行为面等价，Restock 先例）。</p>
+ * 入口前置=F-9221 绑店链 gate（无执照/未绑店/店未配对机→收盘不启动——T6/F-9247
+ * ChefScheduler 厨师执照门借用的单源替换，纯侍者店结构性死锁根除；脏盘留桌=显式残余
+ * 非静默）。实例无状态（跨女仆共享安全）。音效腿省略=外观面（行为面等价，Restock 先例）。</p>
  */
 public class WaiterCollectTask extends MaidCheckRateTask {
 
     public static final String UID = "MrbCollect";
     private static final Logger LOGGER = LoggerFactory.getLogger("mrb/WaiterCollect");
     private static final long WARN_INTERVAL_TICKS = 200L;
-    /** 发现圈水平半径（T5/F-9246 归属卫生界收紧=OtcFaces.ATTRIBUTION_RADIUS_SQR 派生 16 格——禁复制字面量 R18 单源；OTC findEmptyChair :226 原 24 收紧）。 */
-    public static final int COLLECT_SCAN_RADIUS = (int) Math.sqrt(OtcFaces.ATTRIBUTION_RADIUS_SQR);
-    /** 发现圈垂直半径（同 :228-229 minY/maxY ±8 同值）。 */
-    public static final int COLLECT_SCAN_VERTICAL = 8;
+    /**
+     * 发现圈水平半径（D-1 收盘线覆盖完备升圈——OTC 盘位生成全域水平可达 25=椅位圈 24
+     * 含边界+朝向邻格 1（getCustomerPlateDisplayPos=chairPos.relative(facing).above()，
+     * OTC 反编译 :1352）；旧 16=T5/F-9246 归属卫生界收紧面退役——覆盖差=16-25 环带盘位
+     * 永久漏收（对拍 D-1），防串店由发现环归属判据承接）。
+     */
+    public static final int COLLECT_SCAN_RADIUS = 25;
+    /** 发现圈垂直半径（椅位圈 ±8 上界+盘位 above 1→+9，D-1 同源；下界 -9 宽一格无害）。 */
+    public static final int COLLECT_SCAN_VERTICAL = 9;
 
     private final float movementSpeed;
     private final double closeEnoughDistSqr;
@@ -94,18 +98,19 @@ public class WaiterCollectTask extends MaidCheckRateTask {
             if (!super.checkExtraStartConditions(level, maid)) {
                 return false;
             }
-            OrderMachineBlockEntity machine = OtcFaces.nearestPairedMachine(level, maid.blockPosition());
-            if (machine != null && !ScheduleBoardBlockEntity.isScheduleBoardEnabled(level,
+            // F-9221 绑店链 gate（无执照/未绑店/店未配对机——纯前置店=结构性常态，单源替换
+            // T6/F-9247 ChefScheduler 厨师执照门借用；真机 23:54-24:00 窗四差事 100+ 次
+            // 暂缓根因消除）。脏盘留桌=显式残余非静默。
+            OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+            if (machine == null) {
+                warnThrottled(level, maid, "no-waiter-zone", "无侍者执照绑店或店未配对机（绑店→核心→配对机链未通——F-9221 单源替换 ChefScheduler 借用），收盘不启动（脏盘留桌待玩家/有照侍者处理）");
+                return false;
+            }
+            if (!ScheduleBoardBlockEntity.isScheduleBoardEnabled(level,
                     machine.getBlockPos(), ScheduleBoardBlockEntity.SCHED_AUTO_COLLECT)) {
                 return false;
             }
-            // T6/F-9247 执照面前置（Wash findWasher/Restock find 族同口径——收盘是洗碗链入口，
-            // 洗碗链有执照面则入口同面；纯侍者收盘无洗碗出口=脏盘留桌，F-9221 同族挂账不清偿本体）
-            if (ChefScheduler.getPrepZone(maid) == null && ChefScheduler.getStorageZone(maid) == null) {
-                warnThrottled(level, maid, "no-chef-zone", "无厨师执照或工作区未设（prep/storage zone 均无），收盘不启动（纯侍者收盘无洗碗出口——F-9221 同族挂账，脏盘留桌待有执照侍者/玩家处理）");
-                return false;
-            }
-            return findDirtyPlate(level, maid) != null;
+            return findDirtyPlate(level, maid, machine) != null;
         } catch (Throwable t) {
             logGuard(level, "check", t);
             return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
@@ -115,7 +120,11 @@ public class WaiterCollectTask extends MaidCheckRateTask {
     @Override
     protected void start(ServerLevel level, EntityMaid maid, long gameTime) {
         try {
-            BlockPos target = findDirtyPlate(level, maid);
+            OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+            if (machine == null) {
+                return; // check 同拍绑店链已核——漂移瞬态臂零动作自愈
+            }
+            BlockPos target = findDirtyPlate(level, maid, machine);
             if (target == null) {
                 return;
             }
@@ -234,20 +243,17 @@ public class WaiterCollectTask extends MaidCheckRateTask {
     }
 
     /**
-     * 脏盘发现：最近配对机 16×±8 圆判据体扫（T5/F-9246 半径收紧+T3/F-9250 圆判据先于
-     * 方块读——OTC findEmptyChair :226-242 同形态省角区方块读；BlockPos.betweenClosed
-     * 产出可复用 MutableBlockPos——best 必 immutable()）；可收判据=
+     * 脏盘发现：绑店配对机为中心 25×±9 圆判据体扫（D-1 升圈——OTC 盘位生成全域，见常量
+     * 注；圆判据先于方块读=T3/F-9250 性能腿保形；BlockPos.betweenClosed 产出可复用
+     * MutableBlockPos——best 必 immutable()）；可收判据=
      * {@link #isCollectibleDirtyPlate} 谓词单源（幽灵盘不选=复选环发现面断根）；
-     * 无配对机=返 null（常态零 WARN）。
-     * shortcut: 逐格扫描=模板形态, <何时升级>=施工定⑪ 定位链批（zone/客位索引化或
-     * chunk getBlockEntities 遍历）。
+     * 归属判据=盘位最近配对机==锚机（D-1——多店紧邻防互收，参照 forge :274-278 形态；
+     * 候选集=脏盘稀有面，逐候选反查成本可接受）；machine 形参=check/start 闸同源传递
+     * （F-9221 绑店链单次解析复用）。
      */
     @Nullable
-    private BlockPos findDirtyPlate(ServerLevel level, EntityMaid maid) {
-        OrderMachineBlockEntity machine = OtcFaces.nearestPairedMachine(level, maid.blockPosition());
-        if (machine == null) {
-            return null;
-        }
+    private BlockPos findDirtyPlate(ServerLevel level, EntityMaid maid,
+            OrderMachineBlockEntity machine) {
         BlockPos center = machine.getBlockPos();
         BlockPos best = null;
         double bestDist = Double.MAX_VALUE;
@@ -257,13 +263,18 @@ public class WaiterCollectTask extends MaidCheckRateTask {
             int dx = pos.getX() - center.getX();
             int dz = pos.getZ() - center.getZ();
             if (dx * dx + dz * dz > COLLECT_SCAN_RADIUS * COLLECT_SCAN_RADIUS) {
-                continue; // 圆判据（T3/F-9250 性能腿——省角区 ~21% 方块读）
+                continue; // 圆判据（T3/F-9250 性能腿——省角区方块读）
             }
             if (!level.isLoaded(pos)) {
                 continue;
             }
             if (!isCollectibleDirtyPlate(level, pos)) {
                 continue; // T3/F-9250 谓词收口——幽灵盘不选，复选环发现面断根
+            }
+            // D-1 归属判据：盘位归属=距其最近配对机==锚机（多店紧邻防抢邻店盘）
+            OrderMachineBlockEntity nearest = OtcFaces.nearestPairedMachine(level, pos);
+            if (nearest == null || !nearest.getBlockPos().equals(center)) {
+                continue;
             }
             double d = maid.blockPosition().distSqr(pos);
             if (d < bestDist) {

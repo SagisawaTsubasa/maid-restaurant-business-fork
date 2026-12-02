@@ -9,10 +9,8 @@ import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntit
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
 import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
-import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
 import com.mastermarisa.maid_restaurant.init.ModEntities;
 import com.mastermarisa.maid_restaurant.maid.behavior.base.MaidCheckRateTask;
-import com.mastermarisa.maid_restaurant.utils.ChefScheduler;
 import com.mastermarisa.maid_restaurant.utils.MemoryUtil;
 import com.mastermarisa.maid_restaurant.utils.PosUtil;
 import javax.annotation.Nullable;
@@ -35,9 +33,9 @@ import org.slf4j.LoggerFactory;
  * 非 simulate 分支仅 tryPlateOrder(player) 消费）。
  *
  * <p>形态=前置白拿基类 {@link MaidCheckRateTask} 子类，挂载=TaskWaiter
- * {@code createBrainTasks} 注入（DS I-9）。操作台发现=prepZone 内扫
- * TakeoutBoxBlockEntity 且 simulate 判齐（shortcut: 仅 zone 内台，zone 外台不发现
- * ——施工定⑪ 同 ChefTakeOrderTask 口径）。装盘结果非 SUCCESS=节流 WARN 带状态名
+ * {@code createBrainTasks} 注入（DS I-9）。操作台发现=绑店机工作圈（F-9221 zone 单源
+ * ——机 pos 中心店界 16 格×±8 圈谓词 {@link OtcFaces#inWaiterZone}，ChefScheduler
+ * prepZone 借用单源替换）扫 TakeoutBoxBlockEntity 且 simulate 判齐。装盘结果非 SUCCESS=节流 WARN 带状态名
  * （MISSING_FOOD/MISSING_PLATE/OUTPUT_BLOCKED 等十态——错误必须响，禁静默）；
  * NO_ORDER=本拍无事属常态，不 WARN。实例无状态（跨女仆共享安全）。</p>
  *
@@ -75,15 +73,20 @@ public class WaiterPlateTask extends MaidCheckRateTask {
             if (!super.checkExtraStartConditions(level, maid)) {
                 return false;
             }
+            // F-9221 绑店链 gate（无执照/未绑店/店未配对机——单源替换 ChefScheduler prepZone
+            // 借用，纯侍者店暂缓根因消除；餐齐台留台待配对/绑店=显式残余非静默）
+            OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+            if (machine == null) {
+                warnThrottled(level, maid, "no-waiter-zone", "无侍者执照绑店或店未配对机（绑店→核心→配对机链未通——F-9221 单源替换 ChefScheduler 借用），装盘发现面为空（餐齐台不发现待配对/绑店）");
+                return false;
+            }
             // 排班分线闸（R1-fix T3/F-9224——GUI「装盘」键=SCHED_AUTO_PACKAGING 行为面对齐；
-            // 机 null=跳闸=无板默认全启用语义一致〔isScheduleBoardEnabled 无板=默认 true〕）
-            OrderMachineBlockEntity machine = OtcFaces.nearestPairedMachine(level, maid.blockPosition());
-            if (machine != null && !ScheduleBoardBlockEntity.isScheduleBoardEnabled(level,
+            // 锚=F-9221 绑店机）
+            if (!ScheduleBoardBlockEntity.isScheduleBoardEnabled(level,
                     machine.getBlockPos(), ScheduleBoardBlockEntity.SCHED_AUTO_PACKAGING)) {
                 return false;
             }
-            // shortcut: 装盘闸锚=最近配对机（操作台无机引用），<何时升级>=施工定⑪ 定位链落地批改按台溯机
-            return findPlateCounter(level, maid) != null;
+            return findPlateCounter(level, maid, machine) != null;
         } catch (Throwable t) {
             logGuard(level, "check", t);
             return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
@@ -93,7 +96,11 @@ public class WaiterPlateTask extends MaidCheckRateTask {
     @Override
     protected void start(ServerLevel level, EntityMaid maid, long gameTime) {
         try {
-            BlockPos counterPos = findPlateCounter(level, maid);
+            OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+            if (machine == null) {
+                return; // check 同拍绑店链已核——漂移瞬态臂零动作自愈
+            }
+            BlockPos counterPos = findPlateCounter(level, maid, machine);
             if (counterPos == null) {
                 return;
             }
@@ -181,18 +188,20 @@ public class WaiterPlateTask extends MaidCheckRateTask {
     }
 
     /**
-     * 判齐台发现：prepZone 内扫 TakeoutBox 且 simulate=true 成功（餐齐官方语义）；
-     * zone null=no-chef-zone 节流 WARN（R1-fix T1/F-9221-a miss 分支信号半边——机制半边
-     * 挂账 WP12/施工定⑪）。
+     * 判齐台发现：绑店机工作圈扫 TakeoutBox 且 simulate=true 成功（餐齐官方语义；圈谓词=
+     * {@link OtcFaces#inWaiterZone} 单源 R18，圆判据先于方块读=Collect 同性能腿；
+     * betweenClosed 产出可复用 MutableBlockPos——命中必 immutable()）。
      */
     @Nullable
-    private BlockPos findPlateCounter(ServerLevel level, EntityMaid maid) {
-        AbstractZone zone = ChefScheduler.getPrepZone(maid);
-        if (zone == null) {
-            warnThrottled(level, maid, "no-chef-zone", "无厨师执照或工作区未设（prep zone 无），装盘发现面为空（侍者惰性面已登记挂账——纯侍者需厨师执照提供工作区，同 DisposeOrderTask 口径）");
-            return null;
-        }
-        for (BlockPos pos : zone) {
+    private BlockPos findPlateCounter(ServerLevel level, EntityMaid maid,
+            OrderMachineBlockEntity machine) {
+        BlockPos center = machine.getBlockPos();
+        for (BlockPos pos : BlockPos.betweenClosed(
+                center.offset(-OtcFaces.WAITER_ZONE_RADIUS, -OtcFaces.WAITER_ZONE_VERTICAL, -OtcFaces.WAITER_ZONE_RADIUS),
+                center.offset(OtcFaces.WAITER_ZONE_RADIUS, OtcFaces.WAITER_ZONE_VERTICAL, OtcFaces.WAITER_ZONE_RADIUS))) {
+            if (!OtcFaces.inWaiterZone(center, pos)) {
+                continue; // 圈谓词（圆判据先于方块读——省角区）
+            }
             if (!level.isLoaded(pos)) {
                 continue;
             }
@@ -208,7 +217,7 @@ public class WaiterPlateTask extends MaidCheckRateTask {
                         pos.toShortString(), result.status());
             }
             if (result.success()) {
-                return pos;
+                return pos.immutable();
             }
         }
         return null;

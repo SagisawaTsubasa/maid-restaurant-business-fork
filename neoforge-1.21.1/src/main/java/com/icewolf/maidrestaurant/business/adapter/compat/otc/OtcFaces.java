@@ -2,8 +2,11 @@ package com.icewolf.maidrestaurant.business.adapter.compat.otc;
 
 import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
 import cn.breezeth.ordertocook.block.entity.RefrigeratorBlockEntity;
+import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity;
+import com.mastermarisa.maid_restaurant.data.restaurant.RestaurantKey;
+import com.mastermarisa.maid_restaurant.utils.WaiterScheduler;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,6 +51,15 @@ public final class OtcFaces {
      * 超距配对机诊断扫描读界比较——禁复制常量 R18 单源，钉OtcFaces-RADIUS 锚已随批机械重锚）。
      */
     public static final int ATTRIBUTION_RADIUS_SQR = 16 * 16;
+
+    /**
+     * 侍者工作圈水平半径（F-9221 店界=机范围 16 格——{@link #ATTRIBUTION_RADIUS_SQR}
+     * 平方根派生，禁复制字面量 R18；语义=打单机范围即 zone，2026-12-03 用户裁）。
+     */
+    public static final int WAITER_ZONE_RADIUS = (int) Math.sqrt(ATTRIBUTION_RADIUS_SQR);
+
+    /** 侍者工作圈垂直半径（OTC findEmptyChair :228-229 minY/maxY ±8 同值）。 */
+    public static final int WAITER_ZONE_VERTICAL = 8;
 
     /** 冰箱双库存反射字段缓存（单点探针——漂移 WARN 节流后返回 null 禁静默装空账）。 */
     private static volatile Field fridgeUpper;
@@ -225,6 +237,58 @@ public final class OtcFaces {
             }
         }
         return best;
+    }
+
+    /**
+     * 侍者工作圈谓词单源（F-9221——机 pos 中心店界 16 格±8 圈：水平圆判据
+     * dx²+dz²≤ATTRIBUTION_RADIUS_SQR+垂直 |dy|≤WAITER_ZONE_VERTICAL；消费点禁展开
+     * 判据表达式复制 R18——五侍者任务面扫描环共用）。
+     */
+    public static boolean inWaiterZone(BlockPos center, BlockPos pos) {
+        int dx = pos.getX() - center.getX();
+        int dz = pos.getZ() - center.getZ();
+        return dx * dx + dz * dz <= ATTRIBUTION_RADIUS_SQR
+                && Math.abs(pos.getY() - center.getY()) <= WAITER_ZONE_VERTICAL;
+    }
+
+    /**
+     * 侍者 zone 解析单源（F-9221 修法链——执照绑店→本店核心→锁定配对机，2026-12-03
+     * 用户裁「侍者 zone=绑定的餐厅→餐厅核心绑定的 OTC 打单机→打单机的范围就是 zone」）：
+     * {@link WaiterScheduler#getRestaurantKey} 执照面（0.5.3 反编译 :17-25 实证）→在册机
+     * 枚举（RuntimeState.machinePositionsIn）→wingCoreOf 反查核心→核心店 uuid 比对执照
+     * key（RestaurantKey record uuid=identity——前置 CookingRequestBus.claim 同键语义）→
+     * isLockedPairing 锁定判据（WP9-fix T-A 谓词单源）。多店相邻防串店=绑店链取机
+     * （nearestPairedMachine 位置最近过渡裁决的 F-9221 精化，真机验证增补③）。陈旧自报
+     * 就地删=nearestPairedMachine 同族职责（心跳回填自愈 R18 配对）。无执照/未绑店/店未
+     * 配对机=null（纯前置店/配对窗常态——消费面自留暂缓观测面，本面零 WARN）。
+     */
+    @Nullable
+    public static OrderMachineBlockEntity waiterPairedMachine(ServerLevel level, EntityMaid maid) {
+        RestaurantKey boundKey = WaiterScheduler.getRestaurantKey(maid);
+        if (boundKey == null) {
+            return null;
+        }
+        String dimension = level.dimension().location().toString();
+        for (Long machinePosLong : RuntimeState.get().machinePositionsIn(dimension)) {
+            BlockPos machinePos = BlockPos.of(machinePosLong);
+            if (!level.isLoaded(machinePos)) {
+                continue;
+            }
+            if (!(level.getBlockEntity(machinePos) instanceof OrderMachineBlockEntity machine)) {
+                RuntimeState.get().removeMachine(dimension, machinePosLong);
+                continue;
+            }
+            RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machinePos);
+            if (!OtcPairing.isLockedPairing(core, machinePos)) {
+                continue;
+            }
+            RestaurantKey coreKey = core.getRestaurant();
+            if (coreKey == null || coreKey.isEmpty() || !coreKey.uuid().equals(boundKey.uuid())) {
+                continue; // 非本店（多店相邻防串店判据——F-9221 绑店链语义）
+            }
+            return machine;
+        }
+        return null;
     }
 
     /**

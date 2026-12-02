@@ -1,5 +1,6 @@
 package com.icewolf.maidrestaurant.business.adapter.mixin;
 
+import cn.breezeth.ordertocook.api.MenuFoodCompatApi;
 import com.mastermarisa.maid_restaurant.item.CookingGuideItem;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -10,7 +11,9 @@ import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcRestockCards;
 
 /**
@@ -53,5 +56,30 @@ public abstract class BoardScreenMixin {
             MRB$LOGGER.error("[mrb] 立牌成品渲染替换异常拦截（降级=原样渲染）", t);
         }
         graphics.renderItem(stack, x, y);
+    }
+
+    /**
+     * F-9261 立牌营养屏修（2026-12-03 真机清偿批步骤 2——客户端渲染面补兼容 API 通道）：
+     * 宿主=OTC {@code BoardScreen#nutritionOf(ItemStack)I}（1.3.6 反编译 :296-302 private
+     * ——只查 ConfigManager 自定义营养+原版 FOOD 组件，指南栈/兼容食物恒 0=真机屏显 0
+     * 根因）。HEAD @Inject cancellable 整体路由 {@link MenuFoodCompatApi#resolve}
+     * {@code (stack, Purpose.MENU).nutrition()}（1.3.6 反编译语义=custom config→规则链
+     * →FOOD 组件→deny 0，Result.nutrition 恒 clamp ≥0——覆盖原生判定全序+规则链增量；
+     * OtcBoardBridge cooking_guide 规则=指南→成品菜营养 ALLOW 面），单锚覆盖三消费点
+     * （renderNutritionCounts :260/renderLabels 总计 :277-278）。服务端判定面
+     * （BoardBlockEntity.nutritionOf=resolve(MENU) :169/:228-229）本就通=两端同源。
+     * 护栏 try/catch 降级=不取消放行宿主原生逻辑（错误必须响：节流靠 Mixin 少量调用
+     * 面+仅 GUI 渲染路径）；R1：普通私有方法 HEAD（非构造器）；R7：本包=mixin 配置
+     * 声明包整包禁区。
+     */
+    @Inject(method = "nutritionOf(Lnet/minecraft/world/item/ItemStack;)I",
+            at = @At("HEAD"), cancellable = true)
+    private void mrb$nutritionViaCompat(ItemStack stack, CallbackInfoReturnable<Integer> cir) {
+        try {
+            cir.setReturnValue(MenuFoodCompatApi.resolve(stack,
+                    MenuFoodCompatApi.Purpose.MENU).nutrition());
+        } catch (Throwable t) {
+            MRB$LOGGER.error("[mrb] 立牌营养渲染兼容路由异常拦截（降级=原生 nutritionOf 逻辑）", t);
+        }
     }
 }

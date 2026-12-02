@@ -3,6 +3,7 @@ package com.icewolf.maidrestaurant.business.adapter.compat.otc;
 import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
 import cn.breezeth.ordertocook.block.entity.TakeoutBoxBlockEntity;
 import cn.breezeth.ordertocook.item.OrderItem;
+import com.icewolf.maidrestaurant.business.adapter.block.OrderClipBlockEntity;
 import cn.breezeth.ordertocook.util.DataCompat;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
@@ -13,16 +14,20 @@ import com.icewolf.maidrestaurant.business.domain.ledger.ShopLedger;
 import com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity;
 import com.mastermarisa.maid_restaurant.utils.ItemData;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -152,9 +157,9 @@ public final class OrderTranslator {
      * captureAtCounter→setChanged。entryGuard 键共用=F-9200 既有防双计面键面单源保持；
      * WARN/INFO 分句归两消费侧（R26）；行为等价申报=Chef 两调用点（start/stop 到点臂）
      * 改调共享核心零语义变化（过期闸从 NBT 版换栈面版——peek 载体恒 OTC 纸=类型闸恒真
-     * 等价）。挂单夹去向不接线（shortcut: 夹去向未接线沿 ChefTakeOrderTask 既有先例,
-     * <何时升级>=挂单夹接线批⑯清偿——wiki :559 三去向 fork 既有先例只实现放台；
-     * 打单机=纯生产订单不收纸=用户域规则，本核心落位面仅操作台〔instanceof
+     * 等价）。第三去向「夹挂单夹」=D-4 接线（真机清偿批——{@link #placePaperAtClip}
+     * 迎宾臂②台满回落臂；厨师线落台不接夹=域语义〔接单落台=入池前置，forge R1 判断书
+     * §九-1 同裁〕；打单机=纯生产订单不收纸=用户域规则，本核心落位面仅操作台〔instanceof
      * TakeoutBoxBlockEntity 结构自证〕）。
      */
     public static CounterPlaceResult placePaperAtCounter(ServerLevel level, EntityMaid maid,
@@ -180,6 +185,41 @@ public final class OrderTranslator {
                 () -> captureAtCounter(level, counterPos));
         counter.setChanged();
         return CounterPlaceResult.SUCCESS;
+    }
+
+    /**
+     * 挂单夹落纸单源（D-4 第三去向——wiki :559 三去向补全，真机清偿批步骤 4）：夹缺/夹
+     * 满=false（发现面已核空位——竞态臂）；过期纸=false 留包交 DisposeOrder（
+     * placePaperAtCounter 同口径）；序=提取先于存入（storeOne 失败=纸回包守恒 R13——
+     * 同拍回插无损耗窗，回插残量=背包满 popResource 落脚边可见）；storeOne 自带
+     * captureAtClip 捕获路③（OrderClipBlockEntity 契约②③⑤=true 面——未配对店存入照行、
+     * 坏纸 WARN 留痕为既有知情边界 F-8282 残余）。
+     */
+    public static boolean placePaperAtClip(ServerLevel level, EntityMaid maid, BlockPos clipPos) {
+        if (!(level.getBlockEntity(clipPos) instanceof OrderClipBlockEntity clip) || !clip.isEmpty()) {
+            return false;
+        }
+        ItemStack carried = peekCarriedPaper(maid);
+        if (isOtcPaperExpired(carried, level.getGameTime())) {
+            return false; // 过期纸留包交 DisposeOrder 处置（落台同口径，禁落夹禁掉地）
+        }
+        ItemStack paper = extractCarriedPaper(maid);
+        if (paper.isEmpty()) {
+            return false; // 竞态截胡——零动作
+        }
+        if (clip.storeOne(paper)) {
+            LOGGER.info("[mrb] 迎宾落夹：clip={}", clipPos.toShortString());
+            return true;
+        }
+        // 契约①④失败（夹满竞态/捕获链异常）——纸回包守恒（R13）
+        IItemHandler inv = maid.getAvailableInv(false);
+        ItemStack left = ItemHandlerHelper.insertItemStacked(inv, paper, false);
+        if (!left.isEmpty()) {
+            Block.popResource(level, maid.blockPosition(), left);
+            warnThrottled(level, clipPos.asLong(), "clip-refund-drop",
+                    "落夹失败且回包失败（背包满掉落脚边——待玩家捡拾）：clip={}", clipPos.toShortString());
+        }
+        return false;
     }
 
     /** 持纸判定单源（T1/F-9242 收编——ChefTakeOrderTask 迁入；判据=isOtcOrderPaper 判据单源 R18，「OrderItem instanceof」第三处复制消解）。 */
@@ -301,52 +341,110 @@ public final class OrderTranslator {
         int built = 0;
         List<String> noGuide = new ArrayList<>();
         var inventory = core.getInventory();
-        for (Map.Entry<String, Integer> food : foods.entrySet()) {
-            if (food.getValue() <= 0) {
-                continue;
-            }
-            UUID childId = OtcRestockCards.deriveChildId(orderId, multi, food.getKey());
-            // 幂等臂：同子单卡已在核心槽→夹→台搬运只刷执行位（B 方案 exec 刷新等价承载）
-            int existing = -1;
-            for (int i = 0; i < inventory.getSlots(); i++) {
-                ItemStack card = inventory.getStackInSlot(i);
-                if (OtcRestockCards.isForkCard(card)
-                        && childId.equals(OtcRestockCards.childIdOf(card))) {
-                    existing = i;
-                    break;
-                }
-            }
-            if (existing >= 0) {
-                ItemStack card = inventory.getStackInSlot(existing);
-                if (OtcRestockCards.hasExec(card) && OtcRestockCards.execOf(card) == execPosLong) {
-                    // 同执行位同子单=完全幂等（捕获路②双触发零动作臂——verbose 返回观测）
-                    verboseLog(level, execPosLong, "capture-idempotent",
-                            "同执行位同子单完全幂等零动作：parent={} 子单={}", orderId, childId);
+        if (!multi) {
+            // —— 单菜路径（WP10 原形保形：vanilla process 原生承载——钉CAPTURE-* 锚面）——
+            for (Map.Entry<String, Integer> food : foods.entrySet()) {
+                if (food.getValue() <= 0) {
                     continue;
                 }
-                CompoundTag tag = ItemData.get(card);
-                tag.putLong(OtcRestockCards.TAG_EXEC, execPosLong);
-                ItemData.save(card, tag);
-                core.setChanged();
-                LOGGER.info("[mrb] 补货卡执行位刷新（夹→台搬运幂等不重建）：parent={} 子单={} exec={}",
-                        orderId, childId, execPosLong);
-                changed = true;
-                continue;
+                UUID childId = OtcRestockCards.deriveChildId(orderId, multi, food.getKey());
+                // 幂等臂：同子单卡已在核心槽→夹→台搬运只刷执行位（B 方案 exec 刷新等价承载）
+                int existing = -1;
+                for (int i = 0; i < inventory.getSlots(); i++) {
+                    ItemStack card = inventory.getStackInSlot(i);
+                    if (OtcRestockCards.isForkCard(card)
+                            && childId.equals(OtcRestockCards.childIdOf(card))) {
+                        existing = i;
+                        break;
+                    }
+                }
+                if (existing >= 0) {
+                    ItemStack card = inventory.getStackInSlot(existing);
+                    if (OtcRestockCards.hasExec(card) && OtcRestockCards.execOf(card) == execPosLong) {
+                        // 同执行位同子单=完全幂等（捕获路②双触发零动作臂——verbose 返回观测）
+                        verboseLog(level, execPosLong, "capture-idempotent",
+                                "同执行位同子单完全幂等零动作：parent={} 子单={}", orderId, childId);
+                        continue;
+                    }
+                    CompoundTag tag = ItemData.get(card);
+                    tag.putLong(OtcRestockCards.TAG_EXEC, execPosLong);
+                    ItemData.save(card, tag);
+                    core.setChanged();
+                    LOGGER.info("[mrb] 补货卡执行位刷新（夹→台搬运幂等不重建）：parent={} 子单={} exec={}",
+                            orderId, childId, execPosLong);
+                    changed = true;
+                    continue;
+                }
+                ItemStack guide = OtcBoardBridge.findGuideForDish(level, machine, food.getKey());
+                if (guide == null) {
+                    noGuide.add(food.getKey());
+                    continue;
+                }
+                ItemStack card = OtcRestockCards.buildOtcCard(childId, orderId, execPosLong, guide,
+                        counterPosLongs, food.getValue());
+                if (card == null) {
+                    noGuide.add(food.getKey());
+                    continue;
+                }
+                if (OtcRestockCards.insertCard(level, core, card)) {
+                    built++;
+                    changed = true;
+                }
             }
-            ItemStack guide = OtcBoardBridge.findGuideForDish(level, machine, food.getKey());
-            if (guide == null) {
-                noGuide.add(food.getKey());
-                continue;
+        } else {
+            // —— F-9263 复合路径（多菜=一单一卡解核心槽容量墙：例 9 菜 9 子格占 1 槽，
+            // 12 槽=12 并发单；展开=RestockOrderProcessorMixin HEAD detour 逐子条目临时卡
+            // 递归 INSTANCE.process 原版语义）——
+            // covered 盘点：本店核心内同父单 fork 卡（复合卡子条目∪旧单菜卡过渡共存读面
+            // ——旧档单菜卡自然退休前照常计数，撤卡两形态通吃 withdrawCardsForParent）
+            Set<String> covered = new HashSet<>();
+            ItemStack composite = null;
+            for (int i = 0; i < inventory.getSlots(); i++) {
+                ItemStack card = inventory.getStackInSlot(i);
+                if (!OtcRestockCards.isForkCard(card)
+                        || !orderId.equals(OtcRestockCards.parentOf(card))) {
+                    continue;
+                }
+                if (OtcRestockCards.isCompositeCard(card)) {
+                    composite = card;
+                    covered.addAll(OtcRestockCards.compositeDishesOf(card));
+                } else {
+                    String dishId = OtcRestockCards.cardTargetId(card);
+                    if (dishId != null) {
+                        covered.add(dishId);
+                    }
+                }
             }
-            ItemStack card = OtcRestockCards.buildOtcCard(childId, orderId, execPosLong, guide,
-                    counterPosLongs, food.getValue());
-            if (card == null) {
-                noGuide.add(food.getKey());
-                continue;
+            // missing 差集→子条目集（指南=立牌桥查表；无指南菜=既有 noGuide 拒绝臂观测）
+            List<OtcRestockCards.SubEntry> missing = new ArrayList<>();
+            for (Map.Entry<String, Integer> food : foods.entrySet()) {
+                if (food.getValue() <= 0 || covered.contains(food.getKey())) {
+                    continue;
+                }
+                ItemStack guide = OtcBoardBridge.findGuideForDish(level, machine, food.getKey());
+                if (guide == null) {
+                    noGuide.add(food.getKey());
+                    continue;
+                }
+                missing.add(new OtcRestockCards.SubEntry(guide, food.getValue()));
             }
-            if (OtcRestockCards.insertCard(level, core, card)) {
-                built++;
-                changed = true;
+            if (!missing.isEmpty()) {
+                boolean ok;
+                if (composite != null) {
+                    ok = OtcRestockCards.extendCompositeCard(core, composite, missing);
+                    if (ok) {
+                        LOGGER.info("[mrb] 复合卡扩展（复捕/重投缺菜追加）：parent={} +{}菜 exec={}",
+                                orderId, missing.size(), execPosLong);
+                    }
+                } else {
+                    ItemStack card = OtcRestockCards.buildCompositeOtcCard(orderId, execPosLong,
+                            counterPosLongs, missing);
+                    ok = card != null && OtcRestockCards.insertCard(level, core, card);
+                    if (ok) {
+                        built++;
+                    }
+                }
+                changed = ok || changed;
             }
         }
         if (!noGuide.isEmpty()) {
@@ -360,6 +458,31 @@ public final class OrderTranslator {
                     orderId, foods, built, execPosLong);
         }
         return changed;
+    }
+
+    // ============ 重投臂（F-9263——巡检圈扫「在架订单纸×核心卡」差集复捕）============
+
+    /**
+     * 补货卡重投巡检（F-9263 重投臂——LedgerReconciler.runPrecookAudit 接缝调入，600t 圈
+     * 末单点四职纪律禁另开 tick 钩）：台账操作台位扫在架 OTC 纸（OrderId 非空）→captureExec
+     * 复捕（幂等臂天然承载差集：已覆盖子单=零重建/缺菜=复合卡扩展或新构一张；核心槽满=
+     * insertCard 让位/滞留臂既有语义承接=「查空格」，滞留 WARN 下圈重投）。非纸/纸面字段
+     * 缺失/跨维/未配对店=captureExec 既有观测面与零动作臂承接（本面零新 WARN）。
+     */
+    public static void reinjectionAudit(ServerLevel level, OrderMachineBlockEntity machine,
+            RestaurantCoreBlockEntity core, ShopLedger ledger) {
+        List<Long> counterPosLongs = ledger.positionsOfKind(
+                OtcStorage.ShopBlockKind.COUNTERTOP.ledgerKey());
+        for (Long posLong : counterPosLongs) {
+            BlockPos counterPos = BlockPos.of(posLong);
+            if (!level.isLoaded(counterPos)) {
+                continue; // F-7977 纯查询闸
+            }
+            if (!(level.getBlockEntity(counterPos) instanceof TakeoutBoxBlockEntity counter)) {
+                continue; // 台漂移——600t 扫描校对面既有纠正链承接
+            }
+            captureExec(level, counter.getItems().get(0), posLong);
+        }
     }
 
     // ============ 撤卡锚（PACKED=withdrawForEvent；COMPLETED/EXPIRED=动作单源内联 withdrawForMachine）============

@@ -7,11 +7,11 @@ import com.google.common.collect.ImmutableMap;
 import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntity;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.MrbDishwasherExt;
+import com.icewolf.maidrestaurant.business.adapter.registry.ModAttachments;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
-import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
+import com.icewolf.maidrestaurant.business.domain.ShopRules;
 import com.mastermarisa.maid_restaurant.init.ModEntities;
 import com.mastermarisa.maid_restaurant.maid.behavior.base.MaidCheckRateTask;
-import com.mastermarisa.maid_restaurant.utils.ChefScheduler;
 import com.mastermarisa.maid_restaurant.utils.MemoryUtil;
 import com.mastermarisa.maid_restaurant.utils.PosUtil;
 import javax.annotation.Nullable;
@@ -36,7 +36,8 @@ import org.slf4j.LoggerFactory;
  * 侍者·洗碗（fork 新增线，wiki :519「洗碗线（背包脏盘≥下限→塞洗碗机→机洗等待→取净盘
  * →归餐盘架）」——0.3 双行为结构之洗碗侧 V5 形态；WP12 主题②洗碗链新写，Neo 基准线）。
  *
- * <p>五段承载（对照 wiki :519 逐段）：①触发=背包脏盘≥{@link #WASH_MIN_PLATES}
+ * <p>五段承载（对照 wiki :519 逐段）：①触发=背包脏盘≥洗碗下限阈值（D-2/F-9262——打单机
+ * 附件 {@link ShopRules} 现值，无板缺省臂同值）
  * ②塞洗碗机=DishwasherBlockEntityMixin fork 口投料（BE 五段机内部自驱——机洗段 OTC
  * 原生自动化 DIRTY_IN 30t→WASHING 40/80t→CLEAR_OUT 24t，fork 零介入零轮询等待）
  * ③取净盘=fork 口取料（canTakeCleanPlates=state==5∧有盘判定天然承载「机洗等待」）
@@ -48,13 +49,12 @@ import org.slf4j.LoggerFactory;
  * check 天然续走投料臂）；脏盘≥阈值→走机投料。0.3 TaskManager 断点续做/认领放行面
  * 不迁移（V5 行为任务打断=stop，下一拍 check 相位机天然重启——认领制已退役零对应面）。</p>
  *
- * <p>阈值=3（0.3 排班表默认值同源——forge GameplayConfig :43「排班表默认3、UI 上限10」
- * 实证；shortcut: V5 编辑面=两阈值编辑视图批〔排班表 GUI 阈值区已裁形——
- * ScheduleBoardScreen :18-19 裁形注〕，<何时升级>=编辑视图批接打单机附件阈值数据）。
- * 发现面=prepZone+storageZone 双区扫（洗碗机/餐盘架=厨房设施在 zone 内——同
- * WaiterRestockTask 口径；shortcut: 区外洗碗机不发现，<何时升级>=施工定⑪ 定位链批）。
- * 排班闸=SCHED_AUTO_WASH「洗碗」（数据面 WP10 已恢复默认开——本批落行为消费点；
- * machine null=跳闸同 WaiterPlateTask 口径）。</p>
+ * <p>阈值=D-2/F-9262 打单机附件现值（排班表 GUI 阈值行编辑视图=同批落位；无板缺省
+ * {@link ShopRules#DEFAULT_MIN_PLATES_TO_WASH}=forge GameplayConfig :43 同源）。
+ * 发现面=绑店机工作圈扫（F-9221 zone 单源——{@link OtcFaces#inWaiterZone} 圈谓词，
+ * prepZone+storageZone 双区扫借用的单源替换；区外洗碗机不发现）。排班闸=SCHED_AUTO_WASH
+ * 「洗碗」（数据面 WP10 已恢复默认开；D-5 显式配对门=机缺位→false，参照 forge
+ * WaiterWashTask :108-110 形态——供链传导防御面）。</p>
  *
  * <p>投取动作={@link MrbDishwasherExt} 接口 cast（DishwasherBlockEntityMixin fork 口
  * ——interface 注入通道：BE 宿主实例即接口实现，调用点 instanceof pattern 编译期
@@ -71,8 +71,6 @@ public class WaiterWashTask extends MaidCheckRateTask {
     public static final String UID = "MrbWash";
     private static final Logger LOGGER = LoggerFactory.getLogger("mrb/WaiterWash");
     private static final long WARN_INTERVAL_TICKS = 200L;
-    /** 洗碗触发阈值（0.3 排班表默认值同源——GameplayConfig :43「排班表默认3」实证）。 */
-    public static final int WASH_MIN_PLATES = 3;
     /** 脏盘注册键（OTC ModItems :66 dirty_plate 注册名实证）。 */
     public static final ResourceLocation DIRTY_PLATE_ID = ResourceLocation.fromNamespaceAndPath("ordertocook", "dirty_plate");
 
@@ -97,8 +95,12 @@ public class WaiterWashTask extends MaidCheckRateTask {
             if (!super.checkExtraStartConditions(level, maid)) {
                 return false;
             }
-            OrderMachineBlockEntity machine = OtcFaces.nearestPairedMachine(level, maid.blockPosition());
-            if (machine != null && !ScheduleBoardBlockEntity.isScheduleBoardEnabled(level,
+            OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+            if (machine == null) {
+                // D-5 显式配对门（forge :108-110 形态——防上游腿闸放宽后供链失守；纯前置店零动作）
+                return false;
+            }
+            if (!ScheduleBoardBlockEntity.isScheduleBoardEnabled(level,
                     machine.getBlockPos(), ScheduleBoardBlockEntity.SCHED_AUTO_WASH)) {
                 return false;
             }
@@ -134,8 +136,9 @@ public class WaiterWashTask extends MaidCheckRateTask {
      * 入包）无交集，R1 判断书 T3-3a 草图缺陷修正〕→最近 READY 机（腾机优先于投料——堵机
      * 自解镜像 0.3 fork10⑤；绕阈值同 0.3 fork10⑥净盘发现腿）。R4-fix/F-9237 可执行目标
      * 判据+T3/F-9244 谓词收紧：臂谓词与 arrive 可动作集逐项相等（常态）；washer-no-capacity
-     * 节流 WARN=臂②判据 false 而 READY 机在场（真堵/待腾包态——有脏盘下探臂③投脏盘腾包、
-     * 持净盘走臂①归架腾位后自愈，观测面恢复=R1 T3-3a 响面设计原意）；③脏盘≥阈值→
+     * 节流 WARN=臂②判据 false 而 READY 机在场（真堵/待腾包态——有脏盘达洗碗下限下探臂③
+     * 投脏盘腾包、持净盘且有缺额餐盘架走臂①归架腾位后自愈，观测面恢复=R1 T3-3a 响面
+     * 设计原意）；③脏盘≥阈值→
      * 最近 IDLE 机（投料触发）；全无=null（零动作）。到点漂移=内容闸零动作自愈（F-9231
      * 同族；竞态半边由既有零动作自愈+行为重启承载，如实申报）。
      */
@@ -151,15 +154,28 @@ public class WaiterWashTask extends MaidCheckRateTask {
         if (canReceiveCleanPlate(maid)) {
             washerReady = findWasher(level, maid, true);
         } else if (findWasher(level, maid, true) != null) {
-            warnThrottled(level, maid, "washer-no-capacity", "洗碗机已备净盘但背包无余量（真堵/待腾包态——有脏盘则下探臂③投脏盘腾包，持净盘则臂①归架腾位后自愈；积压上限=背包容量有界）");
+            // F-9254 文案精度（R21 宣称面=钉面——观测文案与臂③阈值≥N/臂①缺额架前置对齐）
+            warnThrottled(level, maid, "washer-no-capacity", "洗碗机已备净盘但背包无余量（真堵/待腾包态——有脏盘达洗碗下限则下探臂③投脏盘腾包，持净盘且有缺额餐盘架则臂①归架腾位后自愈；积压上限=背包容量有界）");
         }
         if (washerReady != null) {
             return washerReady;
         }
-        if (countDirtyPlate(maid) >= WASH_MIN_PLATES) {
+        if (countDirtyPlate(maid) >= minPlatesToWashOf(level, maid)) {
             return findWasher(level, maid, false);
         }
         return null;
+    }
+
+    /**
+     * 洗碗下限阈值读面（D-2/F-9262 案 B——打单机附件 ShopRules 现值；机缺位/未配对=
+     * {@link ShopRules#DEFAULT_MIN_PLATES_TO_WASH} 缺省臂，与 forge minPlatesToWashOf
+     * 无板缺省 3 同口径；写面=排班表 GUI 阈值行 TYPE_MIN_PLATES 包，消费链零改动）。
+     */
+    private static int minPlatesToWashOf(ServerLevel level, EntityMaid maid) {
+        // F-9221 绑店链锚（R26 对称——阈值与发现面同店，防多店紧邻读邻店阈值）
+        OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+        return machine == null ? ShopRules.DEFAULT_MIN_PLATES_TO_WASH
+                : machine.getData(ModAttachments.SHOP_RULES).minPlatesToWash();
     }
 
     /**
@@ -257,51 +273,27 @@ public class WaiterWashTask extends MaidCheckRateTask {
     }
 
     /**
-     * 洗碗机发现：prepZone+storageZone 双区扫 DishwasherBlockEntity（ready=true 取
-     * canTakeCleanPlates 机=腾机臂，false 取 canInsertDirtyPlates 机=投料臂）；两区均
-     * null=no-chef-zone 节流 WARN（F-9221 同族——机制半边挂账 WP12/施工定⑪）。
+     * 洗碗机发现：绑店机工作圈扫 DishwasherBlockEntity（ready=true 取 canTakeCleanPlates
+     * 机=腾机臂，false 取 canInsertDirtyPlates 机=投料臂；圈谓词={@link OtcFaces
+     * #inWaiterZone} 单源 R18，圆判据先于方块读=Collect 同性能腿；betweenClosed 可复用
+     * MutableBlockPos——命中必 immutable()；F-9221 单源替换 prepZone+storageZone 双区扫
+     * ——绑店机缺位=返 null，gate 前置常态零 WARN）。
      */
     @Nullable
     private BlockPos findWasher(ServerLevel level, EntityMaid maid, boolean ready) {
-        AbstractZone prep = ChefScheduler.getPrepZone(maid);
-        AbstractZone storage = ChefScheduler.getStorageZone(maid);
-        if (prep == null && storage == null) {
-            warnThrottled(level, maid, "no-chef-zone", "无厨师执照或工作区未设（prep/storage zone 均无），洗碗发现面为空（侍者惰性面已登记挂账——纯侍者需厨师执照提供工作区，同 WaiterRestockTask 口径）");
+        OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+        if (machine == null) {
             return null;
         }
-        BlockPos best = scanZoneWasher(level, maid, prep, ready, null);
-        double bestDist = best == null ? Double.MAX_VALUE : maid.blockPosition().distSqr(best);
-        if (storage != null) {
-            for (BlockPos pos : storage) {
-                if (!level.isLoaded(pos)) {
-                    continue;
-                }
-                if (!(level.getBlockEntity(pos) instanceof DishwasherBlockEntity dw)) {
-                    continue;
-                }
-                boolean hit = ready ? dw.canTakeCleanPlates() : dw.canInsertDirtyPlates();
-                if (!hit) {
-                    continue;
-                }
-                double d = maid.blockPosition().distSqr(pos);
-                if (d < bestDist) {
-                    bestDist = d;
-                    best = pos;
-                }
+        BlockPos center = machine.getBlockPos();
+        BlockPos best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (BlockPos pos : BlockPos.betweenClosed(
+                center.offset(-OtcFaces.WAITER_ZONE_RADIUS, -OtcFaces.WAITER_ZONE_VERTICAL, -OtcFaces.WAITER_ZONE_RADIUS),
+                center.offset(OtcFaces.WAITER_ZONE_RADIUS, OtcFaces.WAITER_ZONE_VERTICAL, OtcFaces.WAITER_ZONE_RADIUS))) {
+            if (!OtcFaces.inWaiterZone(center, pos)) {
+                continue; // 圈谓词（圆判据先于方块读——省角区）
             }
-        }
-        return best;
-    }
-
-    /** 单区洗碗机扫描（发现双区扫描的 prep 侧臂）。 */
-    @Nullable
-    private BlockPos scanZoneWasher(ServerLevel level, EntityMaid maid, @Nullable AbstractZone zone,
-            boolean ready, @Nullable BlockPos best) {
-        if (zone == null) {
-            return best;
-        }
-        double d0 = best == null ? Double.MAX_VALUE : maid.blockPosition().distSqr(best);
-        for (BlockPos pos : zone) {
             if (!level.isLoaded(pos)) {
                 continue;
             }
@@ -313,9 +305,9 @@ public class WaiterWashTask extends MaidCheckRateTask {
                 continue;
             }
             double d = maid.blockPosition().distSqr(pos);
-            if (d < d0) {
-                d0 = d;
-                best = pos;
+            if (d < bestDist) {
+                bestDist = d;
+                best = pos.immutable();
             }
         }
         return best;

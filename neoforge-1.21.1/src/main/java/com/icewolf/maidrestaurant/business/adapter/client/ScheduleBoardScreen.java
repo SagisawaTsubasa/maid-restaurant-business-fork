@@ -123,6 +123,22 @@ public class ScheduleBoardScreen extends AbstractContainerScreen<ScheduleBoardMe
             send(menu, ScheduleBoardUpdatePacket.TYPE_BELL_ENABLED, newVal);
             btn.setMessage(Component.literal("§e铃声 " + getOnOff(newVal)));
         }).bounds(leftX, bellBtnY, 52, smallBtnHeight).build());
+
+        // ========== 洗碗下限阈值行（F-9262 案 B 编辑视图——0.3.0 阈值行随铃声行同带复刻，
+        // 值载体=打单机附件 ShopRules〔用户拍 2026-12-03〕；读=DataSlot 同步，写=包面）==========
+        // 阈值减号（界=ShopRules 值域单源，禁复制字面量）
+        addRenderableWidget(Button.builder(Component.literal("§c-"), btn -> {
+            int newVal = Math.max(com.icewolf.maidrestaurant.business.domain.ShopRules.MIN_PLATES_FLOOR,
+                    menu.getMinPlatesToWash() - 1);
+            send(menu, ScheduleBoardUpdatePacket.TYPE_MIN_PLATES, newVal);
+        }).bounds(x + 80, bellBtnY, 18, smallBtnHeight).build());
+
+        // 阈值加号
+        addRenderableWidget(Button.builder(Component.literal("§a+"), btn -> {
+            int newVal = Math.min(com.icewolf.maidrestaurant.business.domain.ShopRules.MIN_PLATES_CEIL,
+                    menu.getMinPlatesToWash() + 1);
+            send(menu, ScheduleBoardUpdatePacket.TYPE_MIN_PLATES, newVal);
+        }).bounds(x + 122, bellBtnY, 18, smallBtnHeight).build());
     }
 
     private String getToggleText(boolean enabled) {
@@ -171,11 +187,19 @@ public class ScheduleBoardScreen extends AbstractContainerScreen<ScheduleBoardMe
         int funcStartY = y + 28 + rowGap * 3 + 8;
         graphics.drawCenteredString(this.font, Component.literal("§7§o── 功能开关 ──"), x + GUI_WIDTH / 2, funcStartY - 10, 0xFF6B4423);
 
-        // ========== 底部区域（0.3.0 阈值区底色带原样保留——铃声行承载面） ==========
+        // ========== 底部区域（0.3.0 阈值区底色带原样保留——铃声+阈值行承载面） ==========
         int bellAreaY = funcStartY + rowGap * 3 + 6;
         graphics.fill(x + 12, bellAreaY, x + GUI_WIDTH - 12, bellAreaY + 36, 0x90E8D4B8);
         graphics.fill(x + 12, bellAreaY, x + GUI_WIDTH - 12, bellAreaY + 1, 0x808B6914);
         graphics.fill(x + 12, bellAreaY + 35, x + GUI_WIDTH - 12, bellAreaY + 36, 0x808B6914);
+
+        // 洗碗下限阈值显示（F-9262——值=DataSlot 同步缓存逐帧读，按钮标签自更新；
+        // bellBtnY 与 init 同式推算）
+        int bellBtnY = bellAreaY + 14;
+        graphics.drawString(this.font, Component.literal("§b" + this.menu.getMinPlatesToWash()),
+                x + 101, bellBtnY + 4, 0xFF4A2C0A, false);
+        graphics.drawString(this.font, Component.literal("§7洗碗下限"),
+                x + 142, bellBtnY + 4, 0xFF4A2C0A, false);
     }
 
     @Override

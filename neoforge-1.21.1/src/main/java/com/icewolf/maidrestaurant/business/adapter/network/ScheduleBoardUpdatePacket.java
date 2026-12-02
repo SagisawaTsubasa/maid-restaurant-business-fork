@@ -1,8 +1,11 @@
 package com.icewolf.maidrestaurant.business.adapter.network;
 
+import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
 import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntity;
 import com.icewolf.maidrestaurant.business.adapter.menu.ScheduleBoardMenu;
+import com.icewolf.maidrestaurant.business.adapter.registry.ModAttachments;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
+import com.icewolf.maidrestaurant.business.domain.ShopRules;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -54,6 +57,8 @@ public class ScheduleBoardUpdatePacket implements CustomPacketPayload {
     public static final int TYPE_AUTO_PRE_COOKING = 4;
     public static final int TYPE_AUTO_COLLECT = 5;
     public static final int TYPE_AUTO_WASH = 6;
+    /** 洗碗下限阈值写（F-9262/D-2 复活——0.3.0 裁除空位槽 7 复用；载体=打单机附件 ShopRules 案 B）。 */
+    public static final int TYPE_MIN_PLATES = 7;
     public static final int TYPE_WORK_SCHEDULE = 8;
     public static final int TYPE_BELL_ENABLED = 9;
     public static final int TYPE_AUTO_ACCEPT = 10;
@@ -119,6 +124,29 @@ public class ScheduleBoardUpdatePacket implements CustomPacketPayload {
                 case TYPE_WORK_SCHEDULE -> board.setWorkSchedule(this.intValue);
                 case TYPE_BELL_ENABLED -> board.setBellEnabled(this.boolValue);
                 case TYPE_AUTO_ACCEPT -> board.setAutoAccept(this.boolValue);
+                // F-9262/D-2（案 B）：阈值载体=打单机附件 ShopRules——排班表 GUI 行经本包
+                // 读写绑定机附件值（排班表=编辑视图，消费链 WaiterWashTask 读同一附件值）。
+                // 写口值域闸在 ShopRules.setMinPlatesToWash（域外拒写 WARN）；附件变更后
+                // machine.setChanged() 标脏（BE 附件持久化纪律）。
+                case TYPE_MIN_PLATES -> {
+                    if (board.hasBoundMachine() && board.getBoundMachinePos() != null
+                            && player.level().isLoaded(board.getBoundMachinePos())
+                            && player.level().getBlockEntity(board.getBoundMachinePos())
+                                    instanceof OrderMachineBlockEntity machine) {
+                        if (machine.getData(ModAttachments.SHOP_RULES)
+                                .setMinPlatesToWash(this.intValue)) {
+                            machine.setChanged();
+                        }
+                    } else {
+                        String noMachineKey = player.level().dimension().location()
+                                + "|schedule-board-packet|" + this.pos.asLong() + "|min-plates-no-machine";
+                        if (RuntimeState.get().shouldLog(noMachineKey,
+                                player.level().getGameTime(), 1200L)) {
+                            LOGGER.warn("[mrb] 阈值写跳过（排班表无绑定机或机缺位）：board={} v={}",
+                                    this.pos.toShortString(), this.intValue);
+                        }
+                    }
+                }
                 default -> {
                     // 未知型=静默丢包面（旧客户端发新版未知型防御——禁越权写 BE）
                 }
