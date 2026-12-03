@@ -48,9 +48,12 @@ import net.minecraft.nbt.CompoundTag;
  * uncollectEarnings 行 J2/F-8239）；⑨lang 双文件键面（九键+六新键 G5/I2）+<b>CollectNetwork
  * 中文消息字面量负向禁形</b>；⑩F1 jar 漂移钉（交付 jar 内 OrderMachineScreen.class 常量池
  * 字节含 init/containerTick/OrderMachineScreenHandler——OTC 换版删方法漂移即红）。
- * <b>不可静态钉面</b>（残余，防线=runServer 集成门/真机清单）：mixin 生产形态 apply（client
- * 节三件专用服不 apply——runServer 只证 common 十四件（件数以钉 P8f2 为准——T8/F-9249 头注诚实化）+dedicated 服不 apply client=正确形态；
- * client apply 运行证据=OrderMachineScreenMixin F2 INFO 行真机留证）、OTC giveCoins 真截断
+ * <b>不可静态钉面</b>（残余，防线=runServer 集成门/真机清单）：mixin 生产形态 apply（common
+ * 十四件 apply=ServerStarted 证据线强制加载保证（件数以钉 P8f2 为准——T8/F-9249 头注诚实化）
+ * ——LedgerEventRouter 补货卡接线自检（钉055-APPLY-EVIDENCE 码面锚，Wp4）+runServer 14/14
+ * 日志面双锚，v5-inject-055 R1-fix 订正「runServer 只证」旧句；client 节四件专用服不 apply
+ * =dedicated 服正确形态；client apply 运行证据=OrderMachineScreenMixin F2 INFO 行真机留证
+ * 照旧）、OTC giveCoins 真截断
  * 端到端、铃单真机全链（点单→扣款→机线→打包→送达→跨维拆包到账）、收款栏真 GUI 点击、
  * collectEarnings→拆币发放端到端、护栏异常放行的运行期证明、jar 字节包含≠方法表语义解析
  * （防同名字段混淆不足——残余=审查轮反编译语义核）。</p>
@@ -72,6 +75,14 @@ import net.minecraft.nbt.CompoundTag;
  * （负向禁形红）；F1m=args[3] 换缺失 jar 或删 OrderMachineScreen.class 条目。负向探针
  * （坏档注入类）零新增——本钉全为正向不变量+源锚，R22 合规（生产 ServerStarted 自检面
  * 不挂本类）。</p>
+ *
+ * <p>判断书-R1-fix 钉面增补（2026-12-04 v5-inject-055 修复轮，两钉落 pin055A4ClientFace）：
+ * 钉055-A4-MIXIN-FILES（两个新 mixin 类文件存在性钉——M-R1e 副本树删任一类文件而 JSON 条目
+ * 保留即红；与 P8f2/P8g JSON 集合钉构成「名字+类文件在位」配对）/钉055-FROMTO-PLUS1
+ * （fromTo max 三分量尾随 +1 整行各恰 1——M-R2a 删 z 分量 +1/M-R2b x 分量 +1 改 +2 即红；
+ * block 坐标含 max 块 AABB 须到 max+1）。锚现值=修后码面实取（「以实取订正窗口」条款——
+ * z 分量行 fork 形态尾=+1);，判断书预标逗号形按实取订正）。宣称面（R21①）=存在性钉+源文本
+ * 在位性钉。</p>
  */
 public final class SelfCheckV5Wp5 {
 
@@ -112,6 +123,7 @@ public final class SelfCheckV5Wp5 {
         pinRegistration(wire, collectNet, bridge, mainCls, mixinsJson, screenMixin, invoker, collectClient);
         pinLang(langDir, collectNet);
         pinOtcJar(otcJar);
+        pin055A4ClientFace(srcRoot);
 
         if (VIOLATIONS.isEmpty()) {
             System.out.println("SelfCheckV5Wp5 GREEN (0 violations) —— WP5 结算面判别钉全过");
@@ -772,6 +784,30 @@ public final class SelfCheckV5Wp5 {
                 VIOLATIONS.add("钉F1 目标方法/引用面缺失（init/containerTick/OrderMachineScreenHandler——注解锚漂移）");
             }
         }
+    }
+
+    // ============ 钉055：055 批 A-4 客户端面（R1-fix 判断书——存在性钉+fromTo +1 源钉）============
+
+    /**
+     * 判断书-R1-fix（v5-inject-055 修复轮）两钉：钉055-A4-MIXIN-FILES=两个新 mixin 类文件
+     * 存在性（P8f2/P8g JSON 集合钉只钉名字——类文件被删而 JSON 条目保留的「client 启动才炸」
+     * 缺口由本存在性钉补）；钉055-FROMTO-PLUS1=fromTo max 三分量尾随 +1（[2]——漏迁/改值
+     * 任一即红）。变异账面=M-R1e/M-R2a/M-R2b。宣称面（R21①）=存在性钉+源文本在位性钉。
+     */
+    private static void pin055A4ClientFace(Path srcRoot) throws IOException {
+        Path itemZone = srcRoot.resolve("com/icewolf/maidrestaurant/business/adapter/mixin/WaiterLicenseItemZoneMixin.java");
+        Path screenZone = srcRoot.resolve("com/icewolf/maidrestaurant/business/adapter/mixin/WaiterLicenseScreenZoneMixin.java");
+        Path renderer = srcRoot.resolve("com/icewolf/maidrestaurant/business/adapter/client/WaiterZoneOverlayRenderer.java");
+        check("钉055-A4-MIXIN-FILES 两个新 mixin 类文件在位失守（[4] 变异⑤——删任一类文件而 JSON 条目保留即红）",
+                Files.isRegularFile(itemZone) && Files.isRegularFile(screenZone));
+        check("钉055-FROMTO-PLUS1 渲染器文件缺失", Files.isRegularFile(renderer));
+        if (!Files.isRegularFile(renderer)) {
+            return;
+        }
+        check("钉055-FROMTO-PLUS1 fromTo max 三分量尾随 +1 失守（[2]——block 坐标含 max 块 AABB 须到 max+1，漏迁/改值任一即红）",
+                hasExactLineCount(renderer, "Math.max(from.getX(), to.getX()) + 1,", 1)
+                        && hasExactLineCount(renderer, "Math.max(from.getY(), to.getY()) + 1,", 1)
+                        && hasExactLineCount(renderer, "Math.max(from.getZ(), to.getZ()) + 1);", 1));
     }
 
     // ============ helpers（Wp3 同款；整行口径 F-9048）============

@@ -34,7 +34,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * enqueue(UUID,CookingRequest,long)V :80 调用点单 invoke——0.5.5 enqueue 加 gameTime 参
  * （CookingRequestBus :42，createdAt<=0 落戳），handler 补 long 直传）。R21 残余登记：process 返回 false
  * 的各拒绝臂（zone 超 128/无指南/无目标/存量足）=上游静默面，观测归捕获臂 WARN 与
- * 本探针行返回值。R7：本包=mixin 配置声明包整包禁区。
+ * 本探针行返回值。apply 证据=v5-inject-055 R1-fix 起 LedgerEventRouter.onServerStarted
+ * 「补货卡接线」自检强制类加载本目标类+runServer MIXIN-APPLIED 14/14 双锚（runServer
+ * 实证合并方法对 getDeclaredMethods 反射不可见——合并方法扫描腿撤除，见 router 方法
+ * 注）；process 被真补货卡触达的行为面=真机清单残余照旧。R7：本包=mixin 配置声明包
+ * 整包禁区。
  */
 @Mixin(com.mastermarisa.maid_restaurant.core.order.RestockOrderProcessor.class)
 public abstract class RestockOrderProcessorMixin {

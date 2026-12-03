@@ -9,6 +9,7 @@ import com.icewolf.maidrestaurant.business.adapter.compat.otc.OrderTranslator;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModAttachments;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.icewolf.maidrestaurant.business.domain.ledger.ShopLedger;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -432,6 +433,7 @@ public final class LedgerEventRouter {
         }
         reportSelfCheck("账本", () -> ShopLedger.selfCheck(event.getServer().registryAccess()));
         reportSelfCheck("校对器", LedgerReconciler::selfCheck);
+        reportSelfCheck("补货卡接线", LedgerEventRouter::restockMixinEvidence);
     }
 
     /**
@@ -450,6 +452,29 @@ public final class LedgerEventRouter {
         } catch (Throwable t) {
             LOGGER.error("[mrb] {}自检异常中断（诊断面 Throwable 兜底，不穿 ServerStarted 处理器）", name, t);
         }
+    }
+
+    /**
+     * 补货卡接线 apply 证据线（055 批 A-2 观测面——v5-inject-055 R1/[1]+[4] 收口；R1-fix
+     * runServer 实证降级=合并方法反射扫描腿撤除：ModLauncher dev 环境下 mixin 合并成员对
+     * getDeclaredMethods 不可见〔2026-12-04 04:13:22 同秒 Mixing RestockOrderProcessorMixin
+     * 行在+两条 @Inject 处理器预检无 InvalidInjectionException+扫描不见=误红实证，判断书
+     * 「反射断言」机制假设不成立〕，apply 证据=本腿强制类加载（14/14 的成因）+runServer
+     * MIXIN-APPLIED 14/14 日志面双锚）：ServerStarted 时机强制类加载 mixin 目标类
+     * RestockOrderProcessor（目标类静态初始化=INSTANCE+常量+空 ConcurrentHashMap 零副作用
+     * 实证 0.5.5 树 :29-36，强制加载生产零行为变化；空闲服懒加载不 apply=原 runServer 门
+     * 盲区根因，加载目标类=触发 apply 的正道，非 R7 禁的 mixin 配置包内类引用）。加载失败
+     * =violation 走 reportSelfCheck FAIL ERROR 行（错误必须响）。残余照旧（真机清单）：
+     * process 被真补货卡触达的行为面不在本证据线内。
+     */
+    private static List<String> restockMixinEvidence() {
+        List<String> violations = new ArrayList<>();
+        try {
+            Class.forName("com.mastermarisa.maid_restaurant.core.order.RestockOrderProcessor");
+        } catch (Throwable t) {
+            violations.add("RestockOrderProcessor 强制类加载失败：" + t);
+        }
+        return violations;
     }
 
     @SubscribeEvent

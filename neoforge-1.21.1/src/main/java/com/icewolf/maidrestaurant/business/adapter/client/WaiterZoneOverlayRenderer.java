@@ -134,7 +134,8 @@ public final class WaiterZoneOverlayRenderer {
         }
     }
 
-    /** zone 落地框（HeldItemOverlayRenderer.drawZone :127-137 直迁——cuboid 单框/点集逐格）。 */
+    /** zone 落地框（HeldItemOverlayRenderer.drawZone :127-137 直迁——cuboid 单框/点集逐格）。
+     * fromTo max 三分量 +1=上游 :205-207 逐字（block 坐标含 max 块，AABB 到 max+1）。 */
     private static void drawZone(PoseStack poseStack, VertexConsumer consumer,
             Vec3 cameraOffset, @Nullable AbstractZone zone, float[] color) {
         if (zone == null) {
@@ -180,8 +181,8 @@ public final class WaiterZoneOverlayRenderer {
                 Math.min(from.getX(), to.getX()),
                 Math.min(from.getY(), to.getY()),
                 Math.min(from.getZ(), to.getZ()),
-                Math.max(from.getX(), to.getX()),
-                Math.max(from.getY(), to.getY()),
-                Math.max(from.getZ(), to.getZ()));
+                Math.max(from.getX(), to.getX()) + 1,
+                Math.max(from.getY(), to.getY()) + 1,
+                Math.max(from.getZ(), to.getZ()) + 1);
     }
 }

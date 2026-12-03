@@ -2,7 +2,7 @@ modLoader = "javafml"
 loaderVersion = "[2,)"
 license = "MIT"
 
-# V5.0 注入形态（2026-11-26 终裁；头注随 WP9 依赖块订正=WP9-fix T-G/F-8318）：前置 maid_restaurant 0.5.3 / OTC 1.3.6 / TLM 全为
+# V5.0 注入形态（2026-11-26 终裁；头注随 WP9 依赖块订正=WP9-fix T-G/F-8318；055 批 A-0 基座切换随动=v5-inject-055 R1-fix T4）：前置 maid_restaurant 0.5.5 / OTC 1.3.6 / TLM 全为
 # 运行时依赖（独立 jar，不在本 jar）——本模组=独立模组，通过前置公开 API + mixin 注入
 # 扩展前置能力（「上游」一词废止：女仆餐厅=前置非上游）。与废弃吸收形态（双 [[mods]]
 # 子模组，树存 backup/v5-bridge-neo-absorbed-893838d）的本质差异=零源码吸收。
@@ -80,4 +80,4 @@ so maids can run a restaurant equipped with OTC machines.
 
 # 森罗(kaleidoscope_cookery)不声明依赖(2026-11-27 用户裁):森罗=女仆餐厅的前置,依赖意图由前置自身的声明传导;
 # 本模组对森罗零直接 import,能力面全走前置原生 compat(kaleidoscope_cookery 包 runCompat 门,缺席时森罗能力自然不存在);
-# libs 内 kaleidoscopecookery-1.6.0 jar 仅为 runtime 素材(白名单 compile 件,非依赖声明面)。
+# libs 内 kaleidoscopecookery-1.7.0 jar 仅为 runtime 素材(白名单 compile 件,非依赖声明面)；1.7.0 为硬下限——1.6.0 缺前置 0.5.5 新方法 StockpotCapability.syrup()=ServerStarted NoSuchMethodError（055 适配批 runServer 实证）。

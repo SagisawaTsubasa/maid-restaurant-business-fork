@@ -142,6 +142,21 @@ import net.minecraft.core.Direction;
  * 文案腿「跳过回收防双计」恰 1；M-D6 补跑删 refund 两行=序链断红）。锚现值=修后码面
  * 实取（「以实取订正窗口」条款）。</p>
  *
+ * <p>判断书-R1-fix 钉面增补（2026-12-04 v5-inject-055 修复轮，五钉落 pin055InjectFace——
+ * 判断书「六钉」口径按物理落点订正：本文件五钉，Wp5 两钉）：钉055-DESCRIPTOR（A-2 @Redirect
+ * 三参描述符整行恰 1——M-R1a 退 2 参/改任一参数段即红，[1] 崩服形态文本面）/钉055-COMPOSITE-
+ * JUDGE（复合卡判据行恰 1——M-R1b &gt;1 改 &gt;2 即红）/钉055-CARD-ZONESET（卡建 zone 落卡
+ * 写行恰 3=复合+子卡+单卡构造点同文——M-R1c 删/注释化建卡写行即红）/钉055-WAITER-FIRST
+ * （licenseZone 侍者优先臂行恰 1——M-R1d 删臂/注释化即红）/钉055-APPLY-EVIDENCE（Router
+ * 强制类加载行 countCodeOccurrences 恰 1+「补货卡接线」装配串在场——M-R1f 注释化 forName 行
+ * 即红/M-R1g 目标串改字即红，[1] apply 证据线码面锚）。变异账面=M-R1a..d/f/g（判断书账面
+ * 「M-R1e 归 Wp4 段」按物理落点订正归 Wp5 段）。锚现值=修后码面实取（「以实取订正窗口」
+ * 条款）。宣称面（R21①）=源文本在位性钉+apply 证据代码在位钉；行为语义=runServer 证据行/
+ * 真机面残余防线照旧（process 被真卡触达不在钉面）。R1-fix runServer 实证降级注记
+ * （2026-12-04）：router 合并方法反射扫描腿撤除（ModLauncher 下对 getDeclaredMethods 不可见
+ * =误红实证，本钉零锚该行），钉055-APPLY-EVIDENCE 锚零随动（forName 单行+装配串两锚不涉
+ * 撤除行）——apply 证据=强制类加载成因+Mixing 行 14/14 日志面双锚。</p>
+ *
  * <p>用法：gradlew selfCheckV5Wp4；args[0]=src/main/java 根（红拍副本树传副本根，缺参=
  * 接线钉记红）；args[1]=maid_restaurant_business.mixins.json 路径。</p>
  */
@@ -269,6 +284,7 @@ public final class SelfCheckV5Wp4 {
         pinOtcFaces(srcRoot);
         pinStorage(srcRoot);
         pinPaperAndProcessor(srcRoot);
+        pin055InjectFace(srcRoot);
         pinTranslator(srcRoot);
         pinR1FixDebugBatch(srcRoot);
         pinEntry12(srcRoot);
@@ -276,7 +292,8 @@ public final class SelfCheckV5Wp4 {
         pinSetupAndRegistry(srcRoot);
         pinLedgerReadFaces(srcRoot);
 
-        RESIDUALS.add("生产面 mixin apply/GUI 放拿换三动作+creative（施工定⑫）/捕获①③动作点（WP6/WP7）/"
+        RESIDUALS.add("mixin 生产 apply 残余面（A-2 补货卡件已移入已证面=ServerStarted 证据线"
+                + "强制加载+合并方法断言，钉055-APPLY-EVIDENCE 码面锚+runServer 14/14 日志面）/GUI 放拿换三动作+creative（施工定⑫）/捕获①③动作点（WP6/WP7）/"
                 + "配方树真世界配方面/预制巡检端到端/撤纸真机时序/让位行为面与毒纸注入（需 BE 与宿主）/"
                 + "readSpec 错型行为面（ItemStack 载荷需 FML 上下文——Bootstrap/裸 Item 双拍实证 headless 不可构造，R3-fix T7 源钉+M23 截断路径红证代偿）/"
                 + "zone/归属界 24 圈（OTC CHAIR_SCAN_RADIUS）真机校准：headless 不可静态证——"
@@ -530,6 +547,41 @@ public final class SelfCheckV5Wp4 {
         check("钉CARD-COMPONENT-OBS 复合卡展开面错误观测缺失（判断书-R1 T6/[10]——zone 缺/菜 id 读不出两 WARN 消息整行锚，注释化/删 WARN 留 continue 即红 R25②）",
                 hasExactLine(cards, "\"复合卡 zone 缺/坏（NBT 被清/坏档？），整卡本拍不产请求：parent={}\", parent);")
                         && hasExactLine(cards, "\"复合卡子条目菜 id 读不出（指南失配方/快照缺），本子条目本拍跳过：parent={} slot={}\","));
+    }
+
+    /**
+     * 判断书-R1-fix（v5-inject-055 修复轮）055 核心新面五钉（[4] 五全绿变异面收口+[1]
+     * apply 证据线码面锚——锚现值=修后码面实取「以实取订正窗口」条款）：钉055-DESCRIPTOR/
+     * 钉055-COMPOSITE-JUDGE/钉055-CARD-ZONESET/钉055-WAITER-FIRST/钉055-APPLY-EVIDENCE，
+     * 变异账面=M-R1a..d/M-R1f/M-R1g（红拍副本制记录见类注增补段）。宣称面（R21①）=
+     * 源文本在位性钉+apply 证据代码在位钉；行为语义=runServer 证据行/真机面残余照旧。
+     */
+    private static void pin055InjectFace(Path srcRoot) throws IOException {
+        if (srcRoot == null) {
+            return;
+        }
+        String mixin = readOrNull(srcRoot.resolve(MIXIN_REL + "/RestockOrderProcessorMixin.java"));
+        String cards = readOrNull(srcRoot.resolve(OTC_REL + "/OtcRestockCards.java"));
+        String dispose = readOrNull(srcRoot.resolve(BEHAVIOR_REL + "/DisposeOrderTask.java"));
+        String router = readOrNull(srcRoot.resolve(LEDGER_REL + "/LedgerEventRouter.java"));
+        check("钉055 读面缺失（mixin/cards/dispose/router 任一文件读不到）",
+                mixin != null && cards != null && dispose != null && router != null);
+        if (mixin == null || cards == null || dispose == null || router == null) {
+            return;
+        }
+        check("钉055-DESCRIPTOR A-2 @Redirect 三参描述符失守（[4] 变异①=[1] 崩服形态——描述符退 2 参/改任一参数段即红）",
+                countLines(mixin, "target = \"Lcom/mastermarisa/maid_restaurant/core/request/CookingRequestBus;"
+                        + "enqueue(Ljava/util/UUID;Lcom/mastermarisa/maid_restaurant/core/request/CookingRequest;J)V\"))") == 1);
+        check("钉055-COMPOSITE-JUDGE 复合卡判据失守（[4] 变异②——&gt;1 改 &gt;2=单菜单卡静默漏处理，判据臂删/改即红）",
+                countLines(cards, "&& RestockOrderItem.getInventory(stack).getSlots() > 1;") == 1);
+        check("钉055-CARD-ZONESET 卡建 zone 落卡写行失守（[4] 变异④——删写行/注释化即红；恰 3=复合+子卡+单卡三构造点同文）",
+                countLines(cards, "ZoneStorage.set(stack, ZoneSlot.AREA, zone);") == 3);
+        check("钉055-WAITER-FIRST licenseZone 侍者优先臂失守（[4] 变异③——侍者优先臂删/注释化即红）",
+                countLines(dispose, "AbstractZone zone = waiter.isEmpty() ? null : ZoneStorage.get(waiter, slot);") == 1);
+        check("钉055-APPLY-EVIDENCE 补货卡接线 apply 证据线失守（[1]——强制类加载行恰 1+「补货卡接线」装配串在场，注释化/删行/目标串改字即红）",
+                countCodeOccurrences(router,
+                        "Class.forName(\"com.mastermarisa.maid_restaurant.core.order.RestockOrderProcessor\")") == 1
+                        && router.contains("补货卡接线"));
     }
 
     private static void pinTranslator(Path srcRoot) throws IOException {

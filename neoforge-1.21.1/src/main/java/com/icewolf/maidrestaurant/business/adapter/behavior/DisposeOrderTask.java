@@ -424,7 +424,9 @@ public class DisposeOrderTask extends MaidCheckRateTask {
      * 执照 zone 读单源（055 适配批 A-4 换源——Bug 2 码面修，计划书 §3 A-4③「谁有读谁」）：
      * 女仆侍者执照 zones NBT 优先（WaiterScheduler.getWaiterLicense 0.5.5 maid 包 :15-19+
      * ZoneStorage.get(stack,slot) :15-23 实证），缺执照/未划区回退厨师执照借用链
-     * （ChefScheduler.getPrepZone/getStorageZone——0.5.5 厨师执照同为 zones NBT 直读 :51-70）。
+     * （ChefScheduler.getPrepZone/getStorageZone——0.5.5 厨师执照读 CHEF_INFO 佩戴快照
+     * :50-70：全树唯一写入点=ChefLicenseBauble.onPutOn :12-17，读执照 ZoneStorage 后
+     * setData——非 zones NBT 直读）。
      * 去纯 ChefScheduler 依赖=侍者执照可独立供 zone（B1/F-8306 闭环面）。
      */
     @Nullable
