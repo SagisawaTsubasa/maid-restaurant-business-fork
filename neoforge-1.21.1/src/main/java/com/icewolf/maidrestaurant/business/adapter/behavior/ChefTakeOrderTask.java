@@ -148,8 +148,21 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
                 if (!OrderTranslator.isOtcOrderPaper(paper)) {
                     return;
                 }
+                // T-D2 纸面三键盖章（真机debug修复批 R1-fix [3]/[4 主臂]——fork 直改机槽绕原生
+                // onTake（OrderMachineScreenHandler:162-192），缺章=ACCEPTED/COMPLETED
+                // machineId=0 客位/完单/进度链失效+截断网关不可路由回退原发钱进假人；序锚=
+                // 盖章在插包之前=入包纸带章，capture/emit/spawn 全下游自动继承；三键构造
+                // 单源=OrderTranslator.stampOtcMachineFields（R18）
+                ItemStack stampedPaper = paper.copy();
+                CompoundTag stampedNbt = DataCompat.copy(stampedPaper);
+                if (stampedNbt == null) {
+                    stampedNbt = new CompoundTag(); // OTC 纸恒带 NBT（产单写 OrderId）——null=防御臂，空 tag 承接盖章
+                }
+                OrderTranslator.stampOtcMachineFields(level, pick.machine(),
+                        pick.machine().getBlockPos(), stampedNbt);
+                DataCompat.set(stampedPaper, stampedNbt);
                 IItemHandler inv = maid.getAvailableInv(false);
-                ItemStack carried = ItemHandlerHelper.insertItemStacked(inv, paper.copy(), false);
+                ItemStack carried = ItemHandlerHelper.insertItemStacked(inv, stampedPaper, false);
                 if (!carried.isEmpty()) {
                     warnThrottled(level, maid, "inv-full", "女仆背包放不下订单纸，纸留打单机");
                     return;
@@ -371,7 +384,9 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
             case SUCCESS -> {
                 LOGGER.info("[mrb] 接单落纸入台：orderId={} counter={}",
                         orderId, counterPos.toShortString());
-                // T-F9264 接单三件套补腿（fact-check FC-3）：①ACCEPTED emit——原生 GUI 手接同构
+                // T-F9264 接单三件套补腿（fact-check FC-3；FC-3 勘误落地=收益结论经 T-D2 重新
+                // 成立——纸面三键已于取纸时补盖（T-D2），ACCEPTED/COMPLETED machineId 链自此有效）：
+                // ①ACCEPTED emit——原生 GUI 手接同构
                 // 事件（监听面=LedgerEventRouter GUEST_ARRIVE 客位入账，幂等 put；女仆接单链
                 // 当前零触发=入账缺失面，emit player=null 同 OTC GENERATED 原生先例）；
                 // ②顾客 NPC 生成（0.3.12 spawnCustomerForOrder 直迁改形——桥内 delivery 跳过/

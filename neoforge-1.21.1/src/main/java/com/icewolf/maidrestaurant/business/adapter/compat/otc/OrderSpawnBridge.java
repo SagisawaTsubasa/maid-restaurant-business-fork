@@ -2,11 +2,15 @@ package com.icewolf.maidrestaurant.business.adapter.compat.otc;
 
 import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
 import cn.breezeth.ordertocook.core.NormalOrderNpcManager;
+import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterGreetTask;
+import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import org.slf4j.Logger;
@@ -35,9 +39,10 @@ import org.slf4j.LoggerFactory;
  * 持有纸来源机引用，V5 落台 SUCCESS 臂持纸臂无 pick 引用，spawn 锚单点解析归桥
  * （{@link OtcFaces#nearestPairedMachine} 纯查询，null 臂 WARN+回落 counterPos 锚可见非静默
  * ——findSpawnPosNormal 搜索圈=锚 ±24 圆径向找椅，OrderNpcManager.java:1618-1659，
- * 圈内椅集在店界内基本同集，锚偏差仅生成位微移）；②反射→直 import（见上）；③spawn 成功
- * 加一行 INFO 观测面（0.3.12 无日志——真机验证需此行证明腿跑过；频度=每堂食单一行，
- * 与接单落台 INFO 同频）。其余语义逐字保形：delivery=true 跳过（外卖②线天然衔接）、
+ * 圈内椅集在店界内基本同集，锚偏差仅生成位微移）；②反射→直 import（见上）；③spawn 后
+ * 存在性回查确认才打 INFO/未命中节流 ERROR（T-D1 2026-12-03——[2] spawn void+内部静默
+ * 面的无条件 INFO=假绿自证，订正原「spawn 成功加一行 INFO 观测面」直迁形态；另前置
+ * 同 orderId 查重臂=[7] 幂等）。其余语义逐字保形：delivery=true 跳过（外卖②线天然衔接）、
  * orderId 空 WARN、expiryTick/expirySys 缺省 -1、FakePlayer 临时对象不持币不入账
  * （JiuhuStationBlockEntity.java:51 教训面不在本桥适用域——OTC 内部仅作归属记录）。</p>
  */
@@ -77,14 +82,35 @@ public final class OrderSpawnBridge {
         }
         try {
             BlockPos anchorPos = spawnAnchor(level, counterPos);
+            // T-D1 spawn 前幂等查重（[7] P3——同 orderId 客已在场=跳过不重生成，防 OTC
+            // addMapping put 覆盖旧映射的孤儿客；tag 判据=DeliveryBridge.hasOrderTag 单源）
+            if (hasTaggedCustomerNear(level, anchorPos, orderId)) {
+                if (RuntimeState.get().shouldLog(level.dimension().location()
+                        + "|bridge|OrderSpawnBridge|spawn-duplicate", level.getGameTime(), 1200L)) {
+                    LOGGER.warn("[mrb] spawn-duplicate：同 orderId 顾客已在场，跳过重生成（幂等自证）"
+                            + "orderId={} anchor={}", orderId, anchorPos.toShortString());
+                }
+                return;
+            }
             FakePlayer fakePlayer = FakePlayerFactory.get(level,
                     new GameProfile(UUID.randomUUID(), SPAWN_PROFILE_NAME));
             fakePlayer.moveTo((double) anchorPos.getX() + 0.5, (double) anchorPos.getY(),
                     (double) anchorPos.getZ() + 0.5, 0.0F, 0.0F);
             NormalOrderNpcManager.spawn(level, fakePlayer, anchorPos, orderId, customerName,
                     expiryTick, expirySys, nbt);
-            LOGGER.info("[mrb] 接单顾客生成：orderId={} customer={} anchor={}",
-                    orderId, customerName, anchorPos.toShortString());
+            // T-D1 spawn 后存在性回查确认才打 INFO/未命中节流 ERROR（[2]——spawn void+内部
+            // 静默（findSpawnPosNormal 无位/createNpc null 均无信号），无条件 INFO=假绿自证；
+            // devMode 消息发假人不可见=OTC 内部面禁直改登记边界，可见性由本 ERROR 承接；
+            // 同拍回查前提=实体加入即入 section 索引【推演——真机复验面兜底】）
+            if (hasTaggedCustomerNear(level, anchorPos, orderId)) {
+                LOGGER.info("[mrb] 接单顾客生成：orderId={} customer={} anchor={}",
+                        orderId, customerName, anchorPos.toShortString());
+            } else if (RuntimeState.get().shouldLog(level.dimension().location()
+                    + "|bridge|OrderSpawnBridge|spawn-fail", level.getGameTime(), 1200L)) {
+                LOGGER.error("[mrb] spawn-fail：顾客生成未确认（纸已落台无客，观测必响——OTC 侧"
+                        + "devMode 消息发假人不可见）orderId={} anchor={}",
+                        orderId, anchorPos.toShortString());
+            }
         } catch (Throwable t) {
             LOGGER.error("[mrb] 自动接单生成顾客失败: orderId={} counter={}", orderId,
                     counterPos.toShortString(), t);
@@ -104,5 +130,18 @@ public final class OrderSpawnBridge {
             return counterPos;
         }
         return anchor.getBlockPos();
+    }
+
+    /**
+     * tag 客圈查（T-D1——无就座过滤的存在性回查/查重谓词）：复用 {@link DeliveryBridge
+     * #hasOrderTag} 判据单源（本体/坐骑/乘客三层透传）+{@link WaiterGreetTask
+     * #GREET_SCAN_RADIUS}=24 既有常量（OTC findEmptyChair 椅圈 24/findFallbackPosNearMachine
+     * 回落 5 均在内）——零新常量；不走 findCustomerByOrderId（就座过滤会过滤刚 spawn 未
+     * 就座客=回查假阴性误报）。
+     */
+    private static boolean hasTaggedCustomerNear(ServerLevel level, BlockPos center, String orderId) {
+        return !level.getEntitiesOfClass(LivingEntity.class,
+                new AABB(center).inflate(WaiterGreetTask.GREET_SCAN_RADIUS),
+                e -> e.isAlive() && DeliveryBridge.hasOrderTag(e, orderId)).isEmpty();
     }
 }

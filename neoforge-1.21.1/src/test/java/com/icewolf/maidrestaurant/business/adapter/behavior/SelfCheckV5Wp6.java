@@ -73,6 +73,18 @@ import java.util.List;
  * <li>PIN-GREET-PAPER-FIRST（判断书-R1 T9/[9] 随批可选钉落位）：WaiterGreetTask check 落台
  *     优先序锚（canPlaceCarriedPaper(level, maid) 首现先于 findCustomer(level, maid,
  *     machine)——序交换回退即红，R25①变体）。</li>
+ * <li>真机debug修复批 R1-fix 六钉六变异（2026-12-03，F-9239 三方一致：javadoc 账面=实际
+ *     钉数=变异期望红集）：钉SERVE-UNBLOCK（T-D3/[1]——WaiterServeTask removeBlock 行+
+ *     序锚「清栈先于拆块」；M-D3 删 removeBlock 行=红）/钉WASH-DWELL（T-D4/[5]——
+ *     WaiterWashTask canStillUse 到点投料当拍行+start 接力锚注释行；M-D4b 删接力锚=红）/
+ *     钉WASH-STOP-NARROW（T-D4——stop 区段负向断言（体内无 insertDirtyInto）+终结两相
+ *     takeAndReport/putCleanPlateToShelf 行锚；M-D4a 投料移回 stop=红）/钉CLAIM-AGE（T-D5/
+ *     [6]——GreetBridge 总龄上限常量行+总龄判据行+第四段锚+：\" + firstClaimAt 字面；M-D5a
+ *     删总龄判=红）/钉CLAIM-GATE（T-D5——WaiterGreetTask check 序锚闸调用行实参
+ *     machine.getBlockPos(), SCHED_AUTO_ACCEPT) 在 findCustomer 调用行前〔窄锚防类注
+ *     javadoc 字样毒化首现序——M-D5b 红拍实证后收窄〕；M-D5b 序交换=红）/钉CLAIM-RELEASE（T-D5——releaseClaim
+ *     定义行+stop 调用行双锚；M-D5c 删 stop 释放调用=红）。逐钉「删行为留串是否仍绿」
+ *     过表：计数窗/区段断言/序锚（R25①②③口径）。</li>
  * </ul>
  * 红绿自检=R23 副本制（变异改临时副本重跑本钉，源树零接触；先红后绿=RRVPF V 步）。
  */
@@ -195,6 +207,54 @@ public final class SelfCheckV5Wp6 {
         String greetTask = read(src, "com/icewolf/maidrestaurant/business/adapter/behavior/WaiterGreetTask.java");
         pinOrder("PIN-GREET-PAPER-FIRST", greetTask,
                 "canPlaceCarriedPaper(level, maid)", "findCustomer(level, maid, machine)");
+
+        // ---- 真机debug修复批 R1-fix 六钉（T-D3/T-D4/T-D5——2026-12-03；锚现值=修后码面
+        //      实取，「以实取订正窗口」条款；钉清单与变异账面见类注六钉段，F-9239 三方一致）----
+        String washTask = read(src, "com/icewolf/maidrestaurant/business/adapter/behavior/WaiterWashTask.java");
+        String serveTask = read(src, "com/icewolf/maidrestaurant/business/adapter/behavior/WaiterServeTask.java");
+        String greetBridge = read(src, "com/icewolf/maidrestaurant/business/adapter/compat/otc/GreetBridge.java");
+
+        // 钉SERVE-UNBLOCK（T-D3/[1]）：removeBlock 行+序锚（清栈先于拆块）——M-D3 删行=计数红
+        pin("钉SERVE-UNBLOCK", "level.removeBlock(target.above(), false);", serveTask, 1, 1);
+        pinOrder("钉SERVE-UNBLOCK", serveTask,
+                "plateBe.setPlateStack(ItemStack.EMPTY);",
+                "level.removeBlock(target.above(), false);");
+
+        // 钉WASH-DWELL（T-D4/[5]）：canStillUse 到点投料当拍行+start 接力锚注释行——M-D4b
+        // 删接力锚=红（删投料当拍行=另一腿红）
+        pin("钉WASH-DWELL", "insertDirtyInto(level, maid, dw, ext, target, gameTime); // T-D4 腿② 投料当拍", washTask, 1, 1);
+        pin("钉WASH-DWELL", "// 腿③ 驻留接力锚（T-D4", washTask, 1, 1);
+
+        // 钉WASH-STOP-NARROW（T-D4）：stop 区段负向断言（体内无 insertDirtyInto）+终结两相
+        // 行锚——M-D4a 投料移回 stop=负向断言红
+        pinRegion("钉WASH-STOP-NARROW", washTask,
+                "protected void stop(ServerLevel level, EntityMaid maid, long gameTime) {",
+                "maid.setDeltaMovement(Vec3.ZERO);",
+                "insertDirtyInto(", 0);
+        pinRegion("钉WASH-STOP-NARROW", washTask,
+                "protected void stop(ServerLevel level, EntityMaid maid, long gameTime) {",
+                "maid.setDeltaMovement(Vec3.ZERO);",
+                "takeAndReport(level, maid, target);", 1);
+        pinRegion("钉WASH-STOP-NARROW", washTask,
+                "protected void stop(ServerLevel level, EntityMaid maid, long gameTime) {",
+                "maid.setDeltaMovement(Vec3.ZERO);",
+                "WaiterRestockTask.putCleanPlateToShelf(level, maid, target, UID, \"洗碗放盘\");", 1);
+
+        // 钉CLAIM-AGE（T-D5/[6]）：总龄上限常量行+总龄判据行+第四段字面——M-D5a 删总龄判=判据行红
+        pin("钉CLAIM-AGE", "public static final long CLAIM_MAX_TOTAL_AGE_TICKS = 3 * CLAIM_TTL_TICKS;", greetBridge, 1, 1);
+        pin("钉CLAIM-AGE", "now - info.firstClaimAt() <= CLAIM_MAX_TOTAL_AGE_TICKS", greetBridge, 1, 1);
+        pin("钉CLAIM-AGE", "+ \":\" + firstClaimAt);", greetBridge, 1, 1);
+
+        // 钉CLAIM-GATE（T-D5）：check 序锚（闸判行在 findCustomer 调用行前）——M-D5b 序交换=红；
+        // 闸锚=闸调用行完整实参形（类注 javadoc 提及 SCHED_AUTO_ACCEPT 字样不参与锚——首现序
+        // 被类注毒化假绿的缺陷经 M-D5b 红拍实证后收窄锚面）
+        pinOrder("钉CLAIM-GATE", greetTask,
+                "machine.getBlockPos(), ScheduleBoardBlockEntity.SCHED_AUTO_ACCEPT)",
+                "findCustomer(level, maid, machine)");
+
+        // 钉CLAIM-RELEASE（T-D5）：releaseClaim 定义行+stop 调用行双锚——M-D5c 删 stop 调用=红
+        pin("钉CLAIM-RELEASE", "public static void releaseClaim(LivingEntity customer, UUID maidUuid) {", greetBridge, 1, 1);
+        pin("钉CLAIM-RELEASE", "GreetBridge.releaseClaim(customer, maid.getUUID());", greetTask, 1, 1);
 
         if (VIOLATIONS.isEmpty()) {
             System.out.println("SelfCheckV5Wp6 GREEN（WP6 送包裹腿钉面全过）");

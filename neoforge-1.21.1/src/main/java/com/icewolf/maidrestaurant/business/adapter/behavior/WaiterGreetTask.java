@@ -105,15 +105,16 @@ public class WaiterGreetTask extends MaidCheckRateTask {
             if (OrderTranslator.carryingOrderPaper(maid) && canPlaceCarriedPaper(level, maid)) {
                 return true;
             }
-            if (findCustomer(level, maid, machine) != null) {
-                // 臂①接待入口（SCHED_AUTO_ACCEPT 闸只拦此臂——T4/F-9245 无板=默认关）
-                if (!ScheduleBoardBlockEntity.isScheduleBoardEnabled(level,
-                        machine.getBlockPos(), ScheduleBoardBlockEntity.SCHED_AUTO_ACCEPT)) {
-                    return false;
-                }
-                return true;
+            // 臂①接待入口（T-D5 腿②闸前置 2026-12-03——SCHED_AUTO_ACCEPT 闸提到
+            // findCustomer 之前：闸关=不发现不认领直接 false，认领副作用只发生在确认能走
+            // 接待臂之后；无板=默认关 T4/F-9245 口径不变。语义等价：旧序「有客且闸关→false」
+            // ≡新序「闸关→false（不触 findCustomer）」；持纸落台段保持在闸前=臂②不设闸
+            // 既有口径不变）
+            if (!ScheduleBoardBlockEntity.isScheduleBoardEnabled(level,
+                    machine.getBlockPos(), ScheduleBoardBlockEntity.SCHED_AUTO_ACCEPT)) {
+                return false;
             }
-            return false; // 臂②判真已前置放行（持纸落台位缺=canPlaceCarriedPaper 内 WARN 已落/无纸无客=本拍不启动）
+            return findCustomer(level, maid, machine) != null; // 臂②判真已前置放行（持纸落台位缺=canPlaceCarriedPaper 内 WARN 已落/无纸无客=本拍不启动）
         } catch (Throwable t) {
             logGuard(level, "check", t);
             return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
@@ -210,7 +211,12 @@ public class WaiterGreetTask extends MaidCheckRateTask {
                     BlockPos center = machine == null ? null : machine.getBlockPos();
                     LivingEntity customer = customerNear(level, center, target);
                     if (customer != null) {
-                        greetNow(level, maid, customer);
+                        // T-D5 腿③——接待未成释放认领（GreetBridge.releaseClaim：客留场他女仆
+                        // 可即接，防 claim-without-action 滞留；接待成功不释放=interacted 后
+                        // 不再进发现面，tag 随 despawn 自清）
+                        if (!greetNow(level, maid, customer)) {
+                            GreetBridge.releaseClaim(customer, maid.getUUID());
+                        }
                     }
                 }
             }
@@ -234,12 +240,13 @@ public class WaiterGreetTask extends MaidCheckRateTask {
 
     /**
      * 接待动作点：GreetBridge 复刻全序（false=客已被接（竞态常态）静默终结不 WARN）；
+     * 返回=接待成败收口（T-D5 腿③——stop 到点臂据此释放认领，false=releaseClaim）；
      * 后置持纸基数差值判定（F-9252 收口——R1-fix 存在性布尔在已持纸态恒盲：greet 成功
      * 恰产一张纸，入包⟺after=before+1、纸满包掉脚边⟺after=before〔InvUtil.getItemToMaid
      * 0.5.3 :275-284 返 void 满包静默 spawnAtLocation 实证〕）=paper-dropped WARN（错误
      * 必须响，落台臂无从承接；T1/F-9242 观测意图保持，判定形式取代）。
      */
-    private void greetNow(ServerLevel level, EntityMaid maid, LivingEntity customer) {
+    private boolean greetNow(ServerLevel level, EntityMaid maid, LivingEntity customer) {
         int papersBefore = OrderTranslator.countCarriedOrderPapers(maid);
         boolean ok = GreetBridge.greet(level, customer, maid);
         if (ok) {
@@ -253,6 +260,7 @@ public class WaiterGreetTask extends MaidCheckRateTask {
                         customer.blockPosition().toShortString(), maid.getUUID());
             }
         }
+        return ok; // T-D5 腿③载体——stop 到点臂按 false 释放认领
     }
 
     /**

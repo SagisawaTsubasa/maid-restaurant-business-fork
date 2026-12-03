@@ -3,8 +3,11 @@ package com.icewolf.maidrestaurant.business.adapter.compat.otc;
 import cn.breezeth.ordertocook.entity.CustomerEntity;
 import cn.breezeth.ordertocook.item.TakeoutBagItem;
 import cn.breezeth.ordertocook.registry.ModItems;
+import cn.breezeth.ordertocook.util.CoinUtils;
 import cn.breezeth.ordertocook.util.DataCompat;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
+import com.icewolf.maidrestaurant.business.adapter.ledger.PlayerRefunds;
+import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mojang.authlib.GameProfile;
 import java.util.UUID;
 import javax.annotation.Nullable;
@@ -192,12 +195,20 @@ public final class DeliveryBridge {
                     maid.getUUID());
             return false;
         }
+        // T-D6 离线臂差值锚（交付前取数——离线=主人 UUID 的 FakePlayer 交付身份，截断网关
+        // 不可路由回退原发钱臂币落假人需回收；在线主人路径零改动=instanceof FakePlayer 闸隔离）
+        boolean offlineDelivery = deliverPlayer instanceof FakePlayer;
+        int coinsBefore = offlineDelivery ? CoinUtils.countCoins(deliverPlayer) : 0;
         InteractionResult result = TakeoutBagItem.trySubmitDineInFromEntityUse(level,
                 deliverPlayer, plateStack.copy(), target);
         if (result.consumesAction()) {
             inv.extractItem(plateSlot, 1, false);
             LOGGER.info("[mrb] 送餐交付：orderId={} counter={} maid={}", plateOrderId,
                     counterPos.toShortString(), maid.getUUID());
+            if (offlineDelivery) {
+                recycleOfflinePayout(level, deliverPlayer, maid.getOwnerUUID(), coinsBefore,
+                        plateOrderId);
+            }
             return true;
         }
         LOGGER.warn("[mrb] 送餐: API 交付被拒 result={} orderId={}（盘留包下拍重试）",
@@ -206,8 +217,39 @@ public final class DeliveryBridge {
     }
 
     /**
+     * 离线交付回收腿（T-D6 2026-12-03——[4] 残余②③）：交付前后金币差值=回退原发钱臂落
+     * 进假人的币（截断网关已承接时差值=0 无回收需求——金币蒸发主臂由 T-D2 补章消解）——
+     * {@link CoinUtils#tryConsume} 清出假人币+{@link PlayerRefunds#refund} 挂主人户头
+     * （离线恒走 pending.merge，登录 grantOnLogin 自动发放——仓内既有 SavedData 回补队列
+     * 单源，零新增持久面）；prestige 无离线持久面=登记缩水（WARN 明示玩家知情——判断书
+     * §四-2 知情取舍不扩处置面）。无论差值多寡落一条节流 WARN（错误必须响）。
+     * 差值读数推演项=SDM 币模式（真机未知集）经 CurrencyHelper 反射读假人——钉DELIVERY-
+     * RECYCLE 锚行为面+真机复验面兜底。
+     */
+    private static void recycleOfflinePayout(ServerLevel level, Player deliverPlayer,
+            UUID ownerUuid, int coinsBefore, String orderId) {
+        int gain = CoinUtils.countCoins(deliverPlayer) - coinsBefore;
+        String coinNote;
+        if (gain > 0) {
+            CoinUtils.tryConsume(deliverPlayer.getInventory(), gain);
+            PlayerRefunds.get(level.getServer()).refund(level.getServer(), ownerUuid,
+                    OWNER_PROFILE_NAME, gain);
+            coinNote = "回退原发钱 " + gain + " 币已回收挂账主人待领";
+        } else {
+            coinNote = "金币经截断网关入店账（差值=0 无回收需求）";
+        }
+        String key = level.dimension().location() + "|bridge|DeliveryBridge|offline-delivery";
+        if (RuntimeState.get().shouldLog(key, level.getGameTime(), 1200L)) {
+            LOGGER.warn("[mrb] 离线主人交付（金币：{}；prestige 未记主人名下——离线无持久面，登记缩水）："
+                            + "orderId={} owner={}", coinNote, orderId, ownerUuid);
+        }
+    }
+
+    /**
      * 交付身份解析（0.3.12 getMaidOwner:198-225 直迁保形）：女仆主人在线=真实玩家；
-     * 离线=主人 UUID 的 FakePlayer（交付记账身份保真——CoinUtils/Prestige 记在主人名下）。
+     * 离线=主人 UUID 的 FakePlayer 交付身份（T-D6 订正——旧注「交付记账身份保真——
+     * CoinUtils/Prestige 记在主人名下」被 R1 验真证伪：金币经截断网关入店账/回退臂由
+     * {@link #recycleOfflinePayout} 回收挂账；prestige 离线缩水=登记不修知情取舍）。
      */
     @Nullable
     private static Player getMaidOwner(ServerLevel level, EntityMaid maid) {

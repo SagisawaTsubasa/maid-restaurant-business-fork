@@ -249,7 +249,8 @@ public class WaiterServeTask extends MaidCheckRateTask {
     /**
      * 到点动作分相（与 resolveTarget 臂同源）：目标台上方有 FoodPlateBlockEntity=取盘臂
      * （盘面 orderId 竞态复核——零盘 WARN 节流自愈 serve-plate-gone 观测面；取成入包
-     * 满掉脚边 WARN=paper-dropped 同族语义）；否则=送客臂（DeliveryBridge.deliverToCustomer
+     * 满掉脚边 WARN=paper-dropped 同族语义；取成=清栈+拆块两层状态同收 T-D3——空块残留
+     * 堵 isOutputBlocked 病灶除根）；否则=送客臂（DeliveryBridge.deliverToCustomer
      * 单源，false=节流 WARN serve-rejected 盘留包下拍重试）。
      */
     private void arrive(ServerLevel level, EntityMaid maid, BlockPos target) {
@@ -272,6 +273,11 @@ public class WaiterServeTask extends MaidCheckRateTask {
                 return;
             }
             plateBe.setPlateStack(ItemStack.EMPTY);
+            // T-D3 拆块（真机debug修复批 R1-fix [1]——盘位=BE 盘栈+展示方块两层状态只清一层，
+            // 空 FOOD_PLATE 块残留堵 isOutputBlocked=每台送出第一单后永久停摆病灶除根；先清栈
+            // 后拆块=onRemove 零二次掉落，CollectTask.collectNow/原生 useWithoutItem 双先例
+            // 同序；false=不产生更新级联；背包满分支不拆块保持盘位完整（盘没被拿走））
+            level.removeBlock(target.above(), false);
             LOGGER.info("[mrb] 送餐取盘：orderId={} counter={} maid={}", orderId,
                     target.toShortString(), maid.getUUID());
             return;

@@ -68,12 +68,19 @@ public final class GreetBridge {
     public static final String TAG_LEVEL_PREFIX = "otc_level:";
 
     /**
-     * 认领 tag 前缀（F-9265——后接 claimerUUID:expireAt 两段；mrb 前缀=本 mod 私有面
-     * 与 OTC stripWalkInTags 剥离域隔离，tagNpc 重打不互扰，残留至客 despawn 自清）。
+     * 认领 tag 前缀（F-9265——后接 claimerUUID:expireAt:firstClaimAt 三段；T-D5 腿①扩
+     * 总龄锚第四段，旧三段形态兼容臂见 parseClaimTag；mrb 前缀=本 mod 私有面与 OTC
+     * stripWalkInTags 剥离域隔离，tagNpc 重打不互扰，残留至客 despawn 自清/释放腿即时清）。
      */
     public static final String TAG_GREET_CLAIM = "mrb_greet_claim:";
     /** 认领 TTL（tick——覆盖 24 格走位+接待全程≈60t 的 3 倍余量；过期即他女仆可接手）。 */
     public static final long CLAIM_TTL_TICKS = 200L;
+    /**
+     * 认领总龄上限（T-D5 腿① 2026-12-03——3×TTL=600t 覆盖 3 轮走位尝试窗：「活着但
+     * 到不了」的认领者续租受此封顶，超龄认领视为过期他女仆可接手——TTL 防死锁只覆盖
+     * 「认领者消失」缺口的补全面）。
+     */
+    public static final long CLAIM_MAX_TOTAL_AGE_TICKS = 3 * CLAIM_TTL_TICKS;
 
     private GreetBridge() {
     }
@@ -109,71 +116,117 @@ public final class GreetBridge {
     }
 
     /**
-     * 客认领有效判定（F-9265 发现面过滤谓词单源）：存在有效 claim tag（未过 TTL）且
-     * 认领者非本女仆=true；本女仆自己认领=false（续走正常）；无 claim/已过期/坏 tag
-     * =false（过期接手+坏 tag 自愈——坏 tag 节流 WARN 观测）。TTL 判据=gameTime 对期
-     * （重启后旧 tag 自动失效=防死锁第二道；客 despawn=第一道自清）。
+     * 客认领有效判定（F-9265 发现面过滤谓词单源；T-D5 腿①扩总龄判据）：存在有效 claim tag
+     * （未过 TTL∧总龄未超 {@link #CLAIM_MAX_TOTAL_AGE_TICKS}）且认领者非本女仆=true；
+     * 本女仆自己认领=false（续走正常）；无 claim/已过期/总龄超限/坏 tag=false（过期接手+
+     * 坏 tag 自愈——坏 tag 节流 WARN 观测；总龄超限=「活着但到不了」的无限续租封顶，
+     * 他女仆可接手）。TTL 判据=gameTime 对期（重启后旧 tag 自动失效=防死锁第二道；
+     * 客 despawn=第一道自清）。
      */
     public static boolean claimedByOtherMaid(LivingEntity customer, UUID maidUuid, long now) {
         for (String tag : customer.getTags()) {
             if (!tag.startsWith(TAG_GREET_CLAIM)) {
                 continue;
             }
-            String rest = tag.substring(TAG_GREET_CLAIM.length());
-            int sep = rest.indexOf(':');
-            if (sep <= 0 || sep == rest.length() - 1) {
+            ClaimInfo info = parseClaimTag(tag);
+            if (info == null) {
                 warnBadClaimTag(customer);
                 return false;
             }
-            try {
-                UUID claimer = UUID.fromString(rest.substring(0, sep));
-                long expireAt = Long.parseLong(rest.substring(sep + 1));
-                if (now < expireAt && !claimer.equals(maidUuid)) {
-                    return true;
-                }
-            } catch (IllegalArgumentException e) {
-                warnBadClaimTag(customer);
-                return false;
+            if (now < info.expireAt() && !info.claimer().equals(maidUuid)
+                    && now - info.firstClaimAt() <= CLAIM_MAX_TOTAL_AGE_TICKS) {
+                return true;
             }
         }
         return false;
     }
 
     /**
-     * 发现即认领（F-9265——幂等续认领刷新 TTL）：删旧 claim tag（理论至多 1 个，防御
-     * 残留多删）+打新 tag。他人有效认领被删=谓词过滤失效漂移信号 WARN 必响（认领冲突
-     * 观测面——正常到达路径仅两种：自己续认领/他人过期接手 INFO 不响）；坏 tag 静默删除
-     * （观测面在谓词侧 warnBadClaimTag 单点，删除即自愈）。claim tag 无清理臂=知情取舍：
-     * greet 成功后客已 interacted（awaitingGreet=false 不再进发现面），TTL 兜底+despawn
-     * 自清（shortcut: 不做 greet 后显式清 claim，<何时升级>=客 despawn 面变化或 claim
-     * tag 干扰其他 mod 扫描）。
+     * 发现即认领（F-9265——幂等续认领刷新 TTL；T-D5 腿①总龄上限语义：续认领〔自己的有效
+     * claim〕保持 firstClaimAt 不变只刷 expireAt=总龄累计，新认领 firstClaimAt=now 重锚——
+     * 无限续租自此被 {@link #CLAIM_MAX_TOTAL_AGE_TICKS} 封顶）：删旧 claim tag（理论至多
+     * 1 个，防御残留多删）+打新 tag（四段=claimerUUID:expireAt:firstClaimAt）。他人有效
+     * 认领被删=谓词过滤失效漂移信号 WARN 必响（认领冲突观测面——正常到达路径仅两种：
+     * 自己续认领/他人过期接手 INFO 不响）；坏 tag 静默删除（观测面在谓词侧
+     * warnBadClaimTag 单点，删除即自愈）。claim tag 清理=despawn 自清+T-D5 腿③
+     * releaseClaim（接待未成 stop 到点臂即时清）；greet 成功后 tag 残留=interacted 后
+     * 不再进发现面，despawn 兜底（shortcut: 成功面不即时清，<何时升级>=客 despawn 面变化
+     * 或 claim tag 干扰其他 mod 扫描）。
      */
     public static void claimCustomer(LivingEntity customer, EntityMaid maid, long now) {
         UUID maidUuid = maid.getUUID();
         boolean takeoverLive = false;
+        long firstClaimAt = now; // T-D5 腿①——新认领锚=now；自己有效认领=续认领保旧锚（下循环覆写）
         for (String tag : List.copyOf(customer.getTags())) {
             if (!tag.startsWith(TAG_GREET_CLAIM)) {
                 continue;
             }
             customer.removeTag(tag);
-            String rest = tag.substring(TAG_GREET_CLAIM.length());
-            int sep = rest.indexOf(':');
-            if (sep > 0 && sep < rest.length() - 1) {
-                try {
-                    UUID claimer = UUID.fromString(rest.substring(0, sep));
-                    long expireAt = Long.parseLong(rest.substring(sep + 1));
-                    takeoverLive |= now < expireAt && !claimer.equals(maidUuid);
-                } catch (IllegalArgumentException ignored) {
-                    // 坏 tag=过期自愈删除（谓词侧单点 WARN，此处不重复响）
-                }
+            ClaimInfo info = parseClaimTag(tag);
+            if (info == null) {
+                continue; // 坏 tag=过期自愈删除（谓词侧单点 WARN，此处不重复响）
+            }
+            takeoverLive |= info.expireAt() > now && !info.claimer().equals(maidUuid);
+            if (info.expireAt() > now && info.claimer().equals(maidUuid)) {
+                firstClaimAt = info.firstClaimAt(); // 续认领——首认锚保持只刷 expireAt
             }
         }
-        customer.addTag(TAG_GREET_CLAIM + maidUuid + ":" + (now + CLAIM_TTL_TICKS));
+        customer.addTag(TAG_GREET_CLAIM + maidUuid + ":" + (now + CLAIM_TTL_TICKS) + ":" + firstClaimAt);
         if (takeoverLive) {
             String key = "mrb|bridge|GreetBridge|claim-takeover";
             if (RuntimeState.get().shouldLog(key, now, 1200L)) {
                 LOGGER.warn("[mrb] 认领冲突：他人有效认领被覆盖（谓词过滤失效漂移信号——正常仅续认领/过期接手两路）customer={} maid={}",
                         customer.blockPosition().toShortString(), maidUuid);
+            }
+        }
+    }
+
+    /**
+     * 认领 tag 解析单源（T-D5 2026-12-03——R18 键面复制消解：claimedByOtherMaid/
+     * claimCustomer/releaseClaim 三消费点共用；null=坏形态，观测面归谓词侧
+     * warnBadClaimTag 单点）。四段=claimerUUID:expireAt:firstClaimAt；旧三段形态（重启窗
+     * 内在场）缺省 firstClaimAt=expireAt-CLAIM_TTL_TICKS（兼容臂——防御深度，不依赖其出现）。
+     */
+    @Nullable
+    private static ClaimInfo parseClaimTag(String tag) {
+        String rest = tag.substring(TAG_GREET_CLAIM.length());
+        int sep = rest.indexOf(':');
+        if (sep <= 0 || sep == rest.length() - 1) {
+            return null;
+        }
+        try {
+            UUID claimer = UUID.fromString(rest.substring(0, sep));
+            String tail = rest.substring(sep + 1);
+            int sep2 = tail.indexOf(':');
+            if (sep2 > 0 && sep2 < tail.length() - 1) {
+                return new ClaimInfo(claimer, Long.parseLong(tail.substring(0, sep2)),
+                        Long.parseLong(tail.substring(sep2 + 1)));
+            }
+            long expireAt = Long.parseLong(tail); // 旧三段形态（无第四段）
+            return new ClaimInfo(claimer, expireAt, expireAt - CLAIM_TTL_TICKS);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** 认领 tag 解析结果（T-D5 腿①——claimer/expireAt/firstClaimAt，总龄判据载体）。 */
+    private record ClaimInfo(UUID claimer, long expireAt, long firstClaimAt) {
+    }
+
+    /**
+     * 认领释放（T-D5 腿③——stop 到点臂接待未成时释放自己的 claim，他人 claim 不动；
+     * parse 单源复用）。shortcut: 走位中途被上游抢占的 stop 拿不到客引用不即时释放，
+     * <何时升级>=客引用可从 walkTarget 反推时补中途释放；防死锁由总龄上限+TTL 双兜底
+     * （最坏挡他女仆窗=600t 有界）。
+     */
+    public static void releaseClaim(LivingEntity customer, UUID maidUuid) {
+        for (String tag : List.copyOf(customer.getTags())) {
+            if (!tag.startsWith(TAG_GREET_CLAIM)) {
+                continue;
+            }
+            ClaimInfo info = parseClaimTag(tag);
+            if (info != null && info.claimer().equals(maidUuid)) {
+                customer.removeTag(tag);
             }
         }
     }
@@ -262,15 +315,12 @@ public final class GreetBridge {
                 customerLevel, spawnTick, customerName, menuFoods);
         CompoundTag nbt = DataCompat.copy(order);
         if (nbt != null) {
-            nbt.putLong("order_machine.pos_long", machinePos.asLong());
-            nbt.putString("order_machine.dimension", level.dimension().location().toString());
-            int machineId = 0;
-            if (level.getBlockEntity(machinePos) instanceof OrderMachineBlockEntity machine) {
-                machineId = machine.ensureMachineId(level);
-            }
-            if (machineId > 0) {
-                nbt.putInt("order_machine.id", machineId);
-            }
+            // T-D2 收编单源=OrderTranslator.stampOtcMachineFields（三键序照 onTake；machine
+            // 缺位臂=客位兜底锚 BE 非机只盖 pos_long/dimension 两键——原内联同语义保形）
+            OrderTranslator.stampOtcMachineFields(level,
+                    level.getBlockEntity(machinePos) instanceof OrderMachineBlockEntity machine
+                            ? machine : null,
+                    machinePos, nbt);
             DataCompat.set(order, nbt);
             String orderId = nbt.getString("OrderId");
             long expiryTick = nbt.contains("ExpiryTick") ? nbt.getLong("ExpiryTick") : -1L;

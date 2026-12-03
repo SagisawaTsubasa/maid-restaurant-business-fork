@@ -120,6 +120,17 @@ import net.minecraft.core.Direction;
  * 注释行豁免面实例，判断书「行注释」表述按实取订正为「注释行豁免」）。宣称面（R21①）=
  * 各钉按钉点如实写。</p>
  *
+ * <p>真机debug修复批 R1-fix 钉面增补（2026-12-03，五钉五变异 F-9239 三方一致：javadoc
+ * 账面=实际钉数=变异期望红集）：钉PAPER-STAMP（T-D2/[3][4 主臂]——ChefTakeOrderTask 盖章
+ * 段整行锚+序锚「盖章行在 insertItemStacked 行之前」；M-S2a 删盖章段=红）/钉STAMP-SINGLE
+ * （T-D2——OrderTranslator helper 定义行恰 1+order_machine.id 键写点恰 1+三写点改调行各
+ * 恰 1〔Chef/Bell/Greet〕；M-S2b 任一写点恢复内联三行=计数红）/钉SPAWN-CONFIRM（T-D1/
+ * [2]——OrderSpawnBridge 确认臂序锚 spawn→INFO→ERROR 文案本体+回查调用恰 3〔定义+查重+
+ * 确认，删任一调用即红〕；M-D1a 删确认臂 INFO 恢复无条件=双红）/钉SPAWN-IDEM（T-D1/[7]
+ * ——spawn-duplicate 键串+查重臂序锚；M-D1b 删前置查重臂=红）/钉DELIVERY-RECYCLE（T-D6/
+ * [4]——DeliveryBridge 差值/tryConsume/refund 三行锚+序；M-D6 删 refund 腿留差值行=红）。
+ * 逐钉「删行为留串是否仍绿」过表：锚日志文案本体与键串+调用计数（R25②③口径）。</p>
+ *
  * <p>用法：gradlew selfCheckV5Wp4；args[0]=src/main/java 根（红拍副本树传副本根，缺参=
  * 接线钉记红）；args[1]=maid_restaurant_business.mixins.json 路径。</p>
  */
@@ -248,6 +259,7 @@ public final class SelfCheckV5Wp4 {
         pinStorage(srcRoot);
         pinPaperAndProcessor(srcRoot);
         pinTranslator(srcRoot);
+        pinR1FixDebugBatch(srcRoot);
         pinEntry12(srcRoot);
         pinGuardMixin(srcRoot, mixinsJson);
         pinSetupAndRegistry(srcRoot);
@@ -570,6 +582,68 @@ public final class SelfCheckV5Wp4 {
                                 > translator.indexOf("public static void reinjectionAudit(ServerLevel level, OrderMachineBlockEntity machine,")
                         && translator.indexOf("captureAtClip(level, clip.content(), pos);")
                                 < translator.indexOf("public static void withdrawForEvent(ServerLevel level, int machineId, String orderId) {"));
+    }
+
+    /**
+     * 真机debug修复批 R1-fix 桥面五钉（T-D2/T-D1/T-D6——2026-12-03；钉清单与变异账面见
+     * 类注「R1-fix 钉面增补」段，F-9239 三方一致）。锚现值=修后码面实取（「以实取订正
+     * 窗口」条款）。
+     */
+    private static void pinR1FixDebugBatch(Path srcRoot) throws IOException {
+        if (srcRoot == null) {
+            return;
+        }
+        String translator = readOrNull(srcRoot.resolve(OTC_REL + "/OrderTranslator.java"));
+        String chefTask = readOrNull(srcRoot.resolve(BEHAVIOR_REL + "/ChefTakeOrderTask.java"));
+        String bell = readOrNull(srcRoot.resolve(OTC_REL + "/BellOrderRedirect.java"));
+        String greetBridge = readOrNull(srcRoot.resolve(OTC_REL + "/GreetBridge.java"));
+        String spawnBridge = readOrNull(srcRoot.resolve(OTC_REL + "/OrderSpawnBridge.java"));
+        String deliveryBridge = readOrNull(srcRoot.resolve(OTC_REL + "/DeliveryBridge.java"));
+        check("钉PAPER-STAMP/钉STAMP-SINGLE 读写面缺失", translator != null && chefTask != null
+                && bell != null && greetBridge != null && spawnBridge != null && deliveryBridge != null);
+        if (translator == null || chefTask == null || bell == null || greetBridge == null
+                || spawnBridge == null || deliveryBridge == null) {
+            return;
+        }
+        // 钉PAPER-STAMP（T-D2）：盖章段整行锚+序锚「盖章行在 insertItemStacked 行之前」
+        // ——M-S2a 删盖章段=整行锚红；序倒=序锚红（R25①变体；序腿双闸含在场守卫防
+        // indexOf=-1 真空——R25「删行为留串仍绿」自问补强）
+        check("钉PAPER-STAMP ChefTakeOrderTask 盖章段缺失/序倒（T-D2——[3]/[4 主臂]；M-S2a 删盖章段=红）",
+                hasExactLine(chefTask, "OrderTranslator.stampOtcMachineFields(level, pick.machine(),")
+                        && chefTask.indexOf("OrderTranslator.stampOtcMachineFields(level, pick.machine(),") >= 0
+                        && chefTask.indexOf("OrderTranslator.stampOtcMachineFields(level, pick.machine(),")
+                                < chefTask.indexOf("ItemHandlerHelper.insertItemStacked(inv, stampedPaper, false);"));
+        // 钉STAMP-SINGLE（T-D2/R18 单源）：helper 定义行恰 1+id 键写点恰 1+三写点改调行各恰 1
+        // ——M-S2b 任一写点恢复内联三行=对应计数红（R25 删行为留串自问：内联三行含 id 键字面
+        // →id 键恰 1 腿同红）
+        check("钉STAMP-SINGLE 盖章单源失守（T-D2——helper 定义+三写点改调恰 1 各；M-S2b 恢复内联复制=红）",
+                countLines(translator, "public static CompoundTag stampOtcMachineFields(ServerLevel level,") == 1
+                        && countCodeOccurrences(translator, "nbt.putInt(\"order_machine.id\"") == 1
+                        && countLines(chefTask, "OrderTranslator.stampOtcMachineFields(level, pick.machine(),") == 1
+                        && countLines(bell, "OrderTranslator.stampOtcMachineFields(level, machine, machine.getBlockPos(), nbt);") == 1
+                        && countCodeOccurrences(greetBridge, "OrderTranslator.stampOtcMachineFields(level,") == 1);
+        // 钉SPAWN-CONFIRM/钉SPAWN-IDEM（T-D1）：确认臂序锚 spawn→INFO→ERROR+回查恰 3+
+        // spawn-duplicate 键串——M-D1a 删确认臂=计数 3→2+spawn-fail 文案缺失双红；
+        // M-D1b 删前置查重臂=spawn-duplicate 键串红
+        check("钉SPAWN-CONFIRM spawn 后确认臂缺失/序倒（T-D1——[2]；M-D1a 删确认臂=红）",
+                countCodeOccurrences(spawnBridge, "hasTaggedCustomerNear(") == 3
+                        && spawnBridge.indexOf("NormalOrderNpcManager.spawn(level, fakePlayer, anchorPos, orderId, customerName,")
+                                < spawnBridge.indexOf("接单顾客生成：orderId=")
+                        && spawnBridge.indexOf("接单顾客生成：orderId=")
+                                < spawnBridge.indexOf("spawn-fail：顾客生成未确认"));
+        check("钉SPAWN-IDEM spawn 前查重臂缺失（T-D1——[7]；M-D1b 删前置查重臂=红——键串在场腿+序腿双闸防 indexOf=-1 真空假绿，M-D1b 红拍实证后补强）",
+                spawnBridge.indexOf("spawn-duplicate") >= 0
+                        && spawnBridge.indexOf("spawn-duplicate")
+                                < spawnBridge.indexOf("NormalOrderNpcManager.spawn(level, fakePlayer, anchorPos, orderId, customerName,"));
+        // 钉DELIVERY-RECYCLE（T-D6）：差值/tryConsume/refund 三行锚+序——M-D6 删 refund 腿
+        // 留差值行=refund 锚红；序倒=序锚红
+        check("钉DELIVERY-RECYCLE 离线回收腿缺失/序倒（T-D6——[4] 残余；M-D6 删 refund 腿=红）",
+                hasExactLine(deliveryBridge, "int gain = CoinUtils.countCoins(deliverPlayer) - coinsBefore;")
+                        && hasExactLine(deliveryBridge, "CoinUtils.tryConsume(deliverPlayer.getInventory(), gain);")
+                        && deliveryBridge.indexOf("int gain = CoinUtils.countCoins(deliverPlayer) - coinsBefore;")
+                                < deliveryBridge.indexOf("CoinUtils.tryConsume(deliverPlayer.getInventory(), gain);")
+                        && deliveryBridge.indexOf("CoinUtils.tryConsume(deliverPlayer.getInventory(), gain);")
+                                < deliveryBridge.indexOf("PlayerRefunds.get(level.getServer()).refund(level.getServer(), ownerUuid,"));
     }
 
     private static void pinEntry12(Path srcRoot) throws IOException {

@@ -490,12 +490,12 @@ public final class SelfCheckV5Wp5 {
                         && fileContains(redirect, "nbt.putInt(\"delivery_dist\", dist)")
                         && fileContains(redirect, "nbt.putInt(\"Order_Type\", dist)")
                         && fileContains(redirect, "OrderGenerator.recalcPrestigeFromNbt(nbt, machineLevel)"));
-        // R3-fix T6/F-8247 缺口④：补 order_machine.id 键整行锚（换键写入变异即红——键面判别力）
-        check("钉P6c 机字段盖章缺失（镜像 onTake——fork 直插缺章=袋面机址失传；id 键整行锚 T6）",
-                fileContains(redirect, "machine.ensureMachineId(level)")
-                        && fileContains(redirect, "nbt.putLong(\"order_machine.pos_long\", machine.getBlockPos().asLong())")
-                        && fileContains(redirect, "nbt.putString(\"order_machine.dimension\", level.dimension().location().toString())")
-                        && hasExactLine(redirect, "nbt.putInt(\"order_machine.id\", machine.ensureMachineId(level));"));
+        // R3-fix T6/F-8247 缺口④：机字段盖章锚（原 id 键整行锚=T-D2 收编单源后机械重锚——
+        // 2026-12-03 真机debug修复批三键盖章收编 OrderTranslator.stampOtcMachineFields 单源，
+        // 内联三行退役；钉语义「机字段盖章在位」不变，写入面判别力=Wp4 钉STAMP-SINGLE 承接
+        // 〔helper 定义行+id 键写点恰 1+三写点改调行各恰 1——任一写点恢复内联三行即红〕）
+        check("钉P6c 机字段盖章缺失（镜像 onTake——fork 直插缺章=袋面机址失传；T-D2 收编单源改调行锚）",
+                hasExactLine(redirect, "OrderTranslator.stampOtcMachineFields(level, machine, machine.getBlockPos(), nbt);"));
         check("钉P6d 扣款托管接线缺失（escrowOrder 腿 1）",
                 fileContains(redirect, "PlayerOrderPayment.escrowOrder(level, buyer, orderId, price, 0, machine, expiry)"));
         check("钉P6e 纸进打单机缺失（空位预检+setChanged）",

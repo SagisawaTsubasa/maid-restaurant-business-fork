@@ -132,6 +132,28 @@ public final class OrderTranslator {
                 && !nbt.getString("OrderId").isEmpty();
     }
 
+    // ============ OTC 纸面机址盖章单源（T-D2——真机debug修复批 [3]/[4 主臂]+同族两内联收编）============
+
+    /**
+     * 纸面机址三键盖章单源（T-D2 2026-12-03——R18 键面单源收编三写点：女仆接单取纸
+     * ChefTakeOrderTask.start、铃单产单 BellOrderRedirect、迎宾产单 GreetBridge.greet）。
+     * 三键序照原生接单槽 onTake（OrderMachineScreenHandler.java:171-175 实证同键同序
+     * id→pos_long→dimension；:192 DataCompat.set 先落盘=盖章先于一切消费）。fork 直改机槽
+     * /直插产单不经 GUI=纸面缺三键→ACCEPTED/COMPLETED machineId=0 链路失效（客位入账/
+     * 完单收益/店面进度）+截断网关不可路由回退原发钱进假人（SettlementGateway.machineByNbt
+     * 第一闸+resolveCore 定位链首选臂同键面消费）。machine=null 臂（GreetBridge 客位兜底
+     * 锚且 BE 非机）只盖 pos_long/dimension 两键（id 无源——原内联同语义保形）。
+     */
+    public static CompoundTag stampOtcMachineFields(ServerLevel level,
+            @Nullable OrderMachineBlockEntity machine, BlockPos machinePos, CompoundTag nbt) {
+        if (machine != null) {
+            nbt.putInt("order_machine.id", machine.ensureMachineId(level));
+        }
+        nbt.putLong("order_machine.pos_long", machinePos.asLong());
+        nbt.putString("order_machine.dimension", level.dimension().location().toString());
+        return nbt;
+    }
+
     // ============ 落台序单源（R1-fix T1/F-9242 迎宾腿第二段收口——ChefTakeOrderTask/WaiterGreetTask 两消费侧）============
 
     /**

@@ -50,7 +50,10 @@ import org.slf4j.LoggerFactory;
  * 腾机优先于投料；脏盘≥阈值→走机投料）。</p>
  *
  * <p>七阶段驻留化（T-F9266 核心——0.3.12 V2DishwashingBehavior case4「等洗好」显式
- * 驻留阶段对齐）：投完不 stop 转「等洗好」驻留相（tick 每 10t 轮询 canTakeCleanPlates，
+ * 驻留阶段对齐；T-D4 时序重构 2026-12-03——投料动作从 stop 到点臂前移至 start 贴机/
+ * canStillUse 到点当拍（R1-fix [5]「投完即 stop、等待锚被清」错序除根），投完接力
+ * walkTarget 驻留，本段宣称自此与实现归一）：投完不 stop 转「等洗好」驻留相（tick 每 10t
+ * 轮询 canTakeCleanPlates，
  * state==5 当场取——动作与结果绑同一段驻留，消「投完即 stop 脑外空闲+READY 后一臂式
  * 单点触发」黑窗）；等待超时 1200t/移动超时 200t=0.3.12 TaskSafetyConfig 同值双超时形态；
  * 驻留相退出臂=BE 消失/机回 IDLE（canInsertDirtyPlates true=洗完被取空或被抢投——相位机
@@ -148,7 +151,12 @@ public class WaiterWashTask extends MaidCheckRateTask {
             // per-maid persistentData 载体见类注）
             maid.getPersistentData().putLong(MRB_WASH_PHASE_SINCE, gameTime);
             if (isCloseEnough(maid, target)) {
-                arrive(level, maid, target, gameTime);
+                if (arrive(level, maid, target, gameTime)) {
+                    // 腿③ 驻留接力锚（T-D4——投料成功面 walkTarget 重设到机位，下拍 canStillUse
+                    // 到点分支驻留；消「投完 walkTarget 从未设置→立即 stop」病灶）
+                    MemoryUtil.setWalkAndLookTargetMemories(maid, target, target,
+                            this.movementSpeed, 0);
+                }
             } else {
                 MemoryUtil.setWalkAndLookTargetMemories(maid, target, target,
                         this.movementSpeed, 0);
@@ -238,6 +246,20 @@ public class WaiterWashTask extends MaidCheckRateTask {
                 }
                 return true;
             }
+            // 到点分相动作（T-D4 腿②——投料提前至到点当拍：READY 竞态当面取；IDLE∧有脏盘=
+            // 投料当拍（锚已重写）后驻留；其余走 dwellContinue 既有判（机 IDLE 且无脏盘=false
+            // 竞态自愈退出、洗中段=粘滞等待）语义不变）
+            Object be = level.getBlockEntity(target);
+            if (be instanceof DishwasherBlockEntity dw && be instanceof MrbDishwasherExt ext) {
+                if (dw.canTakeCleanPlates()) {
+                    takeAndReport(level, maid, target);
+                    return true;
+                }
+                if (dw.canInsertDirtyPlates() && countDirtyPlate(maid) > 0) {
+                    insertDirtyInto(level, maid, dw, ext, target, gameTime); // T-D4 腿② 投料当拍
+                    return true;
+                }
+            }
             return dwellContinue(level, maid, target, gameTime);
         } catch (Throwable t) {
             logGuard(level, "canStillUse", t);
@@ -315,16 +337,33 @@ public class WaiterWashTask extends MaidCheckRateTask {
      * +tick setIfAbsent vanilla 键；读=canStillUse/walkTargetOf/stop 到点臂；清=stop 双清
      * （vanilla 键+自定义锚键）；锁=入口 VALUE_ABSENT（TARGET_POS）。
      */
+    /**
+     * 记忆键配对面（三点=F-9137 锁锚分离纪律，WaiterPlateTask 同构）：写=start 走位三写
+     * +tick setIfAbsent vanilla 键；读=canStillUse/walkTargetOf/stop 到点臂；清=stop 双清
+     * （vanilla 键+自定义锚键）；锁=入口 VALUE_ABSENT（TARGET_POS）。
+     * T-D4 腿①收窄申报：stop 到点臂=终结清两相（canTake→取盘/非洗碗机→归架）——投料已
+     * 前移至 start 贴机/canStillUse 到点当拍，stop 不再投料，「投完重写锚→本方法恒清」
+     * 错序除根。R14 枚举对账：MRB_WASH_PHASE_SINCE 写点=start 起点锚/insertDirtyInto
+     * 投料续、读点=canStillUse 走位超时+dwellContinue 等待超时、清点=stop 终结/
+     * takeAndReport 取盘成功——接触点集合不变，只改「谁在何时到达清点」。
+     */
     @Override
     protected void stop(ServerLevel level, EntityMaid maid, long gameTime) {
         try {
             BlockPos target = walkTargetOf(maid);
             if (target != null && isCloseEnough(maid, target)) {
-                arrive(level, maid, target, gameTime);
+                // 终结两相（T-D4 腿①——stop 体内无投料调用=钉WASH-STOP-NARROW 负向锚）
+                Object be = level.getBlockEntity(target);
+                if (be instanceof DishwasherBlockEntity dw && dw.canTakeCleanPlates()) {
+                    takeAndReport(level, maid, target);
+                } else if (!(be instanceof MrbDishwasherExt)) {
+                    WaiterRestockTask.putCleanPlateToShelf(level, maid, target, UID, "洗碗放盘");
+                }
             }
         } catch (Throwable t) {
             logGuard(level, "stop", t);
         }
+        // stop 清锚=终结清（投料续不清——投料续锚随驻留自然终结/takeAndReport 清，时序区分见 T-D4）
         maid.getPersistentData().remove(MRB_WASH_PHASE_SINCE); // 阶段锚与注销成对清（F-9266 配对纪律）
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
@@ -345,11 +384,13 @@ public class WaiterWashTask extends MaidCheckRateTask {
      * 到点动作分相（与 resolveTarget 臂谓词同源——按机状态分相防「取净目标走成投料臂」
      * 相位漂移：canTakeCleanPlates 优先=腾机自解镜像 0.3 case3 先取净腾位语义）；洗碗机
      * 取盘面=原生通道（{@link DishwashingBridge}——T-F9266 mrb$takeCleanPlatesTo 镜像
-     * 退役改形）；投料面=mixin fork 口（{@link MrbDishwasherExt} 接口 cast，T-F9266 后余
-     * 投料口单法）；餐盘架面=放净盘两遍法（WaiterRestockTask.putCleanPlateToShelf 单源
-     * 直引 T7/F-9248）。投料成功=转「等洗好」驻留相（锚重写=等待起点）。
+     * 退役改形）；投料面=mixin fork 口抽 {@link #insertDirtyInto} 单源（T-D4 腿①——
+     * start 贴机与 canStillUse 到点当拍两调用点共享，投料不再从 stop 发生）；餐盘架面=
+     * 放净盘两遍法（WaiterRestockTask.putCleanPlateToShelf 单源直引 T7/F-9248）。
+     * 返回=true=投料成功（驻留面成立——start 接力 walkTarget 使下拍 canStillUse 到点
+     * 分支驻留，T-D4 腿③）；false=取盘/归架一臂式终结（不接力）。
      */
-    private void arrive(ServerLevel level, EntityMaid maid, BlockPos target, long gameTime) {
+    private boolean arrive(ServerLevel level, EntityMaid maid, BlockPos target, long gameTime) {
         Object be = level.getBlockEntity(target);
         // Object 收面先行接口判（编译期 DishwasherBlockEntity 与 mixin 注入接口静态无关联，
         // 原 arrive 同款形态）——cast=mixin 宿主结构自证（MrbDishwasherExt 唯一实现=
@@ -358,19 +399,33 @@ public class WaiterWashTask extends MaidCheckRateTask {
             DishwasherBlockEntity dw = (DishwasherBlockEntity) be;
             if (dw.canTakeCleanPlates()) {
                 takeAndReport(level, maid, target);
-                return;
+                return false;
             }
-            IItemHandler inv = maid.getAvailableInv(false);
-            if (countDirtyPlate(maid) > 0 && ext.mrb$insertDirtyPlatesFrom(inv)) {
-                maid.swing(InteractionHand.OFF_HAND);
-                LOGGER.info("[mrb] 洗碗投脏盘：washer={} maid={}", target.toShortString(), maid.getUUID());
-                // 投完转「等洗好」驻留相（F-9266 七阶段驻留化核心——动作与结果绑同一段驻留，
-                // 消「投完即 stop 脑外空闲」黑窗；锚重写=等待起点对齐 0.3.12 case4 stageSince）
-                maid.getPersistentData().putLong(MRB_WASH_PHASE_SINCE, gameTime);
-            }
-            return;
+            return insertDirtyInto(level, maid, dw, ext, target, gameTime);
         }
         WaiterRestockTask.putCleanPlateToShelf(level, maid, target, UID, "洗碗放盘");
+        return false;
+    }
+
+    /**
+     * 投料动作单源（T-D4 腿①——原 arrive 投料段抽收，start 贴机/canStillUse 到点当拍
+     * 两调用点共享=R18 单源收敛非新增机制；含 swing/INFO/锚重写三件保形）。返回=投料成功
+     * 面（start 接力锚判定载体——腿③）。dw=判相上下文（canInsert 判据在调用侧/桥内
+     * mrb$insertDirtyPlatesFrom 自带 state==0 守卫）；锚重写=「等洗好」驻留等待起点
+     * （MRB_WASH_PHASE_SINCE 投料续写点，R14 枚举见 stop 注）。
+     */
+    private static boolean insertDirtyInto(ServerLevel level, EntityMaid maid,
+            DishwasherBlockEntity dw, MrbDishwasherExt ext, BlockPos dwPos, long gameTime) {
+        IItemHandler inv = maid.getAvailableInv(false);
+        if (countDirtyPlate(maid) > 0 && ext.mrb$insertDirtyPlatesFrom(inv)) {
+            maid.swing(InteractionHand.OFF_HAND);
+            LOGGER.info("[mrb] 洗碗投脏盘：washer={} maid={}", dwPos.toShortString(), maid.getUUID());
+            // 投完转「等洗好」驻留相（F-9266 七阶段驻留化核心——动作与结果绑同一段驻留，
+            // 消「投完即 stop 脑外空闲」黑窗；锚重写=等待起点对齐 0.3.12 case4 stageSince）
+            maid.getPersistentData().putLong(MRB_WASH_PHASE_SINCE, gameTime);
+            return true;
+        }
+        return false;
     }
 
     /**

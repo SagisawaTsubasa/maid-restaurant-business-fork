@@ -177,10 +177,9 @@ public final class BellOrderRedirect {
         int dist = (int) Math.round(Math.sqrt((double) dx * dx + (double) dz * dz));
         nbt.putInt("delivery_dist", dist);
         nbt.putInt("Order_Type", dist); // OTC generateRandomOrder 同式：delivery 时 Order_Type=delivery_dist
-        // 机字段盖章（镜像接单槽 onTake——fork 直插不经 GUI，缺章=袋面机址失传）
-        nbt.putInt("order_machine.id", machine.ensureMachineId(level));
-        nbt.putLong("order_machine.pos_long", machine.getBlockPos().asLong());
-        nbt.putString("order_machine.dimension", level.dimension().location().toString());
+        // 机字段盖章（T-D2 收编单源=OrderTranslator.stampOtcMachineFields——镜像接单槽
+        // onTake 原语义保形：fork 直插不经 GUI，缺章=袋面机址失传）
+        OrderTranslator.stampOtcMachineFields(level, machine, machine.getBlockPos(), nbt);
         // 价格=覆写后 Prestige 重算（OTC 算价单源复用；≤0=算价失败拒单）
         int price = OrderGenerator.recalcPrestigeFromNbt(nbt, machineLevel);
         if (price <= 0) {
