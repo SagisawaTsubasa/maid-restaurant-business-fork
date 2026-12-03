@@ -1,0 +1,169 @@
+package com.icewolf.maidrestaurant.business.adapter.mixin;
+
+import com.mastermarisa.maid_restaurant.client.gui.widget.IconButton;
+import com.mastermarisa.maid_restaurant.client.gui.widget.ImageData;
+import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
+import com.mastermarisa.maid_restaurant.data.zone.ZoneSlot;
+import com.mastermarisa.maid_restaurant.data.zone.ZoneStorage;
+import com.mastermarisa.maid_restaurant.data.zone.ZoneSummary;
+import com.mastermarisa.maid_restaurant.item.WaiterLicenseItem;
+import com.mastermarisa.maid_restaurant.network.NetworkHandler;
+import com.mastermarisa.maid_restaurant.network.message.SelectZoneMessage;
+import java.awt.Rectangle;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import org.spongepowered.asm.mixin.Final;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+/**
+ * 侍者执照屏划区行注入（055 适配批 A-4 客户端件，计划书 §3 A-4②；可行性报告 mixin 清单
+ * #2「必须」路径）：宿主=0.5.5 {@code WaiterLicenseScreen}（全文 85 行实证：ModScreen 子类、
+ * RestaurantKeySelector 换绑店 widget init :43-48/render :54-57/mouseClicked :63-66 现役，
+ * 面板 176x190）。注入三面：
+ * <ul>
+ * <li><b>init TAIL</b>：加 STORAGE/PREP 两行 cuboid/pointset 按钮（照抄 ChefLicenseScreen
+ *     init :67-88 IconButton 构造形态——ImageData 厨师执照 cuboid/pointset 纹理复用=通用
+ *     图形非厨师执照专属资源）；行位 y=50/68（chef 行距形态，选择器占 topPos+15..29 下方
+ *     零重叠）。</li>
+ * <li><b>render TAIL</b>：槽标签+zone 摘要+按钮帧定位/渲染/tooltip 透传（照抄 ChefLicenseScreen
+ *     render :91-141 形态裁形——ZoneStorage.get(stack,slot) stack 通用 :15-23 实证，
+ *     ZoneSummary.shortSummary 原生）；leftPos/topPos/license @Shadow（宿主 init :42-43 赋值
+ *     /:33 final 字段，render 晚于 init 零竞态——状态配对）。</li>
+ * <li><b>mouseClicked HEAD cancellable</b>：按钮命中即消费（照抄 ChefLicenseScreen :150-161
+ *     循环形态），未命中 fallthrough 宿主选择器/super 链原样。</li>
+ * </ul>
+ * 发包=single {@link SelectZoneMessage}(slot,action)（NetworkHandler.sendToServer :67-68 public
+ * static 实证；SelectZoneMessage 已在前置 NetworkHandler.register 注册 playToServer :47——通道
+ * 复用合法零注册工作=可行性 §3c），发后 onClose（ChefLicenseScreen.select :189-192 同形）。
+ * 服务端 start 门=instanceof IZoneHolder+supportsZone（ZoneSelectionHandler.start :28）——
+ * {@link WaiterLicenseItemZoneMixin} 注入后自动过门，本屏两行=supportsZone 对齐零死按钮
+ * （可行性 §4b）。R2：服务端从主手取 stack——手持执照点按（与厨师执照原生一致，屏不复制
+ * 该提示=原生同缺省）。R5：zone 写回客户端组件同步滞后=前置原生同款瑕疵，对齐不修。
+ * R7：本包=mixin 配置声明包整包禁区。
+ */
+@Mixin(com.mastermarisa.maid_restaurant.client.gui.screen.WaiterLicenseScreen.class)
+public abstract class WaiterLicenseScreenZoneMixin extends Screen {
+
+    @Shadow
+    private int leftPos;
+
+    @Shadow
+    private int topPos;
+
+    @Shadow
+    @Final
+    private ItemStack license;
+
+    @Unique
+    private static final ZoneSlot[] MRB$SLOTS = {ZoneSlot.STORAGE, ZoneSlot.PREP};
+
+    /** 行 y（chef 屏 ROWS 形态裁两行；面板 190 高，选择器下方零重叠）。 */
+    @Unique
+    private static final int[] MRB$ROW_Y = {50, 68};
+
+    @Unique
+    private static final ImageData MRB$CUBOID_ICON =
+            new ImageData("textures/gui/chef_license/cuboid.png", 0, 0, 16, 16, 16, 16);
+
+    @Unique
+    private static final ImageData MRB$CUBOID_ICON_HOVERED =
+            new ImageData("textures/gui/chef_license/cuboid_hovered.png", 0, 0, 18, 18, 18, 18);
+
+    @Unique
+    private static final ImageData MRB$POINTSET_ICON =
+            new ImageData("textures/gui/chef_license/pointset.png", 0, 0, 16, 16, 16, 16);
+
+    @Unique
+    private static final ImageData MRB$POINTSET_ICON_HOVERED =
+            new ImageData("textures/gui/chef_license/pointset_hovered.png", 0, 0, 18, 18, 18, 18);
+
+    @Unique
+    private final List<IconButton> mrb$buttons = new ArrayList<>();
+
+    protected WaiterLicenseScreenZoneMixin() {
+        super(Component.empty());
+    }
+
+    @Inject(method = "init()V", at = @At("TAIL"))
+    private void mrb$addZoneRows(CallbackInfo ci) {
+        this.mrb$buttons.clear();
+        for (ZoneSlot slot : MRB$SLOTS) {
+            this.mrb$buttons.add(new IconButton(new Rectangle(0, 0, 16, 16),
+                    MRB$CUBOID_ICON, MRB$CUBOID_ICON_HOVERED,
+                    Component.translatable("gui.maid_restaurant.zone.select_cuboid"),
+                    () -> this.mrb$select(slot, SelectZoneMessage.Action.CUBOID)));
+            this.mrb$buttons.add(new IconButton(new Rectangle(0, 0, 16, 16),
+                    MRB$POINTSET_ICON, MRB$POINTSET_ICON_HOVERED,
+                    Component.translatable("gui.maid_restaurant.zone.select_pointset"),
+                    () -> this.mrb$select(slot, SelectZoneMessage.Action.POINTSET)));
+        }
+    }
+
+    @Inject(method = "render(Lnet/minecraft/client/gui/GuiGraphics;IIF)V", at = @At("TAIL"))
+    private void mrb$renderZoneRows(GuiGraphics graphics, int mouseX, int mouseY,
+            float partialTick, CallbackInfo ci) {
+        ItemStack license = this.mrb$displayLicense();
+        for (int i = 0; i < MRB$SLOTS.length; i++) {
+            int y = this.topPos + MRB$ROW_Y[i];
+            Component label = Component.translatable(MRB$SLOTS[i].labelKey());
+            int labelX = this.leftPos + 41 - this.font.width(label) / 2;
+            int labelY = y + 8 - 9 / 2;
+            graphics.drawString(this.font, label, labelX, labelY, -1, false);
+            AbstractZone zone = ZoneStorage.get(license, MRB$SLOTS[i]);
+            if (zone != null) {
+                Component value = ZoneSummary.shortSummary(zone).copy();
+                labelX = this.leftPos + 96 - this.font.width(value) / 2;
+                labelY = y + 9 - 9 / 2;
+                graphics.drawString(this.font, value, labelX, labelY, -3418113, false);
+            }
+            this.mrb$buttons.get(i * 2).frame.setLocation(this.leftPos + 134, y);
+            this.mrb$buttons.get(i * 2 + 1).frame.setLocation(this.leftPos + 152, y);
+        }
+        this.mrb$buttons.forEach(button -> button.render(graphics, mouseX, mouseY));
+        this.mrb$buttons.forEach(button -> button.tryRenderTooltip(graphics, mouseX, mouseY));
+    }
+
+    @Inject(method = "mouseClicked(DDI)Z", at = @At("HEAD"), cancellable = true)
+    private void mrb$clickZoneButtons(double mouseX, double mouseY, int button,
+            CallbackInfoReturnable<Boolean> cir) {
+        for (IconButton iconButton : this.mrb$buttons) {
+            if (iconButton.onMouseClicked(mouseX, mouseY, button)) {
+                cir.setReturnValue(true);
+                return;
+            }
+        }
+    }
+
+    /** 划区发包（ChefLicenseScreen.select :189-192 同形——发后关屏，选区态由服务端 start 落执照 NBT）。 */
+    @Unique
+    private void mrb$select(ZoneSlot slot, SelectZoneMessage.Action action) {
+        NetworkHandler.sendToServer(new SelectZoneMessage(slot, action));
+        this.onClose();
+    }
+
+    /** 划区读面栈（宿主 currentLicense :80-85 私有同构复制——主手优先、构造栈兜底；展示面用，
+     * 划区写面走服务端主手=R2 已注）。 */
+    @Unique
+    private ItemStack mrb$displayLicense() {
+        Player player = Minecraft.getInstance().player;
+        if (player != null) {
+            ItemStack held = player.getMainHandItem();
+            if (held.getItem() instanceof WaiterLicenseItem) {
+                return held;
+            }
+        }
+        return this.license;
+    }
+}

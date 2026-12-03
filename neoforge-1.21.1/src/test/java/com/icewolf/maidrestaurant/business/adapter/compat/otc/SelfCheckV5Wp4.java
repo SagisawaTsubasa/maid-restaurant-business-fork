@@ -528,7 +528,7 @@ public final class SelfCheckV5Wp4 {
                         && countLines(cards, "String dishId = subDishIdOf(guide);") == 3
                         && countLines(cards, "private static String subDishIdOf(ItemStack guide) {") == 1);
         check("钉CARD-COMPONENT-OBS 复合卡展开面错误观测缺失（判断书-R1 T6/[10]——zone 缺/菜 id 读不出两 WARN 消息整行锚，注释化/删 WARN 留 continue 即红 R25②）",
-                hasExactLine(cards, "\"复合卡区卡缺/坏（格 0 被换/坏档？），整卡本拍不产请求：parent={} slot=0\", parent);")
+                hasExactLine(cards, "\"复合卡 zone 缺/坏（NBT 被清/坏档？），整卡本拍不产请求：parent={}\", parent);")
                         && hasExactLine(cards, "\"复合卡子条目菜 id 读不出（指南失配方/快照缺），本子条目本拍跳过：parent={} slot={}\","));
     }
 

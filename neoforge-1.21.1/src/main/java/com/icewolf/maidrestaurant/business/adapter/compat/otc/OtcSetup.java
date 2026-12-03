@@ -9,10 +9,10 @@ import org.slf4j.LoggerFactory;
 
 /**
  * OTC 桥件组合根接线（WP4 落位；前置 CommonRegistry.java:56-64 形态直迁——FMLCommonSetup
- * enqueueWork 串行域注册）。挂载=OtcStorage.registerAll（前置 StorageRegistry——取料/
+ * enqueueWork 串行域注册）。挂载=OtcStorage.registerAll（前置 MaidStorageRegistry——取料/
  * 送达腿经前置源注册表触达 OTC 冰箱/操作台）；0.5.3 起处理器注册步骤消失（SpecialOrderRegistry
  * 整类删，宿主 core 直调 specialOrder.getProcessor()——WP9 C6 机械改）。装配序依赖前置先行：
- * maid_restaurant 为本模组 required 前置，其 common setup 按依赖序先跑（StorageRegistry/
+ * maid_restaurant 为本模组 required 前置，其 common setup 按依赖序先跑（MaidStorageRegistry/
  * CapabilityRegistry 已就绪）。注册面隔离=OtcCompat 消费批承诺兑现（Enabled/Failed 三句式
  * 日志；OTC mandatory 无 Skipping 分支）；enqueueWork 串行域=注册表并发前提（主线程天然
  * 串行）。重复注册防御：同 JVM 二次 FMLCommonSetup 不发生（每 JVM 一次）；同 id 重复注册
@@ -36,7 +36,7 @@ public final class OtcSetup {
     private static void registerFaces() {
         try {
             OtcStorage.registerAll();
-            LOGGER.info("Enabled integration faces with OTC (StorageRegistry: otc_fridge + otc_counter)");
+            LOGGER.info("Enabled integration faces with OTC (MaidStorageRegistry: otc_fridge + otc_counter)");
         } catch (Throwable t) {
             LOGGER.error("Failed to initialise the OTC storage faces; continuing without them", t);
         }

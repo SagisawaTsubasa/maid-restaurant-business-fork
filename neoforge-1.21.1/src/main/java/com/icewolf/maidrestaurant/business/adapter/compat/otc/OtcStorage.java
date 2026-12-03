@@ -34,7 +34,7 @@ import org.slf4j.LoggerFactory;
  * OTC 业务方块桥（结构树 v3「OtcStorage 教女仆用 OTC 容器：冰箱=可放可取可数；操作台=
  * 只放只数禁取（防静默蒸发）」★WP4 落位），三面：①kinds 分类/快照面（账本三入口 1/2 与
  * 600t 校对面的 OTC 业务方块识别与计数——V4.1 OtcBridge.ShopBlockKind/snapshot 直迁重挂）；
- * ②{@link IMaidStorage} 读写分流实现（前置 StorageRegistry 注册——能力掩码 DS I-4：
+ * ②{@link IMaidStorage} 读写分流实现（前置 MaidStorageRegistry 注册——能力掩码 DS I-4：
  * 冰箱 INSERT/COUNT/EXTRACT 全开；操作台 INSERT 开、EXTRACT 关且 count=菜槽 1..12 实数
  * （WP10 换源复裁现案——RestockOrderProcessor 缺口算式 current=Σstorage.count 前提；
  * 候选化 Fetch 空取循环边=已登记残余 F-9202，备选区改冰箱+radius-24 挂 WP8 复裁））；
@@ -232,18 +232,18 @@ public final class OtcStorage {
         counts.merge(id.toString(), stack.getCount(), Integer::sum);
     }
 
-    // ============ ②IMaidStorage 读写分流（前置 StorageRegistry 注册面） ============
+    // ============ ②IMaidStorage 读写分流（前置 MaidStorageRegistry 注册面） ============
 
     /**
-     * 前置 StorageRegistry 注册（OtcSetup 组合根调用；两实例=冰箱全开面+操作台只放面，
+     * 前置 MaidStorageRegistry 注册（OtcSetup 组合根调用；两实例=冰箱全开面+操作台只放面，
      * id=otc_fridge/otc_counter，priority=6 殿后 CommonStorage(5)——采纳账）。
      */
     public static void registerAll() {
-        com.mastermarisa.maid_restaurant.core.storage.StorageRegistry.register(
+        com.mastermarisa.maid_restaurant.core.storage.MaidStorageRegistry.register(
                 new FaceStorage(Face.REFRIGERATOR));
-        com.mastermarisa.maid_restaurant.core.storage.StorageRegistry.register(
+        com.mastermarisa.maid_restaurant.core.storage.MaidStorageRegistry.register(
                 new FaceStorage(Face.COUNTERTOP));
-        LOGGER.info("[mrb] OtcStorage 已注册进前置 StorageRegistry（otc_fridge 全开 + otc_counter 只放禁取）");
+        LOGGER.info("[mrb] OtcStorage 已注册进前置 MaidStorageRegistry（otc_fridge 全开 + otc_counter 只放禁取）");
     }
 
     /** 读写分流的 OTC 容器面。 */

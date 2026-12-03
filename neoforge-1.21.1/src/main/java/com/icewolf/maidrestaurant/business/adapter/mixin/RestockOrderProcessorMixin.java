@@ -23,15 +23,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * <ul>
  * <li><b>主链恒开 INFO</b>：process 入队成功（orderId/dish/batch——@Redirect enqueue 单锚
  *     INVOKE，入队参数形直读=请求 source/根菜/批量，日志清单「process 入队成功」落位；
- *     原文案=退役 ForkOrderProcessor debug 转正）。≤64 批量=RestockOrderProcessor :73
- *     min(deficit,64)。</li>
+ *     原文案=退役 ForkOrderProcessor debug 转正）。≤64 批量=RestockOrderProcessor :74
+ *     min(deficit, maxBatch>0?maxBatch:64)——0.5.5 max_batch 0=回落 64。</li>
  * <li><b>verbose 档（GlobalConfig.verboseLog）</b>：process 每 240t 轮槽调用探针行（TAIL
  *     @Inject——卡参数形+返回值直读：子单/parent/需求份数/成品菜/返回臂），R21 宣称面=
  *     「探针行+入队行」两点，卡内 gap/current/inflight 中间量为上游局部量不落日志
  *     （不可静态钉面登记残余）。</li>
  * </ul>
- * 宿主=1.3.6/0.5.3 联动面（process(ServerLevel,RestaurantKey,ItemStack)Z :38-91 实证；
- * enqueue(UUID,CookingRequest)V :79 调用点单 invoke）。R21 残余登记：process 返回 false
+ * 宿主=1.3.6/0.5.5 联动面（process(ServerLevel,RestaurantKey,ItemStack)Z :39-92 实证；
+ * enqueue(UUID,CookingRequest,long)V :80 调用点单 invoke——0.5.5 enqueue 加 gameTime 参
+ * （CookingRequestBus :42，createdAt<=0 落戳），handler 补 long 直传）。R21 残余登记：process 返回 false
  * 的各拒绝臂（zone 超 128/无指南/无目标/存量足）=上游静默面，观测归捕获臂 WARN 与
  * 本探针行返回值。R7：本包=mixin 配置声明包整包禁区。
  */
@@ -43,9 +44,9 @@ public abstract class RestockOrderProcessorMixin {
 
     @Redirect(method = "process(Lnet/minecraft/server/level/ServerLevel;Lcom/mastermarisa/maid_restaurant/data/restaurant/RestaurantKey;Lnet/minecraft/world/item/ItemStack;)Z",
             at = @At(value = "INVOKE",
-                    target = "Lcom/mastermarisa/maid_restaurant/core/request/CookingRequestBus;enqueue(Ljava/util/UUID;Lcom/mastermarisa/maid_restaurant/core/request/CookingRequest;)V"))
-    private void mrb$logEnqueue(CookingRequestBus bus, UUID restaurant, CookingRequest request) {
-        bus.enqueue(restaurant, request);
+                    target = "Lcom/mastermarisa/maid_restaurant/core/request/CookingRequestBus;enqueue(Ljava/util/UUID;Lcom/mastermarisa/maid_restaurant/core/request/CookingRequest;J)V"))
+    private void mrb$logEnqueue(CookingRequestBus bus, UUID restaurant, CookingRequest request, long gameTime) {
+        bus.enqueue(restaurant, request, gameTime);
         try {
             String dishId = "?";
             var samples = request.root.getIngredient().getItems();

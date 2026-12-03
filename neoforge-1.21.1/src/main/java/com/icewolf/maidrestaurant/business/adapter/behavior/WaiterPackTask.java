@@ -22,7 +22,7 @@ import com.mastermarisa.maid_restaurant.data.restaurant.RestaurantKey;
 import com.mastermarisa.maid_restaurant.init.ModEntities;
 import com.mastermarisa.maid_restaurant.maid.behavior.base.MaidCheckRateTask;
 import com.mastermarisa.maid_restaurant.utils.MemoryUtil;
-import com.mastermarisa.maid_restaurant.utils.WaiterScheduler;
+import com.mastermarisa.maid_restaurant.maid.WaiterScheduler;
 import java.util.Map;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;

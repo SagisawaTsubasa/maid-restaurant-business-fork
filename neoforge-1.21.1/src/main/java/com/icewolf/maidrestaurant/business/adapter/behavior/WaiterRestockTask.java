@@ -9,7 +9,7 @@ import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcStorage;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.api.IMaidStorage;
-import com.mastermarisa.maid_restaurant.core.storage.StorageRegistry;
+import com.mastermarisa.maid_restaurant.core.storage.MaidStorageRegistry;
 import com.mastermarisa.maid_restaurant.init.ModEntities;
 import com.mastermarisa.maid_restaurant.maid.behavior.base.MaidCheckRateTask;
 import com.mastermarisa.maid_restaurant.utils.InvUtil;
@@ -63,7 +63,7 @@ import org.slf4j.LoggerFactory;
  * OtcStorage.kindOf 注册键单源（R18/F-9150，先例=OtcStorage 同款直 getValue 同信任级；
  * papersProperty 面 PlateShelfBlock=PLATE_SHELF≠SHELF 排除〔盘腿由 platesProperty 承载
  * ——R1-fix T2 双腿判型臂并列〕）；IMaidStorage.count/extract、
- * ChefScheduler.getStorageZone、StorageRegistry.tryGetAt（0.5.3 :25 实证）；
+ * ChefScheduler.getStorageZone、MaidStorageRegistry.tryGetAt（0.5.3 :25 实证，0.5.5 类改名）；
  * InvUtil.take(ServerLevel,BlockPos,IMaidStorage,IItemHandler,Ingredient,int)→boolean
  * 守恒三腿（extract→insertItemStacked 全背包→insert 回写料源→余量 ItemEntity 掉落，
  * 0.5.3 :244 实证——F-9135 取皮链换宿主单源）。货架发现=绑店机工作圈扫（F-9221 zone
@@ -271,7 +271,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
      * 缺口=最近缺额货架需量；take false=取皮不足 INFO 可见（料源拒发/背包拒收两态）。
      */
     private void takeLeatherFromSource(ServerLevel level, EntityMaid maid, BlockPos sourcePos) {
-        IMaidStorage storage = StorageRegistry.tryGetAt(level, sourcePos);
+        IMaidStorage storage = MaidStorageRegistry.tryGetAt(level, sourcePos);
         if (storage == null) {
             warnThrottled(level, maid, "storage-gone", "料源存储缺席（拆机/漂移）");
             return;
@@ -301,7 +301,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
      * 缺口=最近缺额餐盘架需量；take false=取盘不足 INFO 可见（料源拒发/背包拒收两态）。
      */
     private void takeCleanPlateFromSource(ServerLevel level, EntityMaid maid, BlockPos sourcePos) {
-        IMaidStorage storage = StorageRegistry.tryGetAt(level, sourcePos);
+        IMaidStorage storage = MaidStorageRegistry.tryGetAt(level, sourcePos);
         if (storage == null) {
             warnThrottled(level, maid, "storage-gone", "料源存储缺席（拆机/漂移）");
             return;
@@ -616,7 +616,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             if (!level.isLoaded(pos)) {
                 continue;
             }
-            IMaidStorage storage = StorageRegistry.tryGetAt(level, pos);
+            IMaidStorage storage = MaidStorageRegistry.tryGetAt(level, pos);
             if (!canExtract(level, pos, storage, leather)) {
                 continue;
             }
@@ -655,7 +655,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             if (!level.isLoaded(pos)) {
                 continue;
             }
-            IMaidStorage storage = StorageRegistry.tryGetAt(level, pos);
+            IMaidStorage storage = MaidStorageRegistry.tryGetAt(level, pos);
             if (!canExtract(level, pos, storage, plate)) {
                 continue;
             }

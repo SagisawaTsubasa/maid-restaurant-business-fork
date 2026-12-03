@@ -7,7 +7,7 @@ import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity;
 import com.mastermarisa.maid_restaurant.data.restaurant.RestaurantKey;
-import com.mastermarisa.maid_restaurant.utils.WaiterScheduler;
+import com.mastermarisa.maid_restaurant.maid.WaiterScheduler;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;

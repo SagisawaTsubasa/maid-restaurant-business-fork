@@ -14,12 +14,14 @@
     "RestaurantCoreDropMixin",
     "RestockOrderProcessorMixin",
     "OrderMachineFoodListMixin",
-    "DishwasherBlockEntityMixin"
+    "DishwasherBlockEntityMixin",
+    "WaiterLicenseItemZoneMixin"
   ],
   "client": [
     "OrderMachineScreenMixin",
     "ScreenWidgetInvoker",
-    "BoardScreenMixin"
+    "BoardScreenMixin",
+    "WaiterLicenseScreenZoneMixin"
   ],
   "injectors": {
     "defaultRequire": 1

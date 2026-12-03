@@ -10,11 +10,11 @@ import com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity;
 import com.mastermarisa.maid_restaurant.data.restaurant.RestaurantKey;
 import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
 import com.mastermarisa.maid_restaurant.data.zone.PointsetZone;
+import com.mastermarisa.maid_restaurant.data.zone.ZoneSlot;
+import com.mastermarisa.maid_restaurant.data.zone.ZoneStorage;
 import com.mastermarisa.maid_restaurant.init.ModItems;
 import com.mastermarisa.maid_restaurant.item.CookingGuideItem;
-import com.mastermarisa.maid_restaurant.item.PointsetZoneDefinitionItem;
 import com.mastermarisa.maid_restaurant.item.RestockOrderItem;
-import com.mastermarisa.maid_restaurant.item.ZoneDefinitionItem;
 import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntity;
 import com.mastermarisa.maid_restaurant.core.order.RestockOrderProcessor;
 import com.mastermarisa.maid_restaurant.core.request.CookingRequest;
@@ -42,17 +42,17 @@ import org.slf4j.LoggerFactory;
 
 /**
  * 补货卡桥（机制 2 重构=补货卡驱动 B 方案，计划书 §3c 2026-12-02 用户裁——WP10 落位）：
- * OTC 单捕获后生成<b>前置原生补货卡</b>（RestockOrderItem：格 0=程序生成 PointsetZone
- * 操作台区卡+格 1=烹饪指南经立牌桥查表装载 recipe_root；{@code getRecipe} 只读格 1 实证
- * =src-maid_restaurant-0.5.3 RestockOrderItem.java:130-138），核心槽处理全前置白拿
+ * OTC 单捕获后生成<b>前置原生补货卡</b>（RestockOrderItem：zone=物品 NBT zones.AREA 直存（{@link ZoneStorage#set}，0.5.5
+ * ZoneStorage.java:25-41 实证）+格 0=烹饪指南经立牌桥查表装载 recipe_root；{@code getRecipe}
+ * 只读格 0 且须 CookingGuideItem 实证=0.5.5 RestockOrderItem.java:139-173），核心槽处理全前置白拿
  * （RestockOrderProcessor.INSTANCE——缺口=target−current(storage.count)−inflight(orderId
- * 汇总)，同文件 :38-91 实证）。ForkOrderPaper/ForkOrderProcessor 入队段随本类落位退役
+ * 汇总)，同文件 :39-92 实证）。ForkOrderPaper/ForkOrderProcessor 入队段随本类落位退役
  * （捕获/托管/心跳对账锚换补货卡+OTC 单号；配送/资金/对账三段 fork 件不动）。
  *
  * <p><b>派生单号（多菜拆卡）</b>：单菜单=一卡，子单号=OTC 原单号直派生
  * （{@link OrderPaperPort#requestSource}——「dd%06d」串非 UUID，nameUUIDFromBytes 确定性
  * 派生，OtcRuntimeIdState 实证）；多菜单=N 卡，每菜子单号=requestSource(orderId+"#"
- * +dishId)——RestockOrderProcessor.inflight 按 orderId 汇总（:164-192 实证），同单多菜
+ * +dishId)——RestockOrderProcessor.inflight 按 orderId 汇总（:165-193 实证），同单多菜
  * 共号会让 deficit 跨菜互扣（deficit=target−current−inflight :65），故逐菜独立子号。子号
  * 确定性派生=「OTC 单号→N 子单」归属映射零新表（卡面 {@link #TAG_PARENT} 自带父单号，
  * 撤卡/对账按父单号扫核心槽即得 N 子单，R14 无新可变集合）。托管/退款/对账仍锚 OTC
@@ -65,15 +65,17 @@ import org.slf4j.LoggerFactory;
  * "order_id"（:36 实证无公开 setter），fork 读写收 {@link #ORDER_ID_TAG} 一点（R18：
  * 无公开 API 可代，字面量唯一出现处声明于此）。</p>
  *
- * <p><b>格 0 区域卡=操作台区</b>（用户裁）：PointsetZone=ShopLedger
- * positionsOfKind(COUNTERTOP) 全量操作台 pos 集合（zone.size()≤128 上限=RestockOrderItem
- * tooltip/RestockOrderProcessor :42 双实证，超限=卡死面→捕获时节流 WARN 预警）；
- * {@link ZoneDefinitionItem#setZone} 公开接口写卡（ZoneDefinitionItem.java:24-28 实证），
- * 载体物品=POINTSET_ZONE_DEFINITION（ModItems.java:28 实证）。预制卡区=冰箱位集
+ * <p><b>zone=操作台区</b>（用户裁；0.5.5 起 NBT zones.AREA 直存不占格位）：PointsetZone=
+ * ShopLedger positionsOfKind(COUNTERTOP) 全量操作台 pos 集合（zone.size()≤128 上限=
+ * RestockOrderProcessor process :42 与 collect :118-121 双实证，超限=process 恒 false
+ * 卡死面→捕获侧闸拒绝+节流 WARN（OrderTranslator capture-zone-too-large/precookAudit
+ * precook-bad-zone 两闸同型在役——A-3 复核既有面零新增）；写卡={@link ZoneStorage#set}(stack, ZoneSlot.AREA,
+ * zone)（ZoneStorage.java:25-41 实证；PointsetZone 构造后直落卡 NBT）。预制卡区=冰箱位集
  * （ShopLedger REFRIGERATOR——otc_fridge count 真数=缺口算式成立面）。</p>
  *
- * <p><b>count 缺口对齐（本批施工定申报面）</b>：RestockOrderProcessor.current=Σ
- * StorageRegistry.tryGetAt(操作台).storage.count（:61/:130-141 实证）——操作台 count 面
+ * <p><b>count 缺口对齐（本批施工定申报面）</b>：RestockOrderProcessor.current=count(level,containers,ingredient,target)（:61 实证；
+ * containers=collect 按 zone 逐 pos MaidStorageRegistry.tryGetAt（:113-129，:122 实证），
+ * Σ container.storage().count（:131-141 实证）——操作台 count 面
  * 由 OtcStorage.FaceStorage.COUNTERTOP 真数承接（原施工定⑨ count 恒 0 为旧纸方案
  * satisfiedOf 直读台槽语境的产物，B 方案「count 汇总零额外设计」前提=count 真数；
  * EXTRACT 仍关，DS I-4 禁取半边不变）。预制卡 count=绝对目标 N（R1-fix T3/[7]——前置
@@ -100,8 +102,8 @@ public final class OtcRestockCards {
     /** 前置 order_id 键（RestockOrderItem TAG_ORDER_ID 私有 :36——fork 唯一写读点）。 */
     public static final String ORDER_ID_TAG = "order_id";
 
-    /** 前置区域卡尺寸上界（RestockOrderProcessor MAX_VOLUME=128 :33 实证；captureExec 超限预警引用）。 */
-    public static final int MAX_ZONE_SIZE = 128;
+    /** 前置 zone 尺寸上界（0.5.5 RestockOrderProcessor.MAX_VOLUME=128 public :33 实证直引；建卡 WARN 与预制闸共用）。 */
+    public static final int MAX_ZONE_SIZE = RestockOrderProcessor.MAX_VOLUME;
 
     /**
      * 复合卡子条目份数键（F-9263——菜指南栈面 TAG_INT；dishId 读面=快照键优先（见下）
@@ -184,22 +186,22 @@ public final class OtcRestockCards {
     }
 
     /**
-     * 复合卡判据（F-9263——KIND_OTC fork 卡且卡内 inventory Size&gt;2：格 0=区卡共享+
-     * 格 1..N=菜指南子条目；结构判据零新键——单菜单卡 Size=2 走 vanilla process 路径零改
-     * ，旧档单菜卡（Size=2）过渡共存读面=vannilla 原生承载）。RestockOrderItem.getInventory
+     * 复合卡判据（F-9263——KIND_OTC fork 卡且卡内 inventory Size&gt;1：格 0..N-1=菜指南子条目
+     * （0.5.5 布局 [guide...]，zone=NBT 不占格位）；结构判据零新键——单菜单卡 Size=1 走
+     * vanilla process 路径零改）。RestockOrderItem.getInventory
      * 反序列化按 Size 重设槽数（NeoForge ItemStackHandler contains("Size",TAG_INT)→setSize
      * 字节码实证 21.1.251）。
      */
     public static boolean isCompositeCard(@Nullable ItemStack stack) {
         return KIND_OTC.equals(kindOf(stack))
-                && RestockOrderItem.getInventory(stack).getSlots() > 2;
+                && RestockOrderItem.getInventory(stack).getSlots() > 1;
     }
 
-    /** 复合卡子条目菜 id 列表（covered 盘点/撤卡 cancel——subDishIdOf 快照优先单源读〔判断书-R1 T5/[8]〕；格 1..N 逐格，空格/读不出=跳过）。 */
+    /** 复合卡子条目菜 id 列表（covered 盘点/撤卡 cancel——subDishIdOf 快照优先单源读〔判断书-R1 T5/[8]〕；格 0..N-1 逐格，空格/读不出=跳过）。 */
     public static List<String> compositeDishesOf(ItemStack card) {
         List<String> dishes = new ArrayList<>();
         var inventory = RestockOrderItem.getInventory(card);
-        for (int i = 1; i < inventory.getSlots(); i++) {
+        for (int i = 0; i < inventory.getSlots(); i++) {
             ItemStack guide = inventory.getStackInSlot(i);
             String dishId = subDishIdOf(guide);
             if (dishId != null) {
@@ -210,8 +212,8 @@ public final class OtcRestockCards {
     }
 
     /**
-     * OTC 复合捕获卡构造（F-9263——一单一卡：格 0=操作台区卡共享+格 1..N=菜指南子条目
-     * 〔每指南栈挂 {@link #TAG_SUB_COUNT} TAG_INT 份数〕；例 9 菜=9 子格→核心 12 槽=12
+     * OTC 复合捕获卡构造（F-9263——一单一卡：zone=操作台区 NBT 直存+格 0..N-1=菜指南子条目
+     * 〔每指南栈挂 {@link #TAG_SUB_COUNT} TAG_INT 份数〕；例 9 菜=9 格→核心 12 槽=12
      * 并发单。卡级 order_id 不设（子单号=逐菜派生、撤卡 cancel 走复合分支逐子条目；
      * childIdOf(复合卡)=null=约定面）；TAG_PARENT/TAG_EXEC 照常（撤卡/心跳定位锚）。
      * 空子条目集=null（调用方 missing 空集不建卡）。
@@ -223,14 +225,11 @@ public final class OtcRestockCards {
             return null;
         }
         ItemStack stack = new ItemStack(ModItems.RESTOCK_ORDER.get());
-        ItemStackHandler inventory = new ItemStackHandler(2 + subs.size());
+        ItemStackHandler inventory = new ItemStackHandler(1 + subs.size());
         PointsetZone zone = new PointsetZone();
         for (Long posLong : countertopPosLongs) {
             zone.add(BlockPos.of(posLong));
         }
-        ItemStack zoneCard = new ItemStack(ModItems.POINTSET_ZONE_DEFINITION.get());
-        ZoneDefinitionItem.setZone(zoneCard, zone);
-        inventory.setStackInSlot(RestockOrderItem.SLOT_ZONE, zoneCard);
         for (int i = 0; i < subs.size(); i++) {
             SubEntry sub = subs.get(i);
             ItemStack guide = sub.guide().copy();
@@ -239,9 +238,10 @@ public final class OtcRestockCards {
             // 判断书-R1 T5/[8] 快照——原菜 id 落子格（手持换指南后读面不错位）
             guideTag.putString(TAG_SUB_DISH, sub.dishId());
             ItemData.save(guide, guideTag);
-            inventory.setStackInSlot(RestockOrderItem.SLOT_RECIPE + 1 + i, guide);
+            inventory.setStackInSlot(RestockOrderItem.SLOT_RECIPE + i, guide);
         }
         RestockOrderItem.setInventory(stack, inventory);
+        ZoneStorage.set(stack, ZoneSlot.AREA, zone);
         CompoundTag tag = ItemData.get(stack);
         tag.putString(TAG_KIND, KIND_OTC);
         tag.putString(TAG_PARENT, parentOrderId);
@@ -283,12 +283,12 @@ public final class OtcRestockCards {
 
     /**
      * 复合卡展开处理（F-9263——RestockOrderProcessorMixin HEAD detour 调入；临时卡递归）:
-     * 逐子条目构造 Size=2 临时卡（zone=格 0 共享重编码、格 1=该菜指南、count=子条目份数、
+     * 逐子条目构造 Size=1 临时卡（zone=NBT 直存、格 0=该菜指南、count=子条目份数、
      * order_id=childId={@link #deriveChildId}(parent,true,dish) 派生不变）→INSTANCE.process
      * 原版路径（deficit/inflight/batch≤64/containers 缓存语义零复制——临时卡无 fork 标记=
      * 非复合=无递归；request.source=childId 与旧逐菜卡同键=inflight 匹配面不变）。错误
-     * 必须响三臂（判断书-R1 T6/[10] 同函数错误响应一致化）：①zone 卡缺/坏=整卡本拍早退
-     * +节流 WARN（治本=手持 GUI 锁复合卡槽 0 归前置 OTC 面——超范围不自带）；②份数键缺/
+     * 必须响三臂（判断书-R1 T6/[10] 同函数错误响应一致化）：①zone 缺/坏=整卡本拍早退
+     * +节流 WARN；②份数键缺/
      * 非 TAG_INT=跳过+节流 WARN；③菜 id 读不出（快照缺+指南失配方）=跳过+节流 WARN。
      * count≤0 保持静默=vanilla 惰性语义对齐（非错误）。dishId 读=subDishIdOf 快照优先
      * （判断书-R1 T5/[8]）。返回=任一子条目产请求（vanilla process 返回值语义）。
@@ -298,16 +298,16 @@ public final class OtcRestockCards {
         String parent = parentOf(card);
         long anchor = hasExec(card) ? execOf(card) : 0L;
         var inventory = RestockOrderItem.getInventory(card);
-        AbstractZone zone = RestockOrderItem.getZone(inventory);
+        AbstractZone zone = RestockOrderItem.getZone(card);
         if (zone == null) {
-            // 判断书-R1 T6/[10] 错误必须响（zone 卡被换/缺=整卡每 240t 空转零 WARN——早退
+            // 判断书-R1 T6/[10] 错误必须响（zone 被清/缺=整卡每 240t 空转零 WARN——早退
             // 省掉已知必 false 的逐子条目空转；anchor=execOf 或 0L 哨兵与份数键臂同构）
             warnThrottled(level, anchor, "composite-zone-missing",
-                    "复合卡区卡缺/坏（格 0 被换/坏档？），整卡本拍不产请求：parent={} slot=0", parent);
+                    "复合卡 zone 缺/坏（NBT 被清/坏档？），整卡本拍不产请求：parent={}", parent);
             return false;
         }
         boolean any = false;
-        for (int i = 1; i < inventory.getSlots(); i++) {
+        for (int i = 0; i < inventory.getSlots(); i++) {
             ItemStack guide = inventory.getStackInSlot(i);
             if (!(guide.getItem() instanceof CookingGuideItem)) {
                 continue;
@@ -343,19 +343,17 @@ public final class OtcRestockCards {
         return any;
     }
 
-    /** 展开临时卡构造（processCompositeCard 内用——Size=2 [zone, guide]+count+order_id；无 fork 标记=INSTANCE.process vanilla 路径零递归；纯临时对象不入任何容器）。 */
+    /** 展开临时卡构造（processCompositeCard 内用——Size=1 [guide]+zone=NBT 直存+count+order_id；无 fork 标记=INSTANCE.process vanilla 路径零递归；纯临时对象不入任何容器）。 */
     @Nullable
     private static ItemStack buildSubCard(@Nullable AbstractZone zone, ItemStack guide,
             int count, UUID childId) {
         ItemStack stack = new ItemStack(ModItems.RESTOCK_ORDER.get());
-        ItemStackHandler inventory = new ItemStackHandler(2);
-        if (zone != null) {
-            ItemStack zoneCard = new ItemStack(ModItems.POINTSET_ZONE_DEFINITION.get());
-            ZoneDefinitionItem.setZone(zoneCard, zone);
-            inventory.setStackInSlot(RestockOrderItem.SLOT_ZONE, zoneCard);
-        }
+        ItemStackHandler inventory = new ItemStackHandler(1);
         inventory.setStackInSlot(RestockOrderItem.SLOT_RECIPE, guide.copy());
         RestockOrderItem.setInventory(stack, inventory);
+        if (zone != null) {
+            ZoneStorage.set(stack, ZoneSlot.AREA, zone);
+        }
         RestockOrderItem.setCount(stack, count);
         CompoundTag tag = ItemData.get(stack);
         tag.putUUID(ORDER_ID_TAG, childId);
@@ -366,7 +364,7 @@ public final class OtcRestockCards {
     // ============ 卡构造 ============
 
     /**
-     * OTC 捕获卡构造：格 0=操作台区卡（ledger 全量 COUNTERTOP pos）+格 1=指南（立牌桥
+     * OTC 捕获卡构造：zone=操作台区 NBT（ledger 全量 COUNTERTOP pos）+格 0=指南（立牌桥
      * 查表所得 CookingGuideItem 栈）+count=份数+order_id=子单号。null=指南面非法
      * （调用方 captureExec 拒绝臂）。
      */
@@ -389,20 +387,18 @@ public final class OtcRestockCards {
                                        List<Long> zonePosLongs, int count) {
         if (!(guide.getItem() instanceof CookingGuideItem) || CookingGuideItem.getRecipeRoot(guide).isEmpty()) {
             // 错误必须响（调用方各节流拒绝臂；此处防御臂再响一声）
-            LOGGER.warn("[mrb] 补货卡构造拒绝（格 1 非带配方烹饪指南）");
+            LOGGER.warn("[mrb] 补货卡构造拒绝（格 0 非带配方烹饪指南）");
             return null;
         }
         ItemStack stack = new ItemStack(ModItems.RESTOCK_ORDER.get());
-        ItemStackHandler inventory = new ItemStackHandler(2);
+        ItemStackHandler inventory = new ItemStackHandler(1);
         PointsetZone zone = new PointsetZone();
         for (Long posLong : zonePosLongs) {
             zone.add(BlockPos.of(posLong));
         }
-        ItemStack zoneCard = new ItemStack(ModItems.POINTSET_ZONE_DEFINITION.get());
-        ZoneDefinitionItem.setZone(zoneCard, zone);
-        inventory.setStackInSlot(RestockOrderItem.SLOT_ZONE, zoneCard);
         inventory.setStackInSlot(RestockOrderItem.SLOT_RECIPE, guide.copy());
         RestockOrderItem.setInventory(stack, inventory);
+        ZoneStorage.set(stack, ZoneSlot.AREA, zone);
         RestockOrderItem.setCount(stack, count);
         CompoundTag tag = ItemData.get(stack);
         tag.putUUID(ORDER_ID_TAG, childId);
@@ -447,7 +443,7 @@ public final class OtcRestockCards {
     }
 
     /**
-     * 卡面成品菜 id 读（预制盘点/日志自证——格 1 指南成品判据；读不出=null）。读面走
+     * 卡面成品菜 id 读（预制盘点/日志自证——格 0 指南成品判据；读不出=null）。读面走
      * {@link RestockOrderItem#getInventory} 重建 handler（上游公开 API，无直写面）。
      */
     @Nullable
@@ -514,7 +510,7 @@ public final class OtcRestockCards {
                 // 一单一卡不变式=父单撤卡摘复合卡一张）
                 int subs = 0;
                 var cardInventory = RestockOrderItem.getInventory(card);
-                for (int s = 1; s < cardInventory.getSlots(); s++) {
+                for (int s = 0; s < cardInventory.getSlots(); s++) {
                     ItemStack guide = cardInventory.getStackInSlot(s);
                     String dishId = subDishIdOf(guide);
                     if (dishId == null) {
