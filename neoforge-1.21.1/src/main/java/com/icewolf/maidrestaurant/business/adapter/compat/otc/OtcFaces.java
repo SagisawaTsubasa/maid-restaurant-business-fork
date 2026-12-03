@@ -2,6 +2,7 @@ package com.icewolf.maidrestaurant.business.adapter.compat.otc;
 
 import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
 import cn.breezeth.ordertocook.block.entity.RefrigeratorBlockEntity;
+import cn.breezeth.ordertocook.core.ModConstants;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity;
@@ -44,22 +45,19 @@ public final class OtcFaces {
     private static final Logger LOGGER = LoggerFactory.getLogger("mrb/OtcFaces");
 
     /**
-     * 归属卫生界平方值（主题 B/R2-fix 代裁 R=16：V4.1 DEFAULT_SHOP_RADIUS 历史默认复用
-     * ——语义连续；非店界回归【GlobalConfig.shopRadius 退役拍板不动】）。
-     * shortcut: 16 格过渡卫生界非店界, WP6 zone 落地时由 zone 归属取代
-     * R1-fix T1/F-9225：private→public 可见性放宽=行为发现面诊断消费（ChefTakeOrderTask
-     * 超距配对机诊断扫描读界比较——禁复制常量 R18 单源，钉OtcFaces-RADIUS 锚已随批机械重锚）。
+     * 侍者工作圈水平半径（F-9221 语义=打单机范围即 zone，2026-12-03 用户裁；D-13 拍板
+     * 2026-12-03「用 OTC 已有的变量去定义，别再额外造轮子」——直引 OTC 公开常量
+     * {@link ModConstants#CHAIR_SCAN_RADIUS}(24)=客椅活动圈正主（ModConstants.java:45
+     * 实读）；原 16 格自有归属界常量同批退役（zone 归属取代卫生界
+     * ——原 shortcut 兑现；多店相邻=waiterPairedMachine 绑店链 uuid 过滤兜底）。
      */
-    public static final int ATTRIBUTION_RADIUS_SQR = 16 * 16;
+    public static final int WAITER_ZONE_RADIUS = ModConstants.CHAIR_SCAN_RADIUS;
 
-    /**
-     * 侍者工作圈水平半径（F-9221 店界=机范围 16 格——{@link #ATTRIBUTION_RADIUS_SQR}
-     * 平方根派生，禁复制字面量 R18；语义=打单机范围即 zone，2026-12-03 用户裁）。
-     */
-    public static final int WAITER_ZONE_RADIUS = (int) Math.sqrt(ATTRIBUTION_RADIUS_SQR);
+    /** 侍者工作圈垂直半径（D-13 拍板直引 OTC {@link ModConstants#SCAN_VERTICAL}(8)——ModConstants.java:46 实读）。 */
+    public static final int WAITER_ZONE_VERTICAL = ModConstants.SCAN_VERTICAL;
 
-    /** 侍者工作圈垂直半径（OTC findEmptyChair :228-229 minY/maxY ±8 同值）。 */
-    public static final int WAITER_ZONE_VERTICAL = 8;
+    /** 工作圈平方值（原 16 格退役常量同形单源派生——谓词/两参归属默认/超距诊断三消费面共用，禁字面复制 R18）。 */
+    public static final int WAITER_ZONE_RADIUS_SQR = WAITER_ZONE_RADIUS * WAITER_ZONE_RADIUS;
 
     /** 冰箱双库存反射字段缓存（单点探针——漂移 WARN 节流后返回 null 禁静默装空账）。 */
     private static volatile Field fridgeUpper;
@@ -202,15 +200,16 @@ public final class OtcFaces {
      * 位置→最近配对店机（入口 1/2 业务方块账面归属；施工定项过渡裁决——zone 多女仆并集
      * 语义【施工定】未落，本裁决=同维在册机中「左右翼紧邻（wingCoreOf 锁定优先）且核心
      * 已配对（isLockedPairing 锁定判据——WP9-fix T-A）」者取欧氏最近，平局取小 posLong；
-     * 配对职每 20t 翻新配对态，未配对店不入账=全桥总开关语义）。归属卫生界（F-8209，
-     * V4.1 迁移丢半径补回）：16 格内取最近，超界=无归属返回 null（zone 落地前过渡裁决
-     * ——非店界）；BE 取回失败=陈旧自报就地删（tick 心跳回填自愈）。isLoaded 纯查询闸
-     * （F-7977）。两参版=16 格卫生界默认（单行委托三参重载——DisposeOrder/ChefTakeOrder
-     * /OrderTranslator 兜底/LedgerEventRouter 四既有消费者语义保形零改动）。
+     * 配对职每 20t 翻新配对态，未配对店不入账=全桥总开关语义）。归属界（F-8209，
+     * V4.1 迁移丢半径补回；D-13 2026-12-03 拍板 zone 24 圈=OTC CHAIR_SCAN_RADIUS，
+     * 原 16 格卫生界退役=zone 归属取代）：界内取最近，超界=无归属返回 null；BE 取回
+     * 失败=陈旧自报就地删（tick 心跳回填自愈）。isLoaded 纯查询闸（F-7977）。两参版=
+     * zone 界默认（单行委托三参重载——DisposeOrder/ChefTakeOrder/OrderTranslator 兜底
+     * /LedgerEventRouter 四既有消费者；行为发现面=WaiterCollectTask 传发现圈派生平方）。
      */
     @Nullable
     public static OrderMachineBlockEntity nearestPairedMachine(ServerLevel level, BlockPos pos) {
-        return nearestPairedMachine(level, pos, ATTRIBUTION_RADIUS_SQR);
+        return nearestPairedMachine(level, pos, WAITER_ZONE_RADIUS_SQR);
     }
 
     /**
@@ -241,7 +240,7 @@ public final class OtcFaces {
             }
             double dist = machinePos.distSqr(pos);
             if (dist > maxDistSqr) {
-                continue; // 超界不选（归属卫生界——zone 过渡裁决非店界，主题 B；半径=T1 参数化）
+            continue; // 超界不选（归属界=zone 圈——D-13 拍板 zone 归属取代卫生界；半径=T1 参数化）
             }
             if (dist < bestDist || (dist == bestDist && machinePosLong < bestPosLong)) {
                 best = machine;
@@ -253,14 +252,16 @@ public final class OtcFaces {
     }
 
     /**
-     * 侍者工作圈谓词单源（F-9221——机 pos 中心店界 16 格±8 圈：水平圆判据
-     * dx²+dz²≤ATTRIBUTION_RADIUS_SQR+垂直 |dy|≤WAITER_ZONE_VERTICAL；消费点禁展开
-     * 判据表达式复制 R18——五侍者任务面扫描环共用）。
+     * 侍者工作圈谓词单源（F-9221——机 pos 中心店界圈：水平圆判据 dx²+dz²≤
+     * WAITER_ZONE_RADIUS²（D-13 拍板 r=OTC CHAIR_SCAN_RADIUS 24——dx²+dz²≤r² 与 OTC
+     * findBestBoardPos/countNearbyOrderMachines 同款圆判形态）+垂直 |dy|≤
+     * WAITER_ZONE_VERTICAL（OTC SCAN_VERTICAL 8）；消费点禁展开判据表达式复制
+     * R18——五侍者任务面扫描环共用）。
      */
     public static boolean inWaiterZone(BlockPos center, BlockPos pos) {
         int dx = pos.getX() - center.getX();
         int dz = pos.getZ() - center.getZ();
-        return dx * dx + dz * dz <= ATTRIBUTION_RADIUS_SQR
+        return dx * dx + dz * dz <= WAITER_ZONE_RADIUS_SQR
                 && Math.abs(pos.getY() - center.getY()) <= WAITER_ZONE_VERTICAL;
     }
 

@@ -275,10 +275,11 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
     /**
      * 超距配对机诊断（R1-fix T1/F-9225——发现面 miss 分支信号半边）：nearestPairedMachine
      * null 时区分「未配对店」（正常零动作=全桥总开关语义，禁误报）与「店已配对但最近机超
-     * 16 格归属界」（zone 落地前过渡裁决静默面）——在册机只读扫描（RuntimeState#
-     * machinePositionsIn 拷贝快照，禁 removeMachine 写面）逐台 wingCoreOf+isLockedPairing
-     * 谓词单源判型取最小距离平方，存在锁定配对机且超界=节流 WARN。机制半边（zone 归属
-     * 取代卫生界）不修=挂账施工定⑪ 落地批（判断书 §3-T1-3 实证否决重根）。
+     * 归属界」——在册机只读扫描（RuntimeState#machinePositionsIn 拷贝快照，禁
+     * removeMachine 写面）逐台 wingCoreOf+isLockedPairing 谓词单源判型取最小距离平方，
+     * 存在锁定配对机且超界=节流 WARN。归属界源=D-13 2026-12-03 拍板 zone 圈
+     * （WAITER_ZONE_RADIUS_SQR 派生=OTC CHAIR_SCAN_RADIUS 24；原 16 格卫生界退役=
+     * 施工定⑪「zone 归属取代卫生界」挂账于此批兑现）。
      */
     private void diagnosePairedMachineFar(ServerLevel level, EntityMaid maid) {
         String dimension = level.dimension().location().toString();
@@ -297,9 +298,9 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
             }
             nearestDistSqr = Math.min(nearestDistSqr, machinePos.distSqr(maidPos));
         }
-        if (nearestDistSqr != Double.MAX_VALUE && nearestDistSqr > OtcFaces.ATTRIBUTION_RADIUS_SQR) {
+        if (nearestDistSqr != Double.MAX_VALUE && nearestDistSqr > OtcFaces.WAITER_ZONE_RADIUS_SQR) {
             warnThrottled(level, maid, "paired-machine-far",
-                    "店已配对但最近打单机超 16 格归属界（zone 落地前过渡裁决），接单不触发：nearest="
+                    "店已配对但最近打单机超 zone 归属界（24 格=OTC CHAIR_SCAN_RADIUS——D-13 拍板），接单不触发：nearest="
                             + String.format("%.1f", Math.sqrt(nearestDistSqr)) + " 格");
         }
     }

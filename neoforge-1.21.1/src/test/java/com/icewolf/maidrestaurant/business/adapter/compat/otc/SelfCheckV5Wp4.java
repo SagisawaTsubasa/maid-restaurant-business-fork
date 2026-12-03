@@ -24,9 +24,11 @@ import net.minecraft.core.Direction;
  * （precookYields）、<b>幂等键 UUID 派生确定性</b>（requestSource——UUID 直解/nameUUIDFromBytes
  * 双臂+空参大声抛）、PrecookTargets 自检（读写/NBT 往返/坏档三型+数值但非 int 截断面
  * ——直迁件自带钉面）；②桥件源钉（文本面）=OtcFaces 六出口形态（①dim-null retryable 恰 1/
- * ④⑤⑥已知维 retryable 恰 3/②③永久恰 2+isLoaded 闸+身份漂移臂+归属卫生界）、双拦 mixin
+ * ④⑤⑥已知维 retryable 恰 3/②③永久恰 2+isLoaded 闸+身份漂移臂+zone OTC 常量单源
+ * 〔D-13 重锚——ATTRIBUTION 退役断言〕）、双拦 mixin
  * （mayPlace/mayPickup 双守卫+双 setReturnValue+json 双条目声明）、捕获三路（captureAtCounter/
- * captureAtClip 入口行+Router 捕获接线行+幂等刷新臂）、撤纸锚（PACKED 独立臂+COMPLETED/
+ * captureAtClip 入口行+Router 捕获接线行+幂等刷新臂+重投臂夹面〔D-7——圈扫行+重放调
+ * 计数+圈谓词计数+containment 序〕）、撤纸锚（PACKED 独立臂+COMPLETED/
  * EXPIRED 兜底臂随动作单源+静默臂 WARN+摘纸循环+双 Bus cancel）、圈末巡检接缝（Reconciler
  * 接线行+audit 核销双 cancel+产单行+圈楔死弃圈守卫）、读写分流（冰箱全开三闸/操作台禁取
  * 禁报/纸专槽拒收/槽 1..12/priority 6）、kinds 七键+七组 if↔return 相邻对（互换防，R3-fix
@@ -219,7 +221,7 @@ public final class SelfCheckV5Wp4 {
         RESIDUALS.add("生产面 mixin apply/GUI 放拿换三动作+creative（施工定⑫）/捕获①③动作点（WP6/WP7）/"
                 + "配方树真世界配方面/预制巡检端到端/撤纸真机时序/让位行为面与毒纸注入（需 BE 与宿主）/"
                 + "readSpec 错型行为面（ItemStack 载荷需 FML 上下文——Bootstrap/裸 Item 双拍实证 headless 不可构造，R3-fix T7 源钉+M23 截断路径红证代偿）/"
-                + "卫生界 16 格真机校准：headless 不可静态证——"
+                + "zone/归属界 24 圈（OTC CHAIR_SCAN_RADIUS）真机校准：headless 不可静态证——"
                 + "防线=runServer 集成门与真机清单（WP8）");
 
         if (VIOLATIONS.isEmpty()) {
@@ -329,8 +331,11 @@ public final class SelfCheckV5Wp4 {
                 hasExactLine(faces, "if (!OtcPairing.isLockedPairing(core, machinePos)) {"));
         check("钉OtcFaces-最近配对机平局取小 posLong 失守",
                 hasExactLine(faces, "if (dist < bestDist || (dist == bestDist && machinePosLong < bestPosLong)) {"));
-        check("钉OtcFaces-RADIUS 归属卫生界缺失/漂移（主题 B——16 格过渡裁决非店界，越界不选；R1-fix T1/F-9225 private→public 可见性放宽；判断书-R1 T1 双半径失配消解机械重锚：判据行参数化 maxDistSqr+三参重载签名行在位——两参委托默认保形、行为发现面传发现圈派生平方）",
-                countLines(faces, "public static final int ATTRIBUTION_RADIUS_SQR = 16 * 16;") == 1
+        check("钉OtcFaces-RADIUS zone 常量 OTC 单源失守（D-13 2026-12-03 拍板重锚——16 自有归属界 ATTRIBUTION_RADIUS_SQR 退役，zone 直引 OTC CHAIR_SCAN_RADIUS/SCAN_VERTICAL，平方值 WAITER_ZONE_RADIUS_SQR 单源派生；R25 判别力自问过表：改回字面 16/平方根派生/删 OTC 引用/删 SQR 派生行任一变异即红，ATTRIBUTION 残留计数>0 即红=退役失守；判据行参数化 maxDistSqr+三参重载签名行在位=R1-fix T1 形态保形）",
+                countLines(faces, "ATTRIBUTION_RADIUS_SQR") == 0
+                        && countLines(faces, "public static final int WAITER_ZONE_RADIUS = ModConstants.CHAIR_SCAN_RADIUS;") == 1
+                        && countLines(faces, "public static final int WAITER_ZONE_VERTICAL = ModConstants.SCAN_VERTICAL;") == 1
+                        && countLines(faces, "public static final int WAITER_ZONE_RADIUS_SQR = WAITER_ZONE_RADIUS * WAITER_ZONE_RADIUS;") == 1
                         && countLines(faces, "if (dist > maxDistSqr) {") == 1
                         && hasExactLine(faces, "public static OrderMachineBlockEntity nearestPairedMachine(ServerLevel level, BlockPos pos, double maxDistSqr) {"));
         check("钉COREPOS-FACES 归属校对反查改引失守（主题 I 同族收编后 WP9 机械同步——machine→core=wingCoreOf 单源）",
@@ -503,6 +508,12 @@ public final class SelfCheckV5Wp4 {
                 countLines(translator, "debugThrottled(level, machine.getBlockPos().asLong(), \"withdraw-no-id\",") == 1);
         check("钉CAPTURE-复合 exec 刷新臂缺失（判断书-R1 T2/[2]——复合臂对称半边 R26，夹→台搬运 exec 滞留夹位被心跳判 GONE 撤卡并取消全部子单在途；R25② 锚 INFO 文案本体）",
                 hasExactLine(translator, "LOGGER.info(\"[mrb] 复合卡执行位刷新（夹→台搬运幂等不重建）：parent={} exec={}\","));
+        check("钉REINJECT-CLIP 重投臂夹面半边缺失（D-7 2026-12-03 对拍——店界圈一次/圈扫 OrderClipBlockEntity 非空→captureAtClip 重放；R25 判别力自问过表：删圈扫循环=betweenClosed 行红/删重放调=clip.content 计数红/摘圈谓词=inWaiterZone 计数红/臂体迁出 reinjectionAudit=containment 序红）",
+                hasExactLine(translator, "for (BlockPos pos : BlockPos.betweenClosed(min, max)) {")
+                        && countLines(translator, "captureAtClip(level, clip.content(), pos);") == 1
+                        && countLines(translator, "if (!OtcFaces.inWaiterZone(machinePos, pos) || !level.isLoaded(pos)) {") == 1
+                        && translator.indexOf("captureAtClip(level, clip.content(), pos);")
+                                > translator.indexOf("public static void reinjectionAudit(ServerLevel level, OrderMachineBlockEntity machine,"));
     }
 
     private static void pinEntry12(Path srcRoot) throws IOException {

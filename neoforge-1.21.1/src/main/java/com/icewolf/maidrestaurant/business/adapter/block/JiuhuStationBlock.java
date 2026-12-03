@@ -36,7 +36,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 /**
  * 酒狐速递站（外卖发货口）：女仆装袋后 {@code WaiterPackTask} 塞站（F-9259 ②线落位——
  * 2026-12-03 真机清偿批：原「WP6 已落位腿」系假宣称〔git 八版零引用实证〕，本批兑现=
- * WaiterPackTask DELIVER_STATION 腿 16 格店界内 {@code findNearbyStation} 取站、到点
+ * WaiterPackTask DELIVER_STATION 腿店界（OTC CHAIR_SCAN_RADIUS 24 圈——D-13 拍板）内 {@code findNearbyStation} 取站、到点
  * {@code addDeliveryBag} 插入）→ 站内计时配送 → 到点自动结算发收益（配送费
  * 结算给女仆主人，wiki 0.5.8⑧ 差异面——非店账本三分录，与本模组三截断面无涉）。
  *

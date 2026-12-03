@@ -478,10 +478,16 @@ public final class OrderTranslator {
 
     /**
      * 补货卡重投巡检（F-9263 重投臂——LedgerReconciler.runPrecookAudit 接缝调入，600t 圈
-     * 末单点四职纪律禁另开 tick 钩）：台账操作台位扫在架 OTC 纸（OrderId 非空）→captureExec
-     * 复捕（幂等臂天然承载差集：已覆盖子单=零重建/缺菜=复合卡扩展或新构一张；核心槽满=
-     * insertCard 让位/滞留臂既有语义承接=「查空格」，滞留 WARN 下圈重投）。非纸/纸面字段
-     * 缺失/跨维/未配对店=captureExec 既有观测面与零动作臂承接（本面零新 WARN）。
+     * 末单点四职纪律禁另开 tick 钩）：两半边扫「在架订单纸×核心卡」差集复捕——①台账操作
+     * 台位扫在架 OTC 纸（OrderId 非空）→captureExec 复捕（幂等臂天然承载差集：已覆盖子
+     * 单=零重建/缺菜=复合卡扩展或新构一张；核心槽满=insertCard 让位/滞留臂既有语义承接=
+     * 「查空格」，滞留 WARN 下圈重投）；②挂单夹半边（D-7 2026-12-03 对拍补齐——夹滞留
+     * 纸补齐场景〔捕获时 no-guide 跳菜/立牌后补指南〕在夹面永不自愈=DisposeOrder 过期回
+     * 收兜底前缺卡，参照 forge RestockCardBridge.reinvestAudit :980-986 夹面形态）：店
+     * 界圈一次/圈扫 OrderClipBlockEntity 非空→captureAtClip 重放（圈谓词=inWaiterZone
+     * 单源，圆判据先于方块读=Collect 同性能腿；captureAtClip 幂等=captureExec 差集判
+     * 单源零复制，本臂只对「夹纸现存」重放）。两半边零动作面（非纸/纸面字段缺失/跨维/
+     * 未配对店）=captureExec 既有观测面与零动作臂承接（本面零新 WARN）。
      */
     public static void reinjectionAudit(ServerLevel level, OrderMachineBlockEntity machine,
             RestaurantCoreBlockEntity core, ShopLedger ledger) {
@@ -496,6 +502,21 @@ public final class OrderTranslator {
                 continue; // 台漂移——600t 扫描校对面既有纠正链承接
             }
             captureExec(level, counter.getItems().get(0), posLong);
+        }
+        // 挂单夹半边（D-7）：店界圈一次/圈（600t 圈末单点——禁另开 tick 钩；圈扫体积
+        // =(2×zone 半径+1)²×(2×zone 垂直+1)，与五侍者任务 zone 环扫同族预算）
+        BlockPos machinePos = machine.getBlockPos();
+        BlockPos min = machinePos.offset(-OtcFaces.WAITER_ZONE_RADIUS, -OtcFaces.WAITER_ZONE_VERTICAL,
+                -OtcFaces.WAITER_ZONE_RADIUS);
+        BlockPos max = machinePos.offset(OtcFaces.WAITER_ZONE_RADIUS, OtcFaces.WAITER_ZONE_VERTICAL,
+                OtcFaces.WAITER_ZONE_RADIUS);
+        for (BlockPos pos : BlockPos.betweenClosed(min, max)) {
+            if (!OtcFaces.inWaiterZone(machinePos, pos) || !level.isLoaded(pos)) {
+                continue; // 圈界过滤+F-7977 纯查询闸
+            }
+            if (level.getBlockEntity(pos) instanceof OrderClipBlockEntity clip && !clip.isEmpty()) {
+                captureAtClip(level, clip.content(), pos);
+            }
         }
     }
 

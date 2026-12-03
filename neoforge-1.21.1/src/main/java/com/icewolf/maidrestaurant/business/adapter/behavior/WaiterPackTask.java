@@ -64,7 +64,7 @@ import org.slf4j.LoggerFactory;
  *     （已打包半退，V4.1 :516-525 语义）+popResource 落袋守恒（V4.1 handleDeliveryFailure 形；
  *     T1 守恒 finally=抽袋→落袋段异常时袋回世界闭净丢件窗）。</li>
  * <li><b>DELIVER_STATION</b>：女仆已持外卖袋（F-9259 ②线——isDeliveryBag 单源识别）→
- *     16 格店界内 findNearbyStation 取站（店界=绑店机位圆心——判断书-R1 T4/[5] 圆心锚
+ *     店界内 findNearbyStation 取站（店界半径=OTC CHAIR_SCAN_RADIUS 24 圈——D-13 拍板 zone 单源；店界=绑店机位圆心——判断书-R1 T4/[5] 圆心锚
  *     对齐：女仆位圆心=店域扫描族唯一违例已除）→到达≤3 格 addDeliveryBag 塞站（站自驱
  *     计时配送+配送费结算=0.3.x 实证形态，fork 零介入；站缺/满=袋回包 WARN 下拍重探）。</li>
  * <li><b>PACK_TAKE</b>：本店操作台（ShopLedger 容器位表 positionsOfKind(COUNTERTOP)）——
@@ -86,7 +86,7 @@ import org.slf4j.LoggerFactory;
  * （NBT {@code Delivery}=true——OTC tryPlateOrder :300 明令禁装盘外卖单=PACK 唯一出口；
  * 袋 NBT 白名单含 Delivery+delivery_pos，tryPackOrder :248-270 反编译实证）；DELIVER 腿
  * 按单据类型分流=铃单袋亲送买家选点/外卖袋 DELIVER_STATION 腿塞 JiuhuStation
- * （findNearbyStation 16 格店界内取站→addDeliveryBag——店界=绑店机位圆心〔判断书-R1
+ * （findNearbyStation 店界（OTC CHAIR_SCAN_RADIUS 24 圈——D-13 拍板）内取站→addDeliveryBag——店界=绑店机位圆心〔判断书-R1
  * T4/[5] 对齐〕，站自驱计时配送+配送费结算给女仆主人，fork 零介入）；站缺/满=袋回包守恒
  * +节流 WARN（生产力保持，禁掉地丢弃）。袋 NBT 缺/坏 delivery_pos=拒送+节流 WARN（袋待
  * 超时退款后由失效退出腿清除，禁默认点装正常）——该「拒送+失效退出清除」面只覆盖铃单袋
@@ -131,8 +131,8 @@ public class WaiterPackTask extends MaidCheckRateTask {
     /** 腿种：DELIVER=持铃单袋送买家选点；DELIVER_STATION=持外卖袋塞站（F-9259 ②线）；PACK_TAKE=操作台打包+取袋（三腿互斥，探针定）。 */
     private enum Leg { DELIVER, DELIVER_STATION, PACK_TAKE }
 
-    /** 塞站发现半径（F-9259——店界 16 格单源=OtcFaces.ATTRIBUTION_RADIUS_SQR 平方根派生，禁复制字面量 R18）。 */
-    private static final int STATION_SCAN_RADIUS = (int) Math.sqrt(OtcFaces.ATTRIBUTION_RADIUS_SQR);
+    /** 塞站发现半径（F-9259——店界单源=OtcFaces.WAITER_ZONE_RADIUS（OTC CHAIR_SCAN_RADIUS 24——D-13 拍板 zone 圈），禁复制字面量 R18）。 */
+    private static final int STATION_SCAN_RADIUS = OtcFaces.WAITER_ZONE_RADIUS;
 
     @Nullable
     private Leg leg;
@@ -302,7 +302,7 @@ public class WaiterPackTask extends MaidCheckRateTask {
             }
         }
         // 店解析上提（判断书-R1 T4/[5]——塞站腿 1b 与腿 2 共用单次解析：店界=绑店机位圆心
-        // 16 格，女仆位圆心=店域扫描族唯一违例〔Collect/Greet 先例皆以机为锚〕；店机不可
+        // （OTC CHAIR_SCAN_RADIUS 24 圈——D-13 拍板 zone 单源），女仆位圆心=店域扫描族唯一违例〔Collect/Greet 先例皆以机为锚〕；店机不可
         // 解析=无店界，塞站本不该自发跑=宁缺毋滥与腿 2 同门〔知情取舍：修复前「店未配对机
         // 但站恰在女仆边」可塞站，修复后不能——塞站是店业务，店界语义必须以店为锚〕）
         RestaurantKey restaurant = WaiterScheduler.getRestaurantKey(maid);

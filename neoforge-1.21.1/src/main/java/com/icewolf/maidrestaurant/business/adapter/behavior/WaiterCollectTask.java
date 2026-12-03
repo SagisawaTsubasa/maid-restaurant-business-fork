@@ -273,7 +273,7 @@ public class WaiterCollectTask extends MaidCheckRateTask {
                 continue; // T3/F-9250 谓词收口——幽灵盘不选，复选环发现面断根
             }
             // D-1 归属判据：盘位归属=距其最近配对机==锚机（多店紧邻防抢邻店盘；半径=发现圈
-            // 派生平方——判断书-R1 T1 双半径失配消解，16 格卫生界默认重载仅其余四消费者保形用）
+            // 派生平方——判断书-R1 T1 双半径失配消解，zone 界默认重载（24=OTC CHAIR_SCAN_RADIUS——D-13 拍板）仅其余四消费者用）
             OrderMachineBlockEntity nearest = OtcFaces.nearestPairedMachine(level, pos,
                     (double) COLLECT_SCAN_RADIUS * COLLECT_SCAN_RADIUS);
             if (nearest == null || !nearest.getBlockPos().equals(center)) {

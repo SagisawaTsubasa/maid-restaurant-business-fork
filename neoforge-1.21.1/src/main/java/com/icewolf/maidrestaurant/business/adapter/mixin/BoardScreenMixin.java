@@ -65,8 +65,10 @@ public abstract class BoardScreenMixin {
      * 根因）。HEAD @Inject cancellable 整体路由 {@link MenuFoodCompatApi#resolve}
      * {@code (stack, Purpose.MENU).nutrition()}（1.3.6 反编译语义=custom config→规则链
      * →FOOD 组件→deny 0，Result.nutrition 恒 clamp ≥0——覆盖原生判定全序+规则链增量；
-     * OtcBoardBridge cooking_guide 规则=指南→成品菜营养 ALLOW 面），单锚覆盖三消费点
-     * （renderNutritionCounts :260/renderLabels 总计 :277-278）。服务端判定面
+     * OtcBoardBridge cooking_guide 规则=指南→成品菜营养 ALLOW 面），单锚覆盖两直接消费
+     * 点（renderNutritionCounts :260/calculateTotalNutrition :289——OTC 1.3.6 反编译实读
+     * nutritionOf 调用点恰 2；renderLabels 总计行 :277 经 calculateTotalNutrition 间接
+     * 到达，非独立消费点——2026-12-03 对拍文书订正）。服务端判定面
      * （BoardBlockEntity.nutritionOf=resolve(MENU) :169/:228-229）本就通=两端同源。
      * 护栏 try/catch 降级=不取消放行宿主原生逻辑（错误必须响：节流靠 Mixin 少量调用
      * 面+仅 GUI 渲染路径）；R1：普通私有方法 HEAD（非构造器）；R7：本包=mixin 配置
