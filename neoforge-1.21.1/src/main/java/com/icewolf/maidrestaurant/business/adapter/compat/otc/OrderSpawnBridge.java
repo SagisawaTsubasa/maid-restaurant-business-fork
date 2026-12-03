@@ -5,6 +5,7 @@ import cn.breezeth.ordertocook.core.NormalOrderNpcManager;
 import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterGreetTask;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mojang.authlib.GameProfile;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -45,6 +46,10 @@ import org.slf4j.LoggerFactory;
  * 同 orderId 查重臂=[7] 幂等）。其余语义逐字保形：delivery=true 跳过（外卖②线天然衔接）、
  * orderId 空 WARN、expiryTick/expirySys 缺省 -1、FakePlayer 临时对象不持币不入账
  * （JiuhuStationBlockEntity.java:51 教训面不在本桥适用域——OTC 内部仅作归属记录）。</p>
+ *
+ * <p>假人身份=R2[1] 稳定身份（{@link #SPAWN_PROFILE_UUID}——FakePlayerFactory 缓存键=
+ * level+GameProfile 值型，实例每 level 每身份至多 1、随 unloadLevel 清；消费面零身份
+ * 差异——tagNpc devMode 消息/addMapping 均不消费 player 身份，验真 [1] 点 5）。</p>
  */
 public final class OrderSpawnBridge {
 
@@ -52,6 +57,13 @@ public final class OrderSpawnBridge {
 
     /** 顾客归属假人身份名（0.3.12 同值——仅 tagNpc/addMapping 归属记录用）。 */
     private static final String SPAWN_PROFILE_NAME = "MaidAutoOrder";
+    /**
+     * 顾客归属假人稳定身份（R2[1]——随机 UUID 恒新键恒 miss=FakePlayerFactory 静态表
+     * 随订单数无界累积病灶；nameUUIDFromBytes 确定性派生=每 level 每身份至多 1 实例
+     * 有界复用，随 unloadLevel 清；位置由 moveTo 每单重定位，身份无状态面）。
+     */
+    private static final UUID SPAWN_PROFILE_UUID =
+            UUID.nameUUIDFromBytes("mrb:spawn".getBytes(StandardCharsets.UTF_8));
 
     private OrderSpawnBridge() {
     }
@@ -93,7 +105,7 @@ public final class OrderSpawnBridge {
                 return;
             }
             FakePlayer fakePlayer = FakePlayerFactory.get(level,
-                    new GameProfile(UUID.randomUUID(), SPAWN_PROFILE_NAME));
+                    new GameProfile(SPAWN_PROFILE_UUID, SPAWN_PROFILE_NAME));
             fakePlayer.moveTo((double) anchorPos.getX() + 0.5, (double) anchorPos.getY(),
                     (double) anchorPos.getZ() + 0.5, 0.0F, 0.0F);
             NormalOrderNpcManager.spawn(level, fakePlayer, anchorPos, orderId, customerName,

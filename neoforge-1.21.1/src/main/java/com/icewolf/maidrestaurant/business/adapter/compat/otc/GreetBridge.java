@@ -55,8 +55,9 @@ import org.slf4j.LoggerFactory;
  * +TTL 自愈防死锁：认领面选型=客 NPC persistable tag（entity tags 随实体存档，客 despawn
  * 自动清零；TTL 判据=gameTime 对期，重启后旧 tag 自动失效——RuntimeState 注册表方案需
  * 自建 eviction+重启丢态两害，判定弃用）。谓词 {@link #claimedByOtherMaid}（发现面过滤）
- * 与 {@link #claimCustomer}（发现即认领，幂等续认领刷新 TTL）成对；他人有效认领被删=
- * 谓词失效漂移信号 WARN 必响（认领冲突观测面）。</p>
+ * 与 {@link #claimCustomer}（发现即认领，幂等续认领刷新 TTL）成对——同判据单源复用
+ * （R2[3]：claimCustomer 进口处谓词一次，判据复制清零）；他人有效认领被删=谓词失效
+ * 漂移信号 WARN 必响（认领冲突观测面）。</p>
  */
 public final class GreetBridge {
 
@@ -146,8 +147,9 @@ public final class GreetBridge {
      * claim〕保持 firstClaimAt 不变只刷 expireAt=总龄累计，新认领 firstClaimAt=now 重锚——
      * 无限续租自此被 {@link #CLAIM_MAX_TOTAL_AGE_TICKS} 封顶）：删旧 claim tag（理论至多
      * 1 个，防御残留多删）+打新 tag（四段=claimerUUID:expireAt:firstClaimAt）。他人有效
-     * 认领被删=谓词过滤失效漂移信号 WARN 必响（认领冲突观测面——正常到达路径仅两种：
-     * 自己续认领/他人过期接手 INFO 不响）；坏 tag 静默删除（观测面在谓词侧
+     * 认领被删=谓词过滤失效漂移信号 WARN 必响（认领冲突观测面——正常三路：自己续认领/
+     * 他人过期接手/超龄接管，后两路 INFO 不响、超龄接管零日志〔R2[3]——takeoverLive=
+     * 谓词单源复用后本 WARN 常态静默=漂移探测器正确形态〕）；坏 tag 静默删除（观测面在谓词侧
      * warnBadClaimTag 单点，删除即自愈）。claim tag 清理=despawn 自清+T-D5 腿③
      * releaseClaim（接待未成 stop 到点臂即时清）；greet 成功后 tag 残留=interacted 后
      * 不再进发现面，despawn 兜底（shortcut: 成功面不即时清，<何时升级>=客 despawn 面变化
@@ -155,7 +157,10 @@ public final class GreetBridge {
      */
     public static void claimCustomer(LivingEntity customer, EntityMaid maid, long now) {
         UUID maidUuid = maid.getUUID();
-        boolean takeoverLive = false;
+        // R2[3]——takeoverLive=谓词单源复用（旧复制判据缺总龄项，超龄接管误报漂移 WARN）：
+        // 进口处旧 tag 未删，谓词返回值即「live∧总龄未超∧他人」逐字同判据；坏 tag WARN
+        // 归谓词侧 warnBadClaimTag 单点（javadoc 自述，循环内本就不重复响）
+        boolean takeoverLive = claimedByOtherMaid(customer, maidUuid, now);
         long firstClaimAt = now; // T-D5 腿①——新认领锚=now；自己有效认领=续认领保旧锚（下循环覆写）
         for (String tag : List.copyOf(customer.getTags())) {
             if (!tag.startsWith(TAG_GREET_CLAIM)) {
@@ -166,7 +171,6 @@ public final class GreetBridge {
             if (info == null) {
                 continue; // 坏 tag=过期自愈删除（谓词侧单点 WARN，此处不重复响）
             }
-            takeoverLive |= info.expireAt() > now && !info.claimer().equals(maidUuid);
             if (info.expireAt() > now && info.claimer().equals(maidUuid)) {
                 firstClaimAt = info.firstClaimAt(); // 续认领——首认锚保持只刷 expireAt
             }
@@ -175,7 +179,7 @@ public final class GreetBridge {
         if (takeoverLive) {
             String key = "mrb|bridge|GreetBridge|claim-takeover";
             if (RuntimeState.get().shouldLog(key, now, 1200L)) {
-                LOGGER.warn("[mrb] 认领冲突：他人有效认领被覆盖（谓词过滤失效漂移信号——正常仅续认领/过期接手两路）customer={} maid={}",
+                LOGGER.warn("[mrb] 认领冲突：他人有效认领被覆盖（谓词过滤失效漂移信号——正常三路=续认领/过期接手/超龄接管，唯本条=谓词漏过滤真漂移）customer={} maid={}",
                         customer.blockPosition().toShortString(), maidUuid);
             }
         }

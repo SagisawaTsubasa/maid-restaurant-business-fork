@@ -128,8 +128,19 @@ import net.minecraft.core.Direction;
  * [2]——OrderSpawnBridge 确认臂序锚 spawn→INFO→ERROR 文案本体+回查调用恰 3〔定义+查重+
  * 确认，删任一调用即红〕；M-D1a 删确认臂 INFO 恢复无条件=双红）/钉SPAWN-IDEM（T-D1/[7]
  * ——spawn-duplicate 键串+查重臂序锚；M-D1b 删前置查重臂=红）/钉DELIVERY-RECYCLE（T-D6/
- * [4]——DeliveryBridge 差值/tryConsume/refund 三行锚+序；M-D6 删 refund 腿留差值行=红）。
- * 逐钉「删行为留串是否仍绿」过表：锚日志文案本体与键串+调用计数（R25②③口径）。</p>
+ * [4]——DeliveryBridge 差值/tryConsume/refund 三行锚+序；M-D6 删 refund 腿留差值行=红；
+ * R2-fix 改形见下段）。逐钉「删行为留串是否仍绿」过表：锚日志文案本体与键串+调用计数
+ * （R25②③口径）。</p>
+ *
+ * <p>真机debug修复批 R2-fix 钉面增补（2026-12-03，F-9239 三方一致重建：javadoc 账面=
+ * 实际钉数=变异期望红集；R1-fix §六「11 变异」账面失守句随 M-D6 补跑订正归档——实物
+ * 当轮 10 支，M-D6 从未定义）：钉FAKEPLAYER-STABLE（T-E1/R2[1]——两桥 randomUUID 代码
+ * 行 0 禁形+nameUUIDFromBytes 各恰 1 正形；M-E1 任一桥回退随机身份=禁形腿红）/钉
+ * PAPER-STAMP 扩腿（T-E4/R2[4]——DataCompat.set 落盘行在场守卫+序锚三链 stamp 调用
+ * &lt;DataCompat.set&lt;insertItemStacked；M-S2c 删落盘行=红，M-S2a 旧靶仍红）/钉
+ * DELIVERY-RECYCLE 改形（C.2——tryConsume 锚换 if 包裹新行形+序链子串去尾分号+防双计
+ * 文案腿「跳过回收防双计」恰 1；M-D6 补跑删 refund 两行=序链断红）。锚现值=修后码面
+ * 实取（「以实取订正窗口」条款）。</p>
  *
  * <p>用法：gradlew selfCheckV5Wp4；args[0]=src/main/java 根（红拍副本树传副本根，缺参=
  * 接线钉记红）；args[1]=maid_restaurant_business.mixins.json 路径。</p>
@@ -599,19 +610,25 @@ public final class SelfCheckV5Wp4 {
         String greetBridge = readOrNull(srcRoot.resolve(OTC_REL + "/GreetBridge.java"));
         String spawnBridge = readOrNull(srcRoot.resolve(OTC_REL + "/OrderSpawnBridge.java"));
         String deliveryBridge = readOrNull(srcRoot.resolve(OTC_REL + "/DeliveryBridge.java"));
+        String dishwashingBridge = readOrNull(srcRoot.resolve(OTC_REL + "/DishwashingBridge.java"));
         check("钉PAPER-STAMP/钉STAMP-SINGLE 读写面缺失", translator != null && chefTask != null
-                && bell != null && greetBridge != null && spawnBridge != null && deliveryBridge != null);
+                && bell != null && greetBridge != null && spawnBridge != null && deliveryBridge != null
+                && dishwashingBridge != null);
         if (translator == null || chefTask == null || bell == null || greetBridge == null
-                || spawnBridge == null || deliveryBridge == null) {
+                || spawnBridge == null || deliveryBridge == null || dishwashingBridge == null) {
             return;
         }
-        // 钉PAPER-STAMP（T-D2）：盖章段整行锚+序锚「盖章行在 insertItemStacked 行之前」
-        // ——M-S2a 删盖章段=整行锚红；序倒=序锚红（R25①变体；序腿双闸含在场守卫防
-        // indexOf=-1 真空——R25「删行为留串仍绿」自问补强）
-        check("钉PAPER-STAMP ChefTakeOrderTask 盖章段缺失/序倒（T-D2——[3]/[4 主臂]；M-S2a 删盖章段=红）",
+        // 钉PAPER-STAMP（T-D2/R2-fix [4] 扩腿）：盖章段整行锚+落盘行在场守卫+序锚三链
+        // 「stamp 调用<DataCompat.set<insertItemStacked」——M-S2a 删盖章段=整行锚红；
+        // M-S2c 删 DataCompat.set 落盘行=在场守卫+序链双红（原形态只锚 helper 调用行+
+        // 两点序，「删 ：163 落盘行留 helper 调用」仍绿=R25② 缺口，扩腿闭合）
+        check("钉PAPER-STAMP ChefTakeOrderTask 盖章段缺失/落盘行缺失/序倒（T-D2——[3]/[4 主臂]；M-S2a 删盖章段=红；M-S2c 删 DataCompat.set 落盘行=红）",
                 hasExactLine(chefTask, "OrderTranslator.stampOtcMachineFields(level, pick.machine(),")
+                        && hasExactLine(chefTask, "DataCompat.set(stampedPaper, stampedNbt);")
                         && chefTask.indexOf("OrderTranslator.stampOtcMachineFields(level, pick.machine(),") >= 0
                         && chefTask.indexOf("OrderTranslator.stampOtcMachineFields(level, pick.machine(),")
+                                < chefTask.indexOf("DataCompat.set(stampedPaper, stampedNbt);")
+                        && chefTask.indexOf("DataCompat.set(stampedPaper, stampedNbt);")
                                 < chefTask.indexOf("ItemHandlerHelper.insertItemStacked(inv, stampedPaper, false);"));
         // 钉STAMP-SINGLE（T-D2/R18 单源）：helper 定义行恰 1+id 键写点恰 1+三写点改调行各恰 1
         // ——M-S2b 任一写点恢复内联三行=对应计数红（R25 删行为留串自问：内联三行含 id 键字面
@@ -635,15 +652,26 @@ public final class SelfCheckV5Wp4 {
                 spawnBridge.indexOf("spawn-duplicate") >= 0
                         && spawnBridge.indexOf("spawn-duplicate")
                                 < spawnBridge.indexOf("NormalOrderNpcManager.spawn(level, fakePlayer, anchorPos, orderId, customerName,"));
-        // 钉DELIVERY-RECYCLE（T-D6）：差值/tryConsume/refund 三行锚+序——M-D6 删 refund 腿
-        // 留差值行=refund 锚红；序倒=序锚红
-        check("钉DELIVERY-RECYCLE 离线回收腿缺失/序倒（T-D6——[4] 残余；M-D6 删 refund 腿=红）",
+        // 钉DELIVERY-RECYCLE（T-D6/R2-fix C.2 改形）：差值行+tryConsume if 包裹新行形
+        // （返回值已消费）+refund 序链（子串口径去尾分号=对 if 前缀鲁棒）+防双计文案腿
+        // ——M-D6 删 refund 两行=序链断红；回退无条件 tryConsume=整行锚+防双计腿双红
+        check("钉DELIVERY-RECYCLE 离线回收腿缺失/序倒/防双计臂缺失（T-D6——[4] 残余+R2-fix C.2；M-D6 删 refund 腿=红）",
                 hasExactLine(deliveryBridge, "int gain = CoinUtils.countCoins(deliverPlayer) - coinsBefore;")
-                        && hasExactLine(deliveryBridge, "CoinUtils.tryConsume(deliverPlayer.getInventory(), gain);")
+                        && hasExactLine(deliveryBridge, "if (CoinUtils.tryConsume(deliverPlayer.getInventory(), gain)) {")
                         && deliveryBridge.indexOf("int gain = CoinUtils.countCoins(deliverPlayer) - coinsBefore;")
-                                < deliveryBridge.indexOf("CoinUtils.tryConsume(deliverPlayer.getInventory(), gain);")
-                        && deliveryBridge.indexOf("CoinUtils.tryConsume(deliverPlayer.getInventory(), gain);")
-                                < deliveryBridge.indexOf("PlayerRefunds.get(level.getServer()).refund(level.getServer(), ownerUuid,"));
+                                < deliveryBridge.indexOf("CoinUtils.tryConsume(deliverPlayer.getInventory(), gain)")
+                        && deliveryBridge.indexOf("CoinUtils.tryConsume(deliverPlayer.getInventory(), gain)")
+                                < deliveryBridge.indexOf("PlayerRefunds.get(level.getServer()).refund(level.getServer(), ownerUuid,")
+                        && countCodeOccurrences(deliveryBridge, "跳过回收防双计") == 1);
+        // 钉FAKEPLAYER-STABLE（R2-fix [1]/C.2 同批）：两桥随机身份禁形（代码行 0——
+        // countCodeOccurrences 注释行豁免面）+nameUUIDFromBytes 正形各恰 1——M-E1 任一桥
+        // 回退随机身份=禁形腿红（R25 自问：删常量改内联确定性表达式=正形腿红+禁形腿绿
+        // 半红可接受——病灶不复发，钉面守「随机身份禁入」非守「常量形在位」）
+        check("钉FAKEPLAYER-STABLE 两桥假人稳定身份失守（R2-fix [1]；M-E1 回退随机身份=红）",
+                countCodeOccurrences(spawnBridge, "UUID.randomUUID()") == 0
+                        && countCodeOccurrences(dishwashingBridge, "UUID.randomUUID()") == 0
+                        && countCodeOccurrences(spawnBridge, "nameUUIDFromBytes") == 1
+                        && countCodeOccurrences(dishwashingBridge, "nameUUIDFromBytes") == 1);
     }
 
     private static void pinEntry12(Path srcRoot) throws IOException {

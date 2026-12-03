@@ -3,6 +3,7 @@ package com.icewolf.maidrestaurant.business.adapter.compat.otc;
 import cn.breezeth.ordertocook.block.entity.DishwasherBlockEntity;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.mojang.authlib.GameProfile;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -40,6 +41,10 @@ import org.slf4j.LoggerFactory;
  * 只认 clean_plate 其余物品滞留临时 FakePlayer 随 GC 蒸发的教训保持收口）。FakePlayer
  * 临时对象不持币不入账（JiuhuStationBlockEntity.java:51 教训面不在本桥适用域——BE 侧
  * 只做盘数转移与 setState(1,14) 音效，无结算面）。</p>
+ *
+ * <p>假人身份=R2[1] 稳定身份（{@link #TAKE_PROFILE_UUID}——FakePlayerFactory 缓存键=
+ * level+GameProfile 值型，实例每 level 每身份至多 1、随 unloadLevel 清；复用无状态
+ * 残留=取盘后 clearContent 既有行保证）。</p>
  */
 public final class DishwashingBridge {
 
@@ -47,6 +52,13 @@ public final class DishwashingBridge {
 
     /** 取盘假人身份名（0.3.12 同值——BE 内部仅作 takeCleanPlates 的 Player 形参）。 */
     private static final String TAKE_PROFILE_NAME = "MaidDishwasher";
+    /**
+     * 取盘假人稳定身份（R2[1] 同族——随机 UUID 恒新键恒 miss=FakePlayerFactory 静态表
+     * 无界累积病灶（洗碗频次更高臂）；稳定键=每 level 每身份至多 1 实例有界复用，随
+     * unloadLevel 清；复用无状态残留=取盘后 clearContent 既有行保证）。
+     */
+    private static final UUID TAKE_PROFILE_UUID =
+            UUID.nameUUIDFromBytes("mrb:dishwash-take".getBytes(StandardCharsets.UTF_8));
 
     private DishwashingBridge() {
     }
@@ -75,7 +87,7 @@ public final class DishwashingBridge {
         try {
             int plateCount = dishwasher.getStoredPlates();
             FakePlayer fakePlayer = FakePlayerFactory.get(level,
-                    new GameProfile(UUID.randomUUID(), TAKE_PROFILE_NAME));
+                    new GameProfile(TAKE_PROFILE_UUID, TAKE_PROFILE_NAME));
             fakePlayer.setPos((double) dwPos.getX() + 0.5, (double) dwPos.getY(),
                     (double) dwPos.getZ() + 0.5);
             dishwasher.takeCleanPlates((Player) fakePlayer);

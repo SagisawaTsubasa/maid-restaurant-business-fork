@@ -223,18 +223,25 @@ public final class DeliveryBridge {
      * （离线恒走 pending.merge，登录 grantOnLogin 自动发放——仓内既有 SavedData 回补队列
      * 单源，零新增持久面）；prestige 无离线持久面=登记缩水（WARN 明示玩家知情——判断书
      * §四-2 知情取舍不扩处置面）。无论差值多寡落一条节流 WARN（错误必须响）。
-     * 差值读数推演项=SDM 币模式（真机未知集）经 CurrencyHelper 反射读假人——钉DELIVERY-
-     * RECYCLE 锚行为面+真机复验面兜底。
+     * 差值读数推演项=SDM 币模式（真机未知集）经 CurrencyHelper 反射读假人——R2-fix C.2：
+     * 背包扣减失败臂跳过 refund 防双计（tryConsume 返回值已消费），SDM 账户读数推演残余
+     * 仍归真机复验面兜底（钉DELIVERY-RECYCLE 锚行为面）。
      */
     private static void recycleOfflinePayout(ServerLevel level, Player deliverPlayer,
             UUID ownerUuid, int coinsBefore, String orderId) {
         int gain = CoinUtils.countCoins(deliverPlayer) - coinsBefore;
         String coinNote;
         if (gain > 0) {
-            CoinUtils.tryConsume(deliverPlayer.getInventory(), gain);
-            PlayerRefunds.get(level.getServer()).refund(level.getServer(), ownerUuid,
-                    OWNER_PROFILE_NAME, gain);
-            coinNote = "回退原发钱 " + gain + " 币已回收挂账主人待领";
+            // R2-fix C.2——tryConsume 返回值已消费（原形态忽略返回值：SDM 币模式读数走账户
+            // 而背包路径扣减恒假、refund 照行=双计）；失败臂=币不扣+refund 不发+节流 WARN
+            // 可见（错误必须响，coinNote 承载失败语义经既有 ：241 节流 WARN 出面）
+            if (CoinUtils.tryConsume(deliverPlayer.getInventory(), gain)) {
+                PlayerRefunds.get(level.getServer()).refund(level.getServer(), ownerUuid,
+                        OWNER_PROFILE_NAME, gain);
+                coinNote = "回退原发钱 " + gain + " 币已回收挂账主人待领";
+            } else {
+                coinNote = "SDM 币模式（背包路径扣减失败）跳过回收防双计——残余读数面真机复验兜底";
+            }
         } else {
             coinNote = "金币经截断网关入店账（差值=0 无回收需求）";
         }

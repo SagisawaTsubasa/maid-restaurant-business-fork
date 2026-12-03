@@ -85,6 +85,17 @@ import java.util.List;
  *     javadoc 字样毒化首现序——M-D5b 红拍实证后收窄〕；M-D5b 序交换=红）/钉CLAIM-RELEASE（T-D5——releaseClaim
  *     定义行+stop 调用行双锚；M-D5c 删 stop 释放调用=红）。逐钉「删行为留串是否仍绿」
  *     过表：计数窗/区段断言/序锚（R25①②③口径）。</li>
+ * <li>真机debug修复批 R2-fix 新钉/改形（2026-12-03，F-9239 三方一致重建：javadoc 账面=
+ *     实际钉数=变异期望红集）：钉WASH-DURATION（T-E2/R2[2]——duration 派生式整行锚
+ *     pinLine；M-W1 回退 1200=红）/钉WASH-DWELL 腿2 改形（T-E4/R2[4]——注释串锚退役，
+ *     pinRegion 贴机臂区段计数=1（begin=「if (isCloseEnough(maid, target)) {」首/end=
+ *     「} else {」首，区段恰含接力调用 ×1），真调用腿取代注释腿；M-D4b 改靶（删 ：159-160
+ *     调用留注释=区段 0≠1 红，账面注记 R2-fix 改靶）/钉CLAIM-TAKEOVER-SOURCE（T-E3/
+ *     R2[3]——谓词调用形恰 1+takeoverLive |= 禁形双腿；M-E3 恢复内联复制=红）/钉
+ *     SERVE-PLATE-GONE-REACH（T-E5/R2[5]——serve-plate-gone 键 warnThrottled 调用形恰 2
+ *     〔窄锚防 javadoc/类注同串毒化=M-D5b 同款教训，裸串实取 5 处不可用〕+新文案本体
+ *     「背包满未取——盘留台」恰 1；M-E5 删新分支+回退文案=双腿红）。锚现值=修后码面
+ *     实取（「以实取订正窗口」条款——判断书申报锚形按实取窄化/换形均在此注记）。</li>
  * </ul>
  * 红绿自检=R23 副本制（变异改临时副本重跑本钉，源树零接触；先红后绿=RRVPF V 步）。
  */
@@ -220,10 +231,26 @@ public final class SelfCheckV5Wp6 {
                 "plateBe.setPlateStack(ItemStack.EMPTY);",
                 "level.removeBlock(target.above(), false);");
 
-        // 钉WASH-DWELL（T-D4/[5]）：canStillUse 到点投料当拍行+start 接力锚注释行——M-D4b
-        // 删接力锚=红（删投料当拍行=另一腿红）
+        // 钉SERVE-PLATE-GONE-REACH（R2-fix [5]）：serve-plate-gone 键的 warnThrottled 调用
+        // 形恰 2（旧「块在栈空」臂+新「台在盘位空」臂；窄锚防 javadoc/类注同串毒化——
+        // M-D5b 红拍同款教训，裸串含文书行=5 处不可用；删新分支=1 红〔M-E5〕）+新文案
+        // 本体「背包满未取——盘留台」恰 1（回退旧「掉落脚边」文案=0 红〔M-E5〕）
+        pin("钉SERVE-PLATE-GONE-REACH", "warnThrottled(level, maid, \"serve-plate-gone\",", serveTask, 2, 2);
+        pin("钉SERVE-PLATE-GONE-REACH", "背包满未取——盘留台", serveTask, 1, 1);
+
+        // 钉WASH-DWELL（T-D4/[5]+R2-fix [4] 腿2 改形）：腿1=canStillUse 到点投料当拍行；
+        // 腿2=pinRegion 贴机臂区段计数=1（begin=:155 首〔stop/canStillUse/tick 同族文本
+        // 均否定形/变体不含该 begin 串——实取〕、end=:162 else 首，区段恰含接力调用 ×1）
+        // ——原注释串锚「删行为留串仍绿」缺口闭合，真调用腿取代注释腿（删 ：159-160 调用
+        // 留注释=区段内 0≠1 红〔M-D4b 改靶，账面注记 R2-fix〕）
         pin("钉WASH-DWELL", "insertDirtyInto(level, maid, dw, ext, target, gameTime); // T-D4 腿② 投料当拍", washTask, 1, 1);
-        pin("钉WASH-DWELL", "// 腿③ 驻留接力锚（T-D4", washTask, 1, 1);
+        pinRegion("钉WASH-DWELL", washTask,
+                "if (isCloseEnough(maid, target)) {",
+                "} else {",
+                "MemoryUtil.setWalkAndLookTargetMemories(maid, target, target,", 1);
+        // 钉WASH-DURATION（R2-fix [2]）：duration 派生式整行锚（等待超时 WARN 可达性守卫
+        // ——回退 maxInterval, 1200=整行失配红〔M-W1〕；pinLine trim 整行等值口径）
+        pinLine("钉WASH-DURATION", "maxInterval, (int) (DISHWASH_WAIT_TIMEOUT_TICKS + DISHWASH_MOVE_TIMEOUT_TICKS + 100L));", washTask);
 
         // 钉WASH-STOP-NARROW（T-D4）：stop 区段负向断言（体内无 insertDirtyInto）+终结两相
         // 行锚——M-D4a 投料移回 stop=负向断言红
@@ -255,6 +282,12 @@ public final class SelfCheckV5Wp6 {
         // 钉CLAIM-RELEASE（T-D5）：releaseClaim 定义行+stop 调用行双锚——M-D5c 删 stop 调用=红
         pin("钉CLAIM-RELEASE", "public static void releaseClaim(LivingEntity customer, UUID maidUuid) {", greetBridge, 1, 1);
         pin("钉CLAIM-RELEASE", "GreetBridge.releaseClaim(customer, maid.getUUID());", greetTask, 1, 1);
+
+        // 钉CLAIM-TAKEOVER-SOURCE（R2-fix [3]）：谓词调用形恰 1（claimCustomer 进口单源
+        // 复用——谓词定义行含形参类型不匹配此调用形态，计数即复用点）+旧内联复制判据
+        // 禁形（R18 负向量具）——M-E3 恢复复制行=双腿红
+        pin("钉CLAIM-TAKEOVER-SOURCE", "claimedByOtherMaid(customer, maidUuid, now)", greetBridge, 1, 1);
+        pinAbsent("钉CLAIM-TAKEOVER-SOURCE", greetBridge, "takeoverLive |=");
 
         if (VIOLATIONS.isEmpty()) {
             System.out.println("SelfCheckV5Wp6 GREEN（WP6 送包裹腿钉面全过）");

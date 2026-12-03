@@ -57,7 +57,8 @@ import org.slf4j.LoggerFactory;
  * <p>锁键=TARGET_POS VALUE_ABSENT（Neo 1.21.1 家规）；五覆写 catch(Throwable)+logGuard
  * 护栏；warnThrottled F-8302 键文分离；实例无状态（跨女仆共享安全）。多侍者并发取同台
  * =到点 getPlateStack 竞态零盘 WARN 节流自愈（serve-plate-gone 观测面——取零必响家族
- * 口径）。发现圈=绑店机 zone（{@link OtcFaces#inWaiterZone} 单源 R18 同家族）。</p>
+ * 口径；T-D3 后他侍者先取=台在盘位空分支承载〔R2[5] 宣称面补达〕）。发现圈=绑店机
+ * zone（{@link OtcFaces#inWaiterZone} 单源 R18 同家族）。</p>
  */
 public class WaiterServeTask extends MaidCheckRateTask {
 
@@ -249,7 +250,8 @@ public class WaiterServeTask extends MaidCheckRateTask {
     /**
      * 到点动作分相（与 resolveTarget 臂同源）：目标台上方有 FoodPlateBlockEntity=取盘臂
      * （盘面 orderId 竞态复核——零盘 WARN 节流自愈 serve-plate-gone 观测面；取成入包
-     * 满掉脚边 WARN=paper-dropped 同族语义；取成=清栈+拆块两层状态同收 T-D3——空块残留
+     * 满 WARN=盘留台（plate-dropped 观测键，下一拍重试——R2[5] 文案订正，实为留台
+     * 非掉落）；取成=清栈+拆块两层状态同收 T-D3——空块残留
      * 堵 isOutputBlocked 病灶除根）；否则=送客臂（DeliveryBridge.deliverToCustomer
      * 单源，false=节流 WARN serve-rejected 盘留包下拍重试）。
      */
@@ -269,7 +271,7 @@ public class WaiterServeTask extends MaidCheckRateTask {
                     : ItemHandlerHelper.insertItemStacked(inv, plate.copy(), false);
             if (!remainder.isEmpty()) {
                 warnThrottled(level, maid, "plate-dropped",
-                        "取盘未入包（背包满掉落脚边——待玩家捡拾，本行为不可达该盘）");
+                        "取盘未入包（背包满未取——盘留台，下一拍重试）");
                 return;
             }
             plateBe.setPlateStack(ItemStack.EMPTY);
@@ -280,6 +282,16 @@ public class WaiterServeTask extends MaidCheckRateTask {
             level.removeBlock(target.above(), false);
             LOGGER.info("[mrb] 送餐取盘：orderId={} counter={} maid={}", orderId,
                     target.toShortString(), maid.getUUID());
+            return;
+        }
+        // R2[5] 失真一——T-D3 拆块后他侍者先取=块消失，旧形态静默 return（类注宣称面补达）：
+        // 台本体在∧上方盘位空（取盘臂各臂均 return，走到此处即盘位空）∧本女仆未持盘=先取
+        // 竞态，节流补响（serve-plate-gone 既有键族=R18 单源）；角落误报面=客位恰站餐盒
+        // 方块上（节流 WARN 零行为影响——判断书 §五知情取舍登记不修）
+        if (level.getBlockEntity(target) instanceof TakeoutBoxBlockEntity
+                && carriedPlateOrderId(maid) == null) {
+            warnThrottled(level, maid, "serve-plate-gone",
+                    "到台取盘落空（他侍者先取已拆块/盘位空——零动作自愈，下拍重探）");
             return;
         }
         String carriedOrderId = carriedPlateOrderId(maid);

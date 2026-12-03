@@ -57,9 +57,9 @@ import org.slf4j.LoggerFactory;
  * state==5 当场取——动作与结果绑同一段驻留，消「投完即 stop 脑外空闲+READY 后一臂式
  * 单点触发」黑窗）；等待超时 1200t/移动超时 200t=0.3.12 TaskSafetyConfig 同值双超时形态；
  * 驻留相退出臂=BE 消失/机回 IDLE（canInsertDirtyPlates true=洗完被取空或被抢投——相位机
- * 下拍自愈，零 WARN 正常竞态）/等待超时（WARN 必响观测粘滞）。载体=行为 duration 放宽
- * 60→1200（vanilla Behavior timedOut 硬顶须容纳驻留段——其余相位 canStillUse false 自然
- * 早退，退出时序不变）+per-maid persistentData 阶段锚（mrb_wash_phase_since——
+ * 下拍自愈，零 WARN 正常竞态）/等待超时（WARN 必响观测粘滞）。载体=行为 duration=等待
+ * 1200+移动 200+余量 100（vanilla timedOut 硬顶须容纳等待超时观测先响——R2[2]；其余
+ * 相位 canStillUse false 自然早退不变）+per-maid persistentData 阶段锚（mrb_wash_phase_since——
  * getPersistentData=NeoForge 21.1.251 Entity patch 实证〔V5.0定稿批方案.md:151 BlockEntity
  * patch 同族〕；start 写/投完重写/驻留终结与 stop 恒清=配对纪律；实例无字段态保持=跨女仆
  * 共享安全不变）。</p>
@@ -105,10 +105,12 @@ public class WaiterWashTask extends MaidCheckRateTask {
     private static final String MRB_WASH_PHASE_SINCE = "mrb_wash_phase_since";
 
     public WaiterWashTask(int maxInterval, float movementSpeed, double closeEnoughDist) {
-        // duration 60→1200（T-F9266 驻留化载体——vanilla Behavior timedOut 硬顶须容纳
-        // 驻留等待段上限；走位/归架相位 canStillUse false 自然早退，退出时序不变）
+        // duration=等待 1200+移动 200+余量 100（vanilla timedOut 硬顶须容纳等待超时观测
+        // 先响——R2[2] 旧 1200=等待阈值同值，wait-timeout WARN 结构性不可达〔机器卡死
+        // 静默退出〕；余量内联字面=duration 随阈值自动联动单源；其余相位 canStillUse
+        // false 自然早退，退出时序不变）
         super(ImmutableMap.of(ModEntities.TARGET_POS.get(), MemoryStatus.VALUE_ABSENT),
-                maxInterval, 1200);
+                maxInterval, (int) (DISHWASH_WAIT_TIMEOUT_TICKS + DISHWASH_MOVE_TIMEOUT_TICKS + 100L));
         this.movementSpeed = movementSpeed;
         this.closeEnoughDistSqr = closeEnoughDist * closeEnoughDist;
     }
