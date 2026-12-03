@@ -14,8 +14,10 @@ import net.neoforged.neoforge.items.IItemHandler;
  * 『cannot be referenced directly』异常〕，接口须在非 mixin 包供调用点引用；mixin
  * 类 implements 非包内接口不受限）。</p>
  *
- * <p>语义与偏差申报见 DishwasherBlockEntityMixin 类注（容量内取+剩余留机等）。
- * 接口方法名带 mrb$ 前缀=与 mixin @Unique 方法名一致（合入宿主后单签名）。</p>
+ * <p>语义与偏差申报见 DishwasherBlockEntityMixin 类注。接口方法名带 mrb$ 前缀=与 mixin
+ * @Unique 方法名一致（合入宿主后单签名）。T-F9266 取料口 {@code mrb$takeCleanPlatesTo}
+ * 镜像退役=修法单源回归 OTC 原生 takeCleanPlates(FakePlayer) 通道
+ * （{@link DishwashingBridge}——用户拍板 2026-12-03；本接口余投料口单法）。</p>
  */
 public interface MrbDishwasherExt {
 
@@ -25,11 +27,4 @@ public interface MrbDishwasherExt {
      * @return true=已投 N 盘进机（机进 DIRTY_IN 段）；false=机非 IDLE/背包无脏盘
      */
     boolean mrb$insertDirtyPlatesFrom(IItemHandler inv);
-
-    /**
-     * 取料口：机内净盘入女仆背包（镜像宿主 takeCleanPlates，偏差=容量内取剩余留机）。
-     *
-     * @return 实取净盘数（0=机非 CLEAR_READY/背包满）
-     */
-    int mrb$takeCleanPlatesTo(IItemHandler inv);
 }

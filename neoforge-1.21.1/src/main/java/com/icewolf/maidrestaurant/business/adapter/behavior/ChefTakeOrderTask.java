@@ -1,6 +1,7 @@
 package com.icewolf.maidrestaurant.business.adapter.behavior;
 
 import cn.breezeth.ordertocook.api.MenuFoodCompatApi;
+import cn.breezeth.ordertocook.api.OrderLifecycleApi;
 import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
 import cn.breezeth.ordertocook.block.entity.TakeoutBoxBlockEntity;
 import cn.breezeth.ordertocook.util.DataCompat;
@@ -10,7 +11,9 @@ import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntit
 import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcPairing;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OrderSpawnBridge;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OrderTranslator;
+import com.icewolf.maidrestaurant.business.adapter.ledger.LedgerEventRouter;
 import com.icewolf.maidrestaurant.business.domain.OrderScore;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
@@ -356,7 +359,8 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
      * （BellOrderReroute 契约序保持）；orderId 日志=核心调用前 peek 读。
      */
     private void placePaper(ServerLevel level, EntityMaid maid, BlockPos counterPos) {
-        String orderId = orderIdOf(OrderTranslator.peekCarriedPaper(maid));
+        CompoundTag paperNbt = DataCompat.copy(OrderTranslator.peekCarriedPaper(maid));
+        String orderId = paperNbt != null ? paperNbt.getString("OrderId") : "?";
         switch (OrderTranslator.placePaperAtCounter(level, maid, counterPos)) {
             case COUNTER_MISSING -> warnThrottled(level, maid, "counter-gone", "落纸时操作台缺位");
             case SLOT_OCCUPIED -> warnThrottled(level, maid, "slot0-occupied", "纸专槽 0 被占，不覆盖塞纸");
@@ -364,8 +368,24 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
             case NOT_CARRYING -> {
                 // 竞态：持纸判定后被截胡——零动作自愈（原 extract 空静默语义保形）
             }
-            case SUCCESS -> LOGGER.info("[mrb] 接单落纸入台：orderId={} counter={}",
-                    orderId, counterPos.toShortString());
+            case SUCCESS -> {
+                LOGGER.info("[mrb] 接单落纸入台：orderId={} counter={}",
+                        orderId, counterPos.toShortString());
+                // T-F9264 接单三件套补腿（fact-check FC-3）：①ACCEPTED emit——原生 GUI 手接同构
+                // 事件（监听面=LedgerEventRouter GUEST_ARRIVE 客位入账，幂等 put；女仆接单链
+                // 当前零触发=入账缺失面，emit player=null 同 OTC GENERATED 原生先例）；
+                // ②顾客 NPC 生成（0.3.12 spawnCustomerForOrder 直迁改形——桥内 delivery 跳过/
+                // orderId WARN/锚解析；第三件 recordAcceptedOrder=OTC 仅 setChanged 不补无损）。
+                if (level.getBlockEntity(counterPos) instanceof TakeoutBoxBlockEntity counter) {
+                    ItemStack placedPaper = counter.getItems().get(0);
+                    LedgerEventRouter.entryGuard("maid-order-accepted", level, counterPos.asLong(),
+                            () -> OrderLifecycleApi.emit(OrderLifecycleApi.Type.ACCEPTED, level, null,
+                                    placedPaper));
+                } else {
+                    warnThrottled(level, maid, "accepted-emit-skip", "落台成功但台缺位，ACCEPTED emit 跳过");
+                }
+                OrderSpawnBridge.spawnCustomerForOrder(level, counterPos, paperNbt);
+            }
         }
     }
 

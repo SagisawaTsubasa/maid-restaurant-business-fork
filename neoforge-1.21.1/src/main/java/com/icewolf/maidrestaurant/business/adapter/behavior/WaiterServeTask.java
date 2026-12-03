@@ -1,0 +1,339 @@
+package com.icewolf.maidrestaurant.business.adapter.behavior;
+
+import cn.breezeth.ordertocook.block.entity.FoodPlateBlockEntity;
+import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
+import cn.breezeth.ordertocook.block.entity.TakeoutBoxBlockEntity;
+import cn.breezeth.ordertocook.util.DataCompat;
+import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
+import com.google.common.collect.ImmutableMap;
+import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntity;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.DeliveryBridge;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
+import com.icewolf.maidrestaurant.business.domain.RuntimeState;
+import com.mastermarisa.maid_restaurant.init.ModEntities;
+import com.mastermarisa.maid_restaurant.maid.behavior.base.MaidCheckRateTask;
+import com.mastermarisa.maid_restaurant.utils.MemoryUtil;
+import com.mastermarisa.maid_restaurant.utils.PosUtil;
+import javax.annotation.Nullable;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.behavior.PositionTracker;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.memory.MemoryStatus;
+import net.minecraft.world.entity.ai.memory.WalkTarget;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * 侍者·送餐（T-F9267b 送餐线重建——真机 debug 修复批 2026-12-03 用户拍板；0.3.12
+ * V2DeliveryBehavior+TaskManager 待配送台扫直迁改形，V5 相位机形态承载）。
+ *
+ * <p>缺口=装盘 FOOD_PLATE 无任何消费者（台账增补⑦四轮单根定性——「到店客人不上菜」
+ * 单根=送餐线缺失；0.3.12 有 DeliveryBridge 待配送台扫→择近分配空闲侍者→orderId 匹配
+ * 顾客送桌全链，V5 直迁 WP11/12 批丢失）。分流不 regress：①线 WaiterPackTask 现状保持
+ * （铃单打包链——PACKED 打包袋面，本行为只消费堂食 FOOD_PLATE 形态）②外卖②线塞站保持
+ * （TakeoutBagBlockEntity 形态不进本行为发现面——0.3.12 同款两形态分流）。</p>
+ *
+ * <p>两臂相位（resolveTarget 单源自观察分相——WaiterWashTask 同族口径）：①持盘送客
+ * （先于取盘——已持盘优先闭环）：背包 FOOD_PLATE 盘面 orderId→findCustomerByOrderId
+ * 命中→走客交付（{@link DeliveryBridge#deliverToCustomer} 单源）；无客=check false 持盘
+ * 滞包节流 WARN（观测面——女仆让出做别的差事，盘面过期处置面挂简报遗留申报）②取盘：
+ * 绑店机工作圈扫待配送台（TakeoutBox 上方 {@link FoodPlateBlockEntity} 盘非空——0.3.12
+ * TaskManager.updateDeliveryCaches :1729-1744 判据直迁），盘面 orderId 匹配客在场才取
+ * （前置校验防「取了没人吃」滞包放大——0.3.12 取盘后找客失败盘滞包语义的 V5 收紧形，
+ * 滞台盘堵 isOutputBlocked 危害申报：客 despawn 滞台盘本行为不取，观测面 serve-customer-
+ * missing 承载可见性），取盘入包=下拍臂①接力（家族 60t 重启口径）。排班闸=
+ * SCHED_AUTO_ENABLED 总闸（SCHED_AUTO_DELIVERY 位=铃单改道既有归属不占用——注释
+ * ScheduleBoardBlockEntity:247-250 接线表实证）+D-5 显式配对门（机缺位→false——
+ * WaiterWashTask :98-102 同款供链传导防御面）。</p>
+ *
+ * <p>锁键=TARGET_POS VALUE_ABSENT（Neo 1.21.1 家规）；五覆写 catch(Throwable)+logGuard
+ * 护栏；warnThrottled F-8302 键文分离；实例无状态（跨女仆共享安全）。多侍者并发取同台
+ * =到点 getPlateStack 竞态零盘 WARN 节流自愈（serve-plate-gone 观测面——取零必响家族
+ * 口径）。发现圈=绑店机 zone（{@link OtcFaces#inWaiterZone} 单源 R18 同家族）。</p>
+ */
+public class WaiterServeTask extends MaidCheckRateTask {
+
+    public static final String UID = "MrbServe";
+    private static final Logger LOGGER = LoggerFactory.getLogger("mrb/WaiterServe");
+    private static final long WARN_INTERVAL_TICKS = 200L;
+
+    private final float movementSpeed;
+    private final double closeEnoughDistSqr;
+
+    public WaiterServeTask(int maxInterval, float movementSpeed, double closeEnoughDist) {
+        super(ImmutableMap.of(ModEntities.TARGET_POS.get(), MemoryStatus.VALUE_ABSENT),
+                maxInterval, 60);
+        this.movementSpeed = movementSpeed;
+        this.closeEnoughDistSqr = closeEnoughDist * closeEnoughDist;
+    }
+
+    @Override
+    public String getUID() {
+        return UID;
+    }
+
+    @Override
+    protected boolean checkExtraStartConditions(ServerLevel level, EntityMaid maid) {
+        try {
+            if (!super.checkExtraStartConditions(level, maid)) {
+                return false;
+            }
+            // D-5 显式配对门+排班总闸（WaiterWashTask :98-106 同款——供链传导防御面）
+            OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+            if (machine == null) {
+                return false;
+            }
+            if (!ScheduleBoardBlockEntity.isScheduleBoardEnabled(level,
+                    machine.getBlockPos(), ScheduleBoardBlockEntity.SCHED_AUTO_ENABLED)) {
+                return false;
+            }
+            return resolveTarget(level, maid) != null;
+        } catch (Throwable t) {
+            logGuard(level, "check", t);
+            return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
+        }
+    }
+
+    @Override
+    protected void start(ServerLevel level, EntityMaid maid, long gameTime) {
+        try {
+            BlockPos target = resolveTarget(level, maid);
+            if (target == null) {
+                return;
+            }
+            if (isCloseEnough(maid, target)) {
+                arrive(level, maid, target);
+            } else {
+                MemoryUtil.setWalkAndLookTargetMemories(maid, target, target,
+                        this.movementSpeed, 0);
+            }
+        } catch (Throwable t) {
+            logGuard(level, "start", t);
+        }
+    }
+
+    /**
+     * 相位解析单源（臂序申报）：①持盘送客（已持盘优先闭环——盘面 orderId 匹配客在场才
+     * 启动，无客 check false 让出滞包 WARN 观测）；②zone 扫待配送台取盘（盘面 orderId
+     * 匹配客在场前置校验——收紧形申报见类注）；全无=null（零动作）。
+     */
+    @Nullable
+    private BlockPos resolveTarget(ServerLevel level, EntityMaid maid) {
+        String carriedOrderId = carriedPlateOrderId(maid);
+        if (carriedOrderId != null) {
+            LivingEntity customer = DeliveryBridge.findCustomerByOrderId(level,
+                    maid.blockPosition(), carriedOrderId, DeliveryBridge.DELIVERY_CUSTOMER_RANGE);
+            if (customer != null) {
+                return customer.blockPosition();
+            }
+            warnThrottled(level, maid, "serve-customer-missing",
+                    "持盘但无匹配顾客（orderId=" + carriedOrderId
+                            + "——盘滞包待客归位/过期处置面，让出做别的差事）");
+            return null;
+        }
+        OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+        if (machine == null) {
+            return null;
+        }
+        return findServingCounter(level, maid, machine.getBlockPos());
+    }
+
+    /**
+     * 待配送台发现：绑店机工作圈扫 TakeoutBox 上方 FoodPlateBlockEntity 盘非空（0.3.12
+     * TaskManager.updateDeliveryCaches 判据直迁）∧盘面 orderId 匹配客在场（前置校验——
+     * 类注收紧形申报），取最近；外卖袋形态（TakeoutBagBlockEntity）不进本面=②线塞站
+     * 分流不 regress。
+     */
+    @Nullable
+    private BlockPos findServingCounter(ServerLevel level, EntityMaid maid, BlockPos center) {
+        BlockPos best = null;
+        double bestDist = Double.MAX_VALUE;
+        for (BlockPos pos : BlockPos.betweenClosed(
+                center.offset(-OtcFaces.WAITER_ZONE_RADIUS, -OtcFaces.WAITER_ZONE_VERTICAL, -OtcFaces.WAITER_ZONE_RADIUS),
+                center.offset(OtcFaces.WAITER_ZONE_RADIUS, OtcFaces.WAITER_ZONE_VERTICAL, OtcFaces.WAITER_ZONE_RADIUS))) {
+            if (!OtcFaces.inWaiterZone(center, pos)) {
+                continue; // 圈谓词（圆判据先于方块读——省角区）
+            }
+            if (!level.isLoaded(pos)) {
+                continue;
+            }
+            if (!(level.getBlockEntity(pos) instanceof TakeoutBoxBlockEntity)) {
+                continue;
+            }
+            if (!(level.getBlockEntity(pos.above()) instanceof FoodPlateBlockEntity plateBe)) {
+                continue;
+            }
+            ItemStack plate = plateBe.getPlateStack();
+            if (plate == null || plate.isEmpty()) {
+                continue;
+            }
+            CompoundTag tag = DataCompat.copy(plate);
+            String orderId = tag != null ? tag.getString("OrderId") : "";
+            if (orderId.isEmpty() || DeliveryBridge.findCustomerByOrderId(level, pos.immutable(),
+                    orderId, DeliveryBridge.DELIVERY_CUSTOMER_RANGE) == null) {
+                continue; // 客不在场不取（滞台盘观测面=serve-customer-missing 族承载）
+            }
+            double d = maid.blockPosition().distSqr(pos);
+            if (d < bestDist) {
+                bestDist = d;
+                best = pos.immutable();
+            }
+        }
+        return best;
+    }
+
+    @Override
+    protected boolean canStillUse(ServerLevel level, EntityMaid maid, long gameTime) {
+        try {
+            BlockPos target = walkTargetOf(maid);
+            return target != null && !isCloseEnough(maid, target);
+        } catch (Throwable t) {
+            logGuard(level, "canStillUse", t);
+            return false; // 降级=本拍不续，行为自然 stop
+        }
+    }
+
+    @Override
+    protected void tick(ServerLevel level, EntityMaid maid, long gameTime) {
+        try {
+            if (gameTime % 10L == 0L) {
+                BlockPos pos = walkTargetOf(maid);
+                if (pos != null) {
+                    MemoryUtil.setIfAbsent(maid, MemoryModuleType.WALK_TARGET,
+                            new WalkTarget(pos, this.movementSpeed, 0));
+                }
+            }
+        } catch (Throwable t) {
+            logGuard(level, "tick", t);
+        }
+    }
+
+    /**
+     * 记忆键配对面（三点=F-9137 锁锚分离纪律，WaiterGreetTask 同构）：写=start 走位三写
+     * +tick setIfAbsent vanilla 键；读=canStillUse/walkTargetOf/stop 到点臂；清=stop 双清；
+     * 锁=入口 VALUE_ABSENT（TARGET_POS）。
+     */
+    @Override
+    protected void stop(ServerLevel level, EntityMaid maid, long gameTime) {
+        try {
+            BlockPos target = walkTargetOf(maid);
+            if (target != null && isCloseEnough(maid, target)) {
+                arrive(level, maid, target);
+            }
+        } catch (Throwable t) {
+            logGuard(level, "stop", t);
+        }
+        maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+        maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
+        maid.setDeltaMovement(Vec3.ZERO);
+    }
+
+    // ============ 单点护栏（Neo 线行为类 T1/R3fix 纪律——WaiterGreetTask 同构；无字段态纯日志）============
+
+    /** 护栏日志（键与文案按消费面分句 R26——face=五覆写名；禁静默吞）。 */
+    private void logGuard(ServerLevel level, String face, Throwable t) {
+        String key = level.dimension().location() + "|behavior|" + UID + "|guard-" + face;
+        if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
+            LOGGER.error("[mrb] WaiterServeTask {} 面异常拦截（行为终止）", face, t);
+        }
+    }
+
+    /**
+     * 到点动作分相（与 resolveTarget 臂同源）：目标台上方有 FoodPlateBlockEntity=取盘臂
+     * （盘面 orderId 竞态复核——零盘 WARN 节流自愈 serve-plate-gone 观测面；取成入包
+     * 满掉脚边 WARN=paper-dropped 同族语义）；否则=送客臂（DeliveryBridge.deliverToCustomer
+     * 单源，false=节流 WARN serve-rejected 盘留包下拍重试）。
+     */
+    private void arrive(ServerLevel level, EntityMaid maid, BlockPos target) {
+        if (level.getBlockEntity(target) instanceof TakeoutBoxBlockEntity
+                && level.getBlockEntity(target.above()) instanceof FoodPlateBlockEntity plateBe) {
+            ItemStack plate = plateBe.getPlateStack();
+            CompoundTag tag = plate != null && !plate.isEmpty() ? DataCompat.copy(plate) : null;
+            String orderId = tag != null ? tag.getString("OrderId") : "";
+            if (plate == null || plate.isEmpty() || orderId.isEmpty()) {
+                warnThrottled(level, maid, "serve-plate-gone",
+                        "到台取盘落空（竞态漂移——他侍者先取/盘面 orderId 缺失，零动作自愈）");
+                return;
+            }
+            IItemHandler inv = maid.getAvailableInv(false);
+            ItemStack remainder = inv == null ? ItemStack.EMPTY
+                    : ItemHandlerHelper.insertItemStacked(inv, plate.copy(), false);
+            if (!remainder.isEmpty()) {
+                warnThrottled(level, maid, "plate-dropped",
+                        "取盘未入包（背包满掉落脚边——待玩家捡拾，本行为不可达该盘）");
+                return;
+            }
+            plateBe.setPlateStack(ItemStack.EMPTY);
+            LOGGER.info("[mrb] 送餐取盘：orderId={} counter={} maid={}", orderId,
+                    target.toShortString(), maid.getUUID());
+            return;
+        }
+        String carriedOrderId = carriedPlateOrderId(maid);
+        if (carriedOrderId == null) {
+            return; // 途中漂移零动作自愈（F-9231 同族——盘被截胡）
+        }
+        if (DeliveryBridge.deliverToCustomer(level, maid, null, target, carriedOrderId)) {
+            maid.swing(InteractionHand.OFF_HAND);
+        } else {
+            warnThrottled(level, maid, "serve-rejected",
+                    "送客交付未成（orderId=" + carriedOrderId + "——盘留包下拍重试，明细见 DeliveryBridge WARN）");
+        }
+    }
+
+    /**
+     * 持盘盘面 orderId 读面（取背包第一张 FOOD_PLATE——fork9 P2 只选绑定盘语义的读侧：
+     * 本行为一次只送一单，多盘滞包=臂①逐单消化，orderId 读首张匹配盘）。
+     */
+    @Nullable
+    private static String carriedPlateOrderId(EntityMaid maid) {
+        IItemHandler inv = maid.getAvailableInv(false);
+        if (inv == null) {
+            return null;
+        }
+        for (int i = 0; i < inv.getSlots(); i++) {
+            ItemStack stack = inv.getStackInSlot(i);
+            if (stack.isEmpty() || !stack.is(cn.breezeth.ordertocook.registry.ModItems.FOOD_PLATE.get())) {
+                continue;
+            }
+            CompoundTag tag = DataCompat.copy(stack);
+            String orderId = tag != null ? tag.getString("OrderId") : "";
+            return orderId.isEmpty() ? null : orderId;
+        }
+        return null;
+    }
+
+    @Nullable
+    private static BlockPos walkTargetOf(EntityMaid maid) {
+        return maid.getBrain().getMemory(ModEntities.WALK_TARGET.get())
+                .<BlockPos>map(PositionTracker::currentBlockPosition)
+                .orElse(null);
+    }
+
+    private boolean isCloseEnough(EntityMaid maid, BlockPos pos) {
+        double distHorizontal = PosUtil.distSqrHorizontal(maid, pos);
+        double distVertical = Math.abs(maid.getY() - pos.getY());
+        return distHorizontal <= this.closeEnoughDistSqr && distVertical <= 4.0D;
+    }
+
+    /**
+     * 行为告警节流闸（F-9044 三句式单源收编+F-8302 键文分离——WaiterGreetTask 同款模板）：
+     * RuntimeState.shouldLog 按 causeKey 节流；键族=「维度|behavior|行为 UID|女仆 UUID|
+     * causeKey」稳定字面量，动点 orderId 只进 detail。
+     */
+    private static void warnThrottled(ServerLevel level, EntityMaid maid, String causeKey,
+            String detail) {
+        String key = level.dimension().location() + "|behavior|" + UID
+                + "|" + maid.getUUID() + "|" + causeKey;
+        if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
+            LOGGER.warn("[mrb] 送餐暂缓：{}（可见告警非静默回落）", detail);
+        }
+    }
+}

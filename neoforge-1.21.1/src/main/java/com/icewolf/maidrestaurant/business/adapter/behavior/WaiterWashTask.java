@@ -5,8 +5,9 @@ import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.google.common.collect.ImmutableMap;
 import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntity;
-import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.DishwashingBridge;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.MrbDishwasherExt;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModAttachments;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.icewolf.maidrestaurant.business.domain.ShopRules;
@@ -34,37 +35,50 @@ import org.slf4j.LoggerFactory;
 
 /**
  * 侍者·洗碗（fork 新增线，wiki :519「洗碗线（背包脏盘≥下限→塞洗碗机→机洗等待→取净盘
- * →归餐盘架）」——0.3 双行为结构之洗碗侧 V5 形态；WP12 主题②洗碗链新写，Neo 基准线）。
+ * →归餐盘架）」——0.3 双行为结构之洗碗侧 V5 形态；WP12 主题②洗碗链新写，Neo 基准线；
+ * T-F9266 七阶段驻留化改版 2026-12-03，用户拍板对齐 0.3.12 V2DishwashingBehavior）。
  *
  * <p>五段承载（对照 wiki :519 逐段）：①触发=背包脏盘≥洗碗下限阈值（D-2/F-9262——打单机
  * 附件 {@link ShopRules} 现值，无板缺省臂同值）
  * ②塞洗碗机=DishwasherBlockEntityMixin fork 口投料（BE 五段机内部自驱——机洗段 OTC
  * 原生自动化 DIRTY_IN 30t→WASHING 40/80t→CLEAR_OUT 24t，fork 零介入零轮询等待）
- * ③取净盘=fork 口取料（canTakeCleanPlates=state==5∧有盘判定天然承载「机洗等待」）
+ * ③取净盘=原生 takeCleanPlates(FakePlayer) 通道（T-F9266 改版——{@link DishwashingBridge}
+ * 直迁 0.3.12 takeCleanPlatesFromDishwasher，mrb$takeCleanPlatesTo 容量内取镜像退役=
+ * 修法单源回归原生：全取+溢出掉地 WARN+FakePlayer 背包全量转移）
  * ④归餐盘架=缺额餐盘架两遍法放入（T7/F-9248 收口=WaiterRestockTask 放盘段单源直引）。
- * 相位=resolveTarget 单源自观察分相（无实例状态，跨女仆共享安全——同 WaiterRestockTask
- * 口径）：持净盘→走缺额餐盘架归架；机内净盘可取且可执行（T3/F-9244 谓词收紧=背包能收
- * ≥1 净盘〔simulate 探针〕——F-9251 收口：缺额架析取支删除，零动作环消失）→走机取净盘
- * （腾机优先于投料——堵机自解镜像 0.3 fork10⑤「先取净盘腾位再回插」语义，V5 无任务上下文=下一拍
- * check 天然续走投料臂）；脏盘≥阈值→走机投料。0.3 TaskManager 断点续做/认领放行面
- * 不迁移（V5 行为任务打断=stop，下一拍 check 相位机天然重启——认领制已退役零对应面）。</p>
+ * 相位=resolveTarget 单源自观察分相保持（持净盘→归架；机 ready∧包能收→走机取净盘
+ * 腾机优先于投料；脏盘≥阈值→走机投料）。</p>
+ *
+ * <p>七阶段驻留化（T-F9266 核心——0.3.12 V2DishwashingBehavior case4「等洗好」显式
+ * 驻留阶段对齐）：投完不 stop 转「等洗好」驻留相（tick 每 10t 轮询 canTakeCleanPlates，
+ * state==5 当场取——动作与结果绑同一段驻留，消「投完即 stop 脑外空闲+READY 后一臂式
+ * 单点触发」黑窗）；等待超时 1200t/移动超时 200t=0.3.12 TaskSafetyConfig 同值双超时形态；
+ * 驻留相退出臂=BE 消失/机回 IDLE（canInsertDirtyPlates true=洗完被取空或被抢投——相位机
+ * 下拍自愈，零 WARN 正常竞态）/等待超时（WARN 必响观测粘滞）。载体=行为 duration 放宽
+ * 60→1200（vanilla Behavior timedOut 硬顶须容纳驻留段——其余相位 canStillUse false 自然
+ * 早退，退出时序不变）+per-maid persistentData 阶段锚（mrb_wash_phase_since——
+ * getPersistentData=NeoForge 21.1.251 Entity patch 实证〔V5.0定稿批方案.md:151 BlockEntity
+ * patch 同族〕；start 写/投完重写/驻留终结与 stop 恒清=配对纪律；实例无字段态保持=跨女仆
+ * 共享安全不变）。</p>
  *
  * <p>阈值=D-2/F-9262 打单机附件现值（排班表 GUI 阈值行编辑视图=同批落位；无板缺省
  * {@link ShopRules#DEFAULT_MIN_PLATES_TO_WASH}=forge GameplayConfig :43 同源）。
  * 发现面=绑店机工作圈扫（F-9221 zone 单源——{@link OtcFaces#inWaiterZone} 圈谓词，
  * prepZone+storageZone 双区扫借用的单源替换；区外洗碗机不发现）。排班闸=SCHED_AUTO_WASH
  * 「洗碗」（数据面 WP10 已恢复默认开；D-5 显式配对门=机缺位→false，参照 forge
- * WaiterWashTask :108-110 形态——供链传导防御面）。</p>
+ * WaiterWashTask :108-110 形态——供链传导防御面）。观测面三响（F-9266）=取零（判 READY
+ * 进场实取 0=竞态漂移，三诊断 BE 状态反推/storedPlates/背包余量）+溢出（桥内 popResource
+ * WARN 直迁）+超时（等待 1200t/移动 200t 双面）。</p>
  *
- * <p>投取动作={@link MrbDishwasherExt} 接口 cast（DishwasherBlockEntityMixin fork 口
- * ——interface 注入通道：BE 宿主实例即接口实现，调用点 instanceof pattern 编译期
- * 合法面）；归架段=WaiterRestockTask 放盘段单源直引（T7/F-9248 收口——两遍法 F-9141/
+ * <p>投取动作=投料 {@link MrbDishwasherExt} 接口 cast（mixin fork 口——T-F9266 后余投料
+ * 口单法）；归架段=WaiterRestockTask 放盘段单源直引（T7/F-9248 收口——两遍法 F-9141/
  * F-9149 补偿/T9 compensated 判读语义在 Restock 侧 static 逐行保形承载，键族 taskUid
- * 参数化仍归本类 UID；本类原 WASHER_MAX_PLATES 死件删除=真实上限在 mixin MRB$MAX_PLATES
- * 同值实证）。锁键=TARGET_POS VALUE_ABSENT（Neo 1.21.1 家规）；五覆写 catch(Throwable)
- * +logGuard 护栏；warnThrottled F-8302 键文分离。实例无状态（跨女仆共享安全）。多女仆
- * 并发投同一机=后到者 canInsertDirtyPlates false（state!=0）零动作自愈——BE 状态机天然
- * 互斥，零 fork 侧锁需求。</p>
+ * 参数化仍归本类 UID）。锁键=TARGET_POS VALUE_ABSENT（Neo 1.21.1 家规）；五覆写
+ * catch(Throwable)+logGuard 护栏；warnThrottled F-8302 键文分离。驻留相与脑优先级：
+ * TARGET_POS 空闸下上游同键行为可 start（vanilla 同 bucket 互斥 stop 本行为）——让位序=
+ * vanilla 行为系统天然语义（判断书定），让位后相位机下拍重启自愈（机 ready 臂②重新命中）。
+ * 多女仆并发投同一机=后到者 canInsertDirtyPlates false（state!=0）零动作自愈——BE 状态机
+ * 天然互斥，零 fork 侧锁需求。</p>
  */
 public class WaiterWashTask extends MaidCheckRateTask {
 
@@ -77,9 +91,21 @@ public class WaiterWashTask extends MaidCheckRateTask {
     private final float movementSpeed;
     private final double closeEnoughDistSqr;
 
+    /**
+     * 驻留等待超时（0.3.12 TaskSafetyConfig 等待超时 1200t 同值——机洗全程 ≤134t
+     * 反编译 :44-48（DIRTY_IN 30+WASHING 40/80+CLEAR_OUT 24），9 倍余量）。
+     */
+    private static final long DISHWASH_WAIT_TIMEOUT_TICKS = 1200L;
+    /** 走位移动超时（0.3.12 TaskSafetyConfig.moveTimeoutTicks 200t 同值）。 */
+    private static final long DISHWASH_MOVE_TIMEOUT_TICKS = 200L;
+    /** 洗碗阶段锚键（per-maid persistentData——走位/驻留共用起点；stop 恒清=配对纪律）。 */
+    private static final String MRB_WASH_PHASE_SINCE = "mrb_wash_phase_since";
+
     public WaiterWashTask(int maxInterval, float movementSpeed, double closeEnoughDist) {
+        // duration 60→1200（T-F9266 驻留化载体——vanilla Behavior timedOut 硬顶须容纳
+        // 驻留等待段上限；走位/归架相位 canStillUse false 自然早退，退出时序不变）
         super(ImmutableMap.of(ModEntities.TARGET_POS.get(), MemoryStatus.VALUE_ABSENT),
-                maxInterval, 60);
+                maxInterval, 1200);
         this.movementSpeed = movementSpeed;
         this.closeEnoughDistSqr = closeEnoughDist * closeEnoughDist;
     }
@@ -118,8 +144,11 @@ public class WaiterWashTask extends MaidCheckRateTask {
             if (target == null) {
                 return;
             }
+            // 阶段锚写入（F-9266——走位移动超时 200t 与驻留等待超时 1200t 共用起点；
+            // per-maid persistentData 载体见类注）
+            maid.getPersistentData().putLong(MRB_WASH_PHASE_SINCE, gameTime);
             if (isCloseEnough(maid, target)) {
-                arrive(level, maid, target);
+                arrive(level, maid, target, gameTime);
             } else {
                 MemoryUtil.setWalkAndLookTargetMemories(maid, target, target,
                         this.movementSpeed, 0);
@@ -197,22 +226,84 @@ public class WaiterWashTask extends MaidCheckRateTask {
     protected boolean canStillUse(ServerLevel level, EntityMaid maid, long gameTime) {
         try {
             BlockPos target = walkTargetOf(maid);
-            return target != null && !isCloseEnough(maid, target);
+            if (target == null) {
+                return false;
+            }
+            if (!isCloseEnough(maid, target)) {
+                // 走位中：移动超时 200t（0.3.12 TaskSafetyConfig.moveTimeoutTicks 形态对齐——超时必响观测）
+                if (gameTime - phaseSinceOf(maid) > DISHWASH_MOVE_TIMEOUT_TICKS) {
+                    warnThrottled(level, maid, "move-timeout",
+                            "洗碗走位超时（200t 未到机/架位——行为退出下拍重探自愈）");
+                    return false;
+                }
+                return true;
+            }
+            return dwellContinue(level, maid, target, gameTime);
         } catch (Throwable t) {
             logGuard(level, "canStillUse", t);
             return false; // 降级=本拍不续，行为自然 stop
         }
     }
 
+    /**
+     * 驻留相续行判据（F-9266 七阶段驻留化——对齐 0.3.12 V2DishwashingBehavior case4
+     * 「等洗好」显式驻留阶段，TaskSafetyConfig 等待超时 1200t 形态）：到点洗碗机位驻留
+     * 等待机洗完成。退出臂=BE 消失（false 静默——方块级异动非错误）、机回 IDLE
+     * （canInsertDirtyPlates true=洗完被取空/被他人抢投——相位机下拍自愈，零 WARN 正常
+     * 竞态）、等待超时 1200t（WARN 必响——观测面三响之一，附 BE 状态反推诊断）；续行=
+     * else（BE state 1..4 推进段粘滞等待，tick 轮询当场取承接 ready 面）。归架目标
+     * （非洗碗机 BE）=false 一臂式到点动作（stop 臂承载）不驻留。
+     */
+    private boolean dwellContinue(ServerLevel level, EntityMaid maid, BlockPos target,
+            long gameTime) {
+        if (!(level.getBlockEntity(target) instanceof DishwasherBlockEntity dw)) {
+            return false;
+        }
+        if (dw.canInsertDirtyPlates()) {
+            return false; // 机回 IDLE=竞态自愈面（见方法注——零 WARN 正常竞态）
+        }
+        if (gameTime - phaseSinceOf(maid) > DISHWASH_WAIT_TIMEOUT_TICKS) {
+            warnThrottled(level, maid, "wait-timeout",
+                    "洗碗驻留等洗超时（1200t 机未达 CLEAR_READY——BE state=" + washStateOf(dw)
+                            + " storedPlates=" + dw.getStoredPlates() + "，退出观测粘滞）");
+            return false;
+        }
+        return true;
+    }
+
+    /** BE 洗碗机状态三态反推诊断面（state private 无 getter——canTake/canInsert 谓词反推，getStoredPlates :91 public）。 */
+    private static String washStateOf(DishwasherBlockEntity dw) {
+        if (dw.canTakeCleanPlates()) {
+            return "5(CLEAR_READY)";
+        }
+        return dw.canInsertDirtyPlates() ? "0(IDLE)" : "1-4(推进段)";
+    }
+
+    /** 阶段锚读面（缺=0 起点重置——重启/载体丢失优雅降级，超时判据从 0 起算下拍自愈）。 */
+    private static long phaseSinceOf(EntityMaid maid) {
+        return maid.getPersistentData().getLong(MRB_WASH_PHASE_SINCE);
+    }
+
     @Override
     protected void tick(ServerLevel level, EntityMaid maid, long gameTime) {
         try {
-            if (gameTime % 10L == 0L) {
-                BlockPos pos = walkTargetOf(maid);
-                if (pos != null) {
+            BlockPos target = walkTargetOf(maid);
+            if (target == null) {
+                return;
+            }
+            if (!isCloseEnough(maid, target)) {
+                // 走位中每 10t 续写（vanilla 键 setIfAbsent——原逻辑保形）
+                if (gameTime % 10L == 0L) {
                     MemoryUtil.setIfAbsent(maid, MemoryModuleType.WALK_TARGET,
-                            new WalkTarget(pos, this.movementSpeed, 0));
+                            new WalkTarget(target, this.movementSpeed, 0));
                 }
+                return;
+            }
+            // 驻留相轮询（F-9266——state==5 当场取，动作与结果绑同一段驻留；10t 粒度
+            // 远小于机洗全程 134t 上限）
+            if (level.getBlockEntity(target) instanceof DishwasherBlockEntity dw
+                    && dw.canTakeCleanPlates()) {
+                takeAndReport(level, maid, target);
             }
         } catch (Throwable t) {
             logGuard(level, "tick", t);
@@ -229,11 +320,12 @@ public class WaiterWashTask extends MaidCheckRateTask {
         try {
             BlockPos target = walkTargetOf(maid);
             if (target != null && isCloseEnough(maid, target)) {
-                arrive(level, maid, target);
+                arrive(level, maid, target, gameTime);
             }
         } catch (Throwable t) {
             logGuard(level, "stop", t);
         }
+        maid.getPersistentData().remove(MRB_WASH_PHASE_SINCE); // 阶段锚与注销成对清（F-9266 配对纪律）
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
         maid.setDeltaMovement(Vec3.ZERO);
@@ -252,24 +344,58 @@ public class WaiterWashTask extends MaidCheckRateTask {
     /**
      * 到点动作分相（与 resolveTarget 臂谓词同源——按机状态分相防「取净目标走成投料臂」
      * 相位漂移：canTakeCleanPlates 优先=腾机自解镜像 0.3 case3 先取净腾位语义）；洗碗机
-     * 面动作=mixin fork 口（MrbDishwasherExt 接口 cast）；餐盘架面=放净盘两遍法
-     * （WaiterRestockTask.putCleanPlateToShelf 单源直引 T7/F-9248）。
-     * fork 口 false/0=途中漂移零动作自愈（F-9231 同族——机被玩家先投/背包被截胡）。
+     * 取盘面=原生通道（{@link DishwashingBridge}——T-F9266 mrb$takeCleanPlatesTo 镜像
+     * 退役改形）；投料面=mixin fork 口（{@link MrbDishwasherExt} 接口 cast，T-F9266 后余
+     * 投料口单法）；餐盘架面=放净盘两遍法（WaiterRestockTask.putCleanPlateToShelf 单源
+     * 直引 T7/F-9248）。投料成功=转「等洗好」驻留相（锚重写=等待起点）。
      */
-    private void arrive(ServerLevel level, EntityMaid maid, BlockPos target) {
+    private void arrive(ServerLevel level, EntityMaid maid, BlockPos target, long gameTime) {
         Object be = level.getBlockEntity(target);
+        // Object 收面先行接口判（编译期 DishwasherBlockEntity 与 mixin 注入接口静态无关联，
+        // 原 arrive 同款形态）——cast=mixin 宿主结构自证（MrbDishwasherExt 唯一实现=
+        // DishwasherBlockEntityMixin @Mixin(DishwasherBlockEntity.class)）
         if (be instanceof MrbDishwasherExt ext) {
+            DishwasherBlockEntity dw = (DishwasherBlockEntity) be;
+            if (dw.canTakeCleanPlates()) {
+                takeAndReport(level, maid, target);
+                return;
+            }
             IItemHandler inv = maid.getAvailableInv(false);
-            if (ext.mrb$takeCleanPlatesTo(inv) > 0) {
-                maid.swing(InteractionHand.OFF_HAND);
-                LOGGER.info("[mrb] 洗碗取净盘：washer={} maid={}", target.toShortString(), maid.getUUID());
-            } else if (countDirtyPlate(maid) > 0 && ext.mrb$insertDirtyPlatesFrom(inv)) {
+            if (countDirtyPlate(maid) > 0 && ext.mrb$insertDirtyPlatesFrom(inv)) {
                 maid.swing(InteractionHand.OFF_HAND);
                 LOGGER.info("[mrb] 洗碗投脏盘：washer={} maid={}", target.toShortString(), maid.getUUID());
+                // 投完转「等洗好」驻留相（F-9266 七阶段驻留化核心——动作与结果绑同一段驻留，
+                // 消「投完即 stop 脑外空闲」黑窗；锚重写=等待起点对齐 0.3.12 case4 stageSince）
+                maid.getPersistentData().putLong(MRB_WASH_PHASE_SINCE, gameTime);
             }
             return;
         }
         WaiterRestockTask.putCleanPlateToShelf(level, maid, target, UID, "洗碗放盘");
+    }
+
+    /**
+     * 取盘动作+取零必响（F-9266 观测面三响之一）：桥返回实取数，取零=已判 canTake 进场的
+     * 竞态漂移信号——三诊断（BE 状态反推+storedPlates+背包余量探针）节流 WARN 禁静默；
+     * 取成=清驻留锚+清 walkTarget 双键（行为下拍干净终结，stop 臂零动作）。
+     */
+    private void takeAndReport(ServerLevel level, EntityMaid maid, BlockPos dwPos) {
+        int taken = DishwashingBridge.takeCleanPlatesFromDishwasher(level, maid, dwPos);
+        if (taken > 0) {
+            maid.swing(InteractionHand.OFF_HAND);
+            LOGGER.info("[mrb] 洗碗取净盘：taken={} washer={} maid={}", taken,
+                    dwPos.toShortString(), maid.getUUID());
+            maid.getPersistentData().remove(MRB_WASH_PHASE_SINCE);
+            maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
+            maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
+        } else {
+            Object beNow = level.getBlockEntity(dwPos);
+            String stateDiag = beNow instanceof DishwasherBlockEntity dwNow
+                    ? washStateOf(dwNow) + " storedPlates=" + dwNow.getStoredPlates()
+                    : "BE缺位";
+            warnThrottled(level, maid, "take-zero",
+                    "判 READY 进场但取 0（竞态漂移信号——BE state=" + stateDiag
+                            + "，背包可收净盘=" + canReceiveCleanPlate(maid) + "）");
+        }
     }
 
     /**

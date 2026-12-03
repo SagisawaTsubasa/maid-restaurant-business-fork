@@ -8,6 +8,7 @@ import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterPackTask;
 import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterWashTask;
 import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterPlateTask;
 import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterRestockTask;
+import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterServeTask;
 import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.maid.task.TaskWaiter;
@@ -79,13 +80,16 @@ public abstract class TaskWaiterMixin {
                 tasks.add(Pair.of(5, new WaiterGreetTask(60, 0.4F, 2.5)));
                 tasks.add(Pair.of(5, new WaiterCollectTask(60, 0.4F, 2.5)));
                 tasks.add(Pair.of(5, new WaiterWashTask(60, 0.4F, 2.5)));
+                // T-F9267b 送餐线重建（真机 debug 修复批 2026-12-03）：堂食 FOOD_PLATE
+                // 待配送台扫→取盘→orderId 匹配顾客送桌——装盘 FOOD_PLATE 零消费者缺口闭合
+                tasks.add(Pair.of(5, new WaiterServeTask(60, 0.4F, 2.5)));
                 // T8/F-9249 自证后置：置闩+INFO 移到 add 全成后（修前先置闩先 INFO 后 add
                 // ——add 抛异常/tasks==null 时日志已宣称成功且闩已置=假绿自证；失败不置闩
                 // 下一拍重新自证，catch 臂节流 ERROR 覆盖语义）；INFO 补 tasks.size() 实数
                 if (!MRB$FIRST_SHOT) {
                     MRB$FIRST_SHOT = true;
                     if (GlobalConfig.verboseLog()) {
-                        MRB$LOGGER.info("[mrb] [verbose] TaskWaiterMixin 注入体首拍自证（server mixin apply 真机可证面——WP12 日志清单）：greet+collect+wash+pack+plate+restock+dispose 差事已追加 tasks={}", tasks.size());
+                        MRB$LOGGER.info("[mrb] [verbose] TaskWaiterMixin 注入体首拍自证（server mixin apply 真机可证面——WP12 日志清单）：greet+collect+wash+pack+plate+restock+dispose+serve 差事已追加 tasks={}", tasks.size());
                     }
                 }
             }

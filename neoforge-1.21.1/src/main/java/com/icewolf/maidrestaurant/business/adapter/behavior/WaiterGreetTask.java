@@ -362,14 +362,17 @@ public class WaiterGreetTask extends MaidCheckRateTask {
      * 待接待客发现：最近配对机 24 格圈 AABB 扫（GREET_SCAN_RADIUS/GREET_SCAN_VERTICAL=
      * OTC findEmptyChair :226/:228-229 实证同值），谓词=GreetBridge.awaitingGreet
      * （otc_walkin∧非 interacted）∧店归属过滤（T5/F-9246——{@link GreetBridge#machinePosOf}
-     * 须等于本店配对机位；缺/坏标签客落选=保守正确），取最近；无配对机=纯前置店返 null
-     * （常态零 WARN）。
+     * 须等于本店配对机位；缺/坏标签客落选=保守正确）∧跨女仆认领过滤（F-9265——
+     * {@link GreetBridge#claimedByOtherMaid} 他女仆有效认领客不接，真机齐走病灶根治），
+     * 取最近；命中即认领（{@link GreetBridge#claimCustomer} 发现即认领——幂等续认领刷新
+     * TTL，check/start 两调用点经本方法单点收口）；无配对机=纯前置店返 null（常态零 WARN）。
      */
     @Nullable
     private LivingEntity findCustomer(ServerLevel level, EntityMaid maid,
             OrderMachineBlockEntity machine) {
         BlockPos center = machine.getBlockPos();
         AABB box = new AABB(center).inflate(GREET_SCAN_RADIUS, GREET_SCAN_VERTICAL, GREET_SCAN_RADIUS);
+        long now = level.getGameTime();
         LivingEntity best = null;
         double bestDist = Double.MAX_VALUE;
         for (LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class, box,
@@ -377,11 +380,17 @@ public class WaiterGreetTask extends MaidCheckRateTask {
             if (!center.equals(GreetBridge.machinePosOf(entity))) {
                 continue; // T5/F-9246 店归属过滤——非本店客不接
             }
+            if (GreetBridge.claimedByOtherMaid(entity, maid.getUUID(), now)) {
+                continue; // F-9265 跨女仆认领——他女仆有效认领客不接（防复数侍者齐走）
+            }
             double d = maid.blockPosition().distSqr(entity.blockPosition());
             if (d < bestDist) {
                 bestDist = d;
                 best = entity;
             }
+        }
+        if (best != null) {
+            GreetBridge.claimCustomer(best, maid, now); // F-9265 发现即认领（幂等续认领）
         }
         return best;
     }
