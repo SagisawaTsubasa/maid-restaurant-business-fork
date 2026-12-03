@@ -88,7 +88,7 @@ import org.slf4j.LoggerFactory;
  * MaidCheckRateTask(Map,int,int) 构造器+abstract getUID（javap）；ChefScheduler.getPrepZone/
  * getStorageZone（javap）；AbstractZone implements Iterable&lt;BlockPos&gt;（javap）；
  * PosUtil.distSqrHorizontal(EntityMaid,BlockPos)（javap）；TrashCanBlockEntity.putItem
- * （反射经 {@link TrashCanBridge}，kaleido 1.6.0-neo javap）；过期判据=
+ * （反射经 {@link TrashCanBridge}，kaleido 1.6.0-neo javap=历史实证，当前接线 1.7.0）；过期判据=
  * {@link OrderTranslator#isOtcPaperExpired(ItemStack, long)} 栈面版（R18 单源+F-8295
  * 类型闸两级=OTC 订单纸四源识别——带 ExpiryTick 非纸物〔铃单外卖袋〕不入处置链）。
  * 实例无状态（跨女仆共享安全）。

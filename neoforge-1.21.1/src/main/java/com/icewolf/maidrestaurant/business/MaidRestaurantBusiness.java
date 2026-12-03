@@ -19,7 +19,7 @@ import org.slf4j.Logger;
  * 女仆餐厅：营业中——V5.0 桥梁（注入形态）入口（组合根）。
  *
  * <p>V5.0 定位=OTC 餐厅 × 女仆餐厅的桥梁：让女仆经营带 OTC 设备的餐厅。
- * 形态=注入（2026-11-26 终裁；WP9 0.5.3 适配）：前置 maid_restaurant 0.5.3 / OTC 1.3.6 / TLM 均为
+ * 形态=注入（2026-11-26 终裁；WP9 0.5.3 适配）：前置 maid_restaurant 0.5.5 / OTC 1.3.6 / TLM 均为
  * 运行时依赖（独立 jar，不在本 jar），本模组=独立模组，通过前置公开 API + mixin
  * 注入扩展前置能力（分层=结构树 v3：门面 presentation / 跑腿 adapter / 账房 domain）。
  * 本类只做开机总装（零业务逻辑），组合根序=注册五件→开 OTC 总闸→挂账本入口（WP3）
@@ -65,7 +65,7 @@ public final class MaidRestaurantBusiness {
         // V5 WP3：账本流水粒度开关装配（domain 禁依赖 adapter——供给器注入面，V4.1 主类
         // 装配形态直迁；判据⑦粒度开关自检依赖此接线）
         ShopLedger.installFlowDetail(() -> GlobalConfig.EARNINGS_FLOW_DETAIL.get());
-        LOGGER.info("[mrb] V5 bridge entry loaded (injection form: maid_restaurant 0.5.3 / OTC 1.3.6 / TLM as runtime deps)");
+        LOGGER.info("[mrb] V5 bridge entry loaded (injection form: maid_restaurant 0.5.5 / OTC 1.3.6 / TLM as runtime deps)");
     }
 
     /** V5 WP7：挂单夹只读 view handler capability 供给（ICapabilityProvider 双参函数形）。 */

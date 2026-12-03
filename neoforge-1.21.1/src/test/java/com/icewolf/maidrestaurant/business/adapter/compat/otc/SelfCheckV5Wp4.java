@@ -148,13 +148,14 @@ import net.minecraft.core.Direction;
  * JUDGE（复合卡判据行恰 1——M-R1b &gt;1 改 &gt;2 即红）/钉055-CARD-ZONESET（卡建 zone 落卡
  * 写行恰 3=复合+子卡+单卡构造点同文——M-R1c 删/注释化建卡写行即红）/钉055-WAITER-FIRST
  * （licenseZone 侍者优先臂行恰 1——M-R1d 删臂/注释化即红）/钉055-APPLY-EVIDENCE（Router
- * 强制类加载行 countCodeOccurrences 恰 1+「补货卡接线」装配串在场——M-R1f 注释化 forName 行
- * 即红/M-R1g 目标串改字即红，[1] apply 证据线码面锚）。变异账面=M-R1a..d/f/g（判断书账面
+ * 强制类加载行 countCodeOccurrences 恰 1+reportSelfCheck 装配行整行锚——M-R1f 注释化
+ * forName 行即红/M-R1g 目标串改字即红，[1] apply 证据线码面锚）。变异账面=M-R1a..d/f/g
+ * （R2-fix 增补=M-R2fix-a 删装配行/M-R2fix-b 第二参改写即红，涉变重跑 M-R1f/M-R1g；判断书账面
  * 「M-R1e 归 Wp4 段」按物理落点订正归 Wp5 段）。锚现值=修后码面实取（「以实取订正窗口」
  * 条款）。宣称面（R21①）=源文本在位性钉+apply 证据代码在位钉；行为语义=runServer 证据行/
  * 真机面残余防线照旧（process 被真卡触达不在钉面）。R1-fix runServer 实证降级注记
  * （2026-12-04）：router 合并方法反射扫描腿撤除（ModLauncher 下对 getDeclaredMethods 不可见
- * =误红实证，本钉零锚该行），钉055-APPLY-EVIDENCE 锚零随动（forName 单行+装配串两锚不涉
+ * =误红实证，本钉零锚该行），钉055-APPLY-EVIDENCE 锚零随动（forName 单行+装配行两锚不涉
  * 撤除行）——apply 证据=强制类加载成因+Mixing 行 14/14 日志面双锚。</p>
  *
  * <p>用法：gradlew selfCheckV5Wp4；args[0]=src/main/java 根（红拍副本树传副本根，缺参=
@@ -293,7 +294,7 @@ public final class SelfCheckV5Wp4 {
         pinLedgerReadFaces(srcRoot);
 
         RESIDUALS.add("mixin 生产 apply 残余面（A-2 补货卡件已移入已证面=ServerStarted 证据线"
-                + "强制加载+合并方法断言，钉055-APPLY-EVIDENCE 码面锚+runServer 14/14 日志面）/GUI 放拿换三动作+creative（施工定⑫）/捕获①③动作点（WP6/WP7）/"
+                + "强制类加载，钉055-APPLY-EVIDENCE 码面锚+runServer Mixing 行 14/14 日志面双锚；合并方法反射腿已撤=类注降级注记口径）/GUI 放拿换三动作+creative（施工定⑫）/捕获①③动作点（WP6/WP7）/"
                 + "配方树真世界配方面/预制巡检端到端/撤纸真机时序/让位行为面与毒纸注入（需 BE 与宿主）/"
                 + "readSpec 错型行为面（ItemStack 载荷需 FML 上下文——Bootstrap/裸 Item 双拍实证 headless 不可构造，R3-fix T7 源钉+M23 截断路径红证代偿）/"
                 + "zone/归属界 24 圈（OTC CHAIR_SCAN_RADIUS）真机校准：headless 不可静态证——"
@@ -553,7 +554,7 @@ public final class SelfCheckV5Wp4 {
      * 判断书-R1-fix（v5-inject-055 修复轮）055 核心新面五钉（[4] 五全绿变异面收口+[1]
      * apply 证据线码面锚——锚现值=修后码面实取「以实取订正窗口」条款）：钉055-DESCRIPTOR/
      * 钉055-COMPOSITE-JUDGE/钉055-CARD-ZONESET/钉055-WAITER-FIRST/钉055-APPLY-EVIDENCE，
-     * 变异账面=M-R1a..d/M-R1f/M-R1g（红拍副本制记录见类注增补段）。宣称面（R21①）=
+     * 变异账面=M-R1a..d/M-R1f/M-R1g+M-R2fix-a/b（红拍副本制记录见类注增补段）。宣称面（R21①）=
      * 源文本在位性钉+apply 证据代码在位钉；行为语义=runServer 证据行/真机面残余照旧。
      */
     private static void pin055InjectFace(Path srcRoot) throws IOException {
@@ -578,10 +579,10 @@ public final class SelfCheckV5Wp4 {
                 countLines(cards, "ZoneStorage.set(stack, ZoneSlot.AREA, zone);") == 3);
         check("钉055-WAITER-FIRST licenseZone 侍者优先臂失守（[4] 变异③——侍者优先臂删/注释化即红）",
                 countLines(dispose, "AbstractZone zone = waiter.isEmpty() ? null : ZoneStorage.get(waiter, slot);") == 1);
-        check("钉055-APPLY-EVIDENCE 补货卡接线 apply 证据线失守（[1]——强制类加载行恰 1+「补货卡接线」装配串在场，注释化/删行/目标串改字即红）",
+        check("钉055-APPLY-EVIDENCE 补货卡接线 apply 证据线失守（[1]——强制类加载行恰 1+reportSelfCheck 装配行整行在场，删/注释化装配行、注释化 forName、目标串改字、第二参改写即红）",
                 countCodeOccurrences(router,
                         "Class.forName(\"com.mastermarisa.maid_restaurant.core.order.RestockOrderProcessor\")") == 1
-                        && router.contains("补货卡接线"));
+                        && hasExactLine(router, "reportSelfCheck(\"补货卡接线\", LedgerEventRouter::restockMixinEvidence);"));
     }
 
     private static void pinTranslator(Path srcRoot) throws IOException {

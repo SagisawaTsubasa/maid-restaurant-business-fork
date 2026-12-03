@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory;
  * 失败要响：类探测失败=一次性 WARN+整链禁用（禁静默装回收——废纸维持现状可见）。
  *
  * <p>API 实证：TrashCanBlockEntity.putItem(ItemStack) public void——本仓 libs/森罗 jar
- * （kaleidoscopecookery-1.6.0-neoforge+mc1.21.1，build.gradle 实际接线版）javap 实证
+ * （kaleidoscopecookery-1.7.0-neoforge+mc1.21.1 为 build.gradle 当前接线版；1.6.0 javap=历史实证）javap 实证
  * （归档 WP4-prime/javap/kaleido160-neo.txt）；类名与 1.5.1-forge 完全同名同签名
  * （未混淆类名常量直查=跨版本稳定面）。putItem 语义=满槽溢出部分由森罗直接销毁
  * （V4.1 fork8.1 实证），不回弹不失败。R10 对拍差异登记：反射探针双线同构
