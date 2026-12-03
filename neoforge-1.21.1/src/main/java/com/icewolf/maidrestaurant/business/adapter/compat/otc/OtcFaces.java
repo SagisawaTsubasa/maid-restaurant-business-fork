@@ -201,26 +201,29 @@ public final class OtcFaces {
      * 语义【施工定】未落，本裁决=同维在册机中「左右翼紧邻（wingCoreOf 锁定优先）且核心
      * 已配对（isLockedPairing 锁定判据——WP9-fix T-A）」者取欧氏最近，平局取小 posLong；
      * 配对职每 20t 翻新配对态，未配对店不入账=全桥总开关语义）。归属界（F-8209，
-     * V4.1 迁移丢半径补回；D-13 2026-12-03 拍板 zone 24 圈=OTC CHAIR_SCAN_RADIUS，
-     * 原 16 格卫生界退役=zone 归属取代）：界内取最近，超界=无归属返回 null；BE 取回
-     * 失败=陈旧自报就地删（tick 心跳回填自愈）。isLoaded 纯查询闸（F-7977）。两参版=
-     * zone 界默认（单行委托三参重载——DisposeOrder/ChefTakeOrder/OrderTranslator 兜底
-     * /LedgerEventRouter 四既有消费者；行为发现面=WaiterCollectTask 传发现圈派生平方）。
+     * V4.1 迁移丢半径补回；D-13 2026-12-03 拍板 zone 归属=圆柱域——水平 24 圈
+     * OTC CHAIR_SCAN_RADIUS+垂直 ±8 SCAN_VERTICAL，原 16 格卫生界退役=zone 归属取代；
+     * R1-fix T3 归属域与 inWaiterZone 圆柱量纲统一）：域内取最近（最近=水平最近），
+     * 超界=无归属返回 null；BE 取回失败=陈旧自报就地删（tick 心跳回填自愈）。isLoaded
+     * 纯查询闸（F-7977）。两参版=zone 圆柱界默认（单行委托四参重载 24/8——
+     * DisposeOrder/ChefTakeOrder/OrderTranslator 兜底/LedgerEventRouter 四既有消费者；
+     * 行为发现面=WaiterCollectTask 传发现盒双轴派生）。
      */
     @Nullable
     public static OrderMachineBlockEntity nearestPairedMachine(ServerLevel level, BlockPos pos) {
-        return nearestPairedMachine(level, pos, WAITER_ZONE_RADIUS_SQR);
+        return nearestPairedMachine(level, pos, WAITER_ZONE_RADIUS_SQR, WAITER_ZONE_VERTICAL);
     }
 
     /**
-     * 位置→最近配对店机·半径参数化（判断书-R1 T1——发现/归属双半径失配消解）：行为发现面
-     * （WaiterCollectTask.findDirtyPlate）传 COLLECT_SCAN_RADIUS 派生平方——归属半径从
-     * 发现圈常量派生=二者结构性锁定（R18 禁复制字面量），「升圈只改发现常量被 16 格归属
-     * 判据原路截回」的失配不可再发。其余语义与两参版一致（锁定判据/陈旧自报删/平局取小
-     * posLong/isLoaded 纯查询闸）。
+     * 位置→最近配对店机·归属域参数化（判断书-R1 T1→R1-fix T3 升级）：行为发现面
+     * （WaiterCollectTask.findDirtyPlate）传 COLLECT_SCAN_RADIUS/COLLECT_SCAN_VERTICAL
+     * 双轴派生——水平+垂直双参数=发现域同构锁定（四参签名漏轴=编译错，语义承接
+     * 判断书-R1 T1 派生锁定+判断书-R2 T2 补轴；R18 禁复制字面量），「升圈只改发现
+     * 常量被旧归属界原路截回」的失配不可再发。其余语义与两参版一致（锁定判据/陈旧
+     * 自报删/平局取小 posLong/isLoaded 纯查询闸）。
      */
     @Nullable
-    public static OrderMachineBlockEntity nearestPairedMachine(ServerLevel level, BlockPos pos, double maxDistSqr) {
+    public static OrderMachineBlockEntity nearestPairedMachine(ServerLevel level, BlockPos pos, double maxRadiusSqr, int maxVertical) {
         String dimension = level.dimension().location().toString();
         OrderMachineBlockEntity best = null;
         long bestPosLong = Long.MAX_VALUE;
@@ -238,9 +241,14 @@ public final class OtcFaces {
             if (!OtcPairing.isLockedPairing(core, machinePos)) {
                 continue; // 锁定判据=T-A/F-8314 谓词单源（非本机锁定=不冒充归属）
             }
-            double dist = machinePos.distSqr(pos);
-            if (dist > maxDistSqr) {
-            continue; // 超界不选（归属界=zone 圈——D-13 拍板 zone 归属取代卫生界；半径=T1 参数化）
+            int dx = machinePos.getX() - pos.getX();
+            int dz = machinePos.getZ() - pos.getZ();
+            double dist = dx * dx + dz * dz; // 水平项（zone 圆柱量纲——inWaiterZone 同构，D-13 拍板）
+            if (dist > maxRadiusSqr) {
+                continue; // 超界不选（归属界=zone 圆柱：水平圆+垂直带——D-13 拍板 zone 归属；量纲与 inWaiterZone 单源同构）
+            }
+            if (Math.abs(machinePos.getY() - pos.getY()) > maxVertical) {
+                continue; // 垂直界（zone ±maxVertical——与水平项双轴锁定，漏轴=编译错）
             }
             if (dist < bestDist || (dist == bestDist && machinePosLong < bestPosLong)) {
                 best = machine;
@@ -256,7 +264,8 @@ public final class OtcFaces {
      * WAITER_ZONE_RADIUS²（D-13 拍板 r=OTC CHAIR_SCAN_RADIUS 24——dx²+dz²≤r² 与 OTC
      * findBestBoardPos/countNearbyOrderMachines 同款圆判形态）+垂直 |dy|≤
      * WAITER_ZONE_VERTICAL（OTC SCAN_VERTICAL 8）；消费点禁展开判据表达式复制
-     * R18——五侍者任务面扫描环共用）。
+     * R18——侍者任务面扫描环共用（Collect 除外——自有 COLLECT_SCAN 同构判据，
+     * R1 报告复核项订正）。
      */
     public static boolean inWaiterZone(BlockPos center, BlockPos pos) {
         int dx = pos.getX() - center.getX();

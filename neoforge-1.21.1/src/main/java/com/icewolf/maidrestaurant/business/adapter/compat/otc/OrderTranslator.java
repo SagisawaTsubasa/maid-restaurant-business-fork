@@ -277,7 +277,9 @@ public final class OrderTranslator {
     // ============ 捕获执行位单源（三路合流——B 方案建卡面）============
 
     /**
-     * 捕获执行位单源（B 方案建卡）：无纸/非 OTC 纸=零动作；定位链=纸面 order_machine.*
+     * 捕获执行位单源（B 方案建卡）：无纸/非 OTC 纸=零动作；已到时纸=零动作拒绝臂
+     * （F-9197 死单不复活——forge 同形，R1-fix T1 捕获侧过期闸与落纸两 gate 对称 R26）；
+     * 定位链=纸面 order_machine.*
      * 字段（1.3.6 双入口都补写：机线取纸 OrderMachineScreenHandler:171-174/walk-in 接待
      * OrderToCookMod:333-341 实证）→机位反查核心=OtcPairing.wingCoreOf 单源（WP9 左右
      * 紧邻重绑定）；纸面字段缺失/跨维=OtcFaces.nearestPairedMachine 兜底（施工定⑪
@@ -290,6 +292,11 @@ public final class OrderTranslator {
             return false;
         }
         CompoundTag nbt = DataCompat.copy(otcPaper);
+        if (isOtcPaperExpired(nbt, level.getGameTime())) {
+            debugThrottled(level, execPosLong, "capture-expired",
+                    "执行位 OTC 纸已到时，捕获拒绝（死单不复活——F-9197 EXPIRED 退款面防复活闸）：exec={}", execPosLong);
+            return false;
+        }
         String orderId = nbt == null ? "" : nbt.getString("OrderId");
         if (orderId.isEmpty()) {
             warnThrottled(level, execPosLong, "capture-no-id",

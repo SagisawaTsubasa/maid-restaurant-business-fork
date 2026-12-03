@@ -277,9 +277,10 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
      * null 时区分「未配对店」（正常零动作=全桥总开关语义，禁误报）与「店已配对但最近机超
      * 归属界」——在册机只读扫描（RuntimeState#machinePositionsIn 拷贝快照，禁
      * removeMachine 写面）逐台 wingCoreOf+isLockedPairing 谓词单源判型取最小距离平方，
-     * 存在锁定配对机且超界=节流 WARN。归属界源=D-13 2026-12-03 拍板 zone 圈
-     * （WAITER_ZONE_RADIUS_SQR 派生=OTC CHAIR_SCAN_RADIUS 24；原 16 格卫生界退役=
-     * 施工定⑪「zone 归属取代卫生界」挂账于此批兑现）。
+     * 存在锁定配对机且全机均超 zone 圆柱域=节流 WARN（zone 内有锁定机=归属可达——
+     * 20t 配对翻新窗内 nearest 瞬态 null 不误报，R1-fix T3 同源化）。归属域源=D-13
+     * 2026-12-03 拍板 zone 圆柱（水平 24 圈+垂直 ±8——OtcFaces.inWaiterZone 谓词单源
+     * 同构；原 16 格卫生界退役=施工定⑪「zone 归属取代卫生界」挂账于此批兑现）。
      */
     private void diagnosePairedMachineFar(ServerLevel level, EntityMaid maid) {
         String dimension = level.dimension().location().toString();
@@ -296,11 +297,16 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
             if (!OtcPairing.isLockedPairing(OtcPairing.wingCoreOf(level, machinePos), machinePos)) {
                 continue;
             }
-            nearestDistSqr = Math.min(nearestDistSqr, machinePos.distSqr(maidPos));
+            if (OtcFaces.inWaiterZone(machinePos, maidPos)) {
+                return; // zone 内有锁定机=归属可达（配对翻新窗内 nearest 瞬态 null 不误报）
+            }
+            int dx = machinePos.getX() - maidPos.getX();
+            int dz = machinePos.getZ() - maidPos.getZ();
+            nearestDistSqr = Math.min(nearestDistSqr, dx * dx + dz * dz); // 水平项（zone 圆柱量纲——文案距离参考）
         }
-        if (nearestDistSqr != Double.MAX_VALUE && nearestDistSqr > OtcFaces.WAITER_ZONE_RADIUS_SQR) {
+        if (nearestDistSqr != Double.MAX_VALUE) {
             warnThrottled(level, maid, "paired-machine-far",
-                    "店已配对但最近打单机超 zone 归属界（24 格=OTC CHAIR_SCAN_RADIUS——D-13 拍板），接单不触发：nearest="
+                    "店已配对但最近打单机超 zone 归属界（水平 24 圈/垂直 ±8=OTC CHAIR_SCAN_RADIUS/SCAN_VERTICAL——D-13 拍板），接单不触发：nearest="
                             + String.format("%.1f", Math.sqrt(nearestDistSqr)) + " 格");
         }
     }

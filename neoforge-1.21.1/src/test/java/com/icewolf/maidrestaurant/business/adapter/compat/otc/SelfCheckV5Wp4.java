@@ -25,7 +25,8 @@ import net.minecraft.core.Direction;
  * 双臂+空参大声抛）、PrecookTargets 自检（读写/NBT 往返/坏档三型+数值但非 int 截断面
  * ——直迁件自带钉面）；②桥件源钉（文本面）=OtcFaces 六出口形态（①dim-null retryable 恰 1/
  * ④⑤⑥已知维 retryable 恰 3/②③永久恰 2+isLoaded 闸+身份漂移臂+zone OTC 常量单源
- * 〔D-13 重锚——ATTRIBUTION 退役断言〕）、双拦 mixin
+ * 〔D-13 重锚——ATTRIBUTION 退役断言=R1-fix T2 起 countCodeOccurrences 代码行口径
+ * （注释行豁免，负断言量具——countLines 整行口径对片段恒 0 假绿病灶修复）〕）、双拦 mixin
  * （mayPlace/mayPickup 双守卫+双 setReturnValue+json 双条目声明）、捕获三路（captureAtCounter/
  * captureAtClip 入口行+Router 捕获接线行+幂等刷新臂+重投臂夹面〔D-7——圈扫行+重放调
  * 计数+圈谓词计数+containment 序〕）、撤纸锚（PACKED 独立臂+COMPLETED/
@@ -107,6 +108,18 @@ import net.minecraft.core.Direction;
  * 锚现值=修后码面实取（判断书 T7 §九「以实取订正窗口」条款）。宣称面（R21①）=各新钉
  * 按钉点如实写：源文本在位性钉，行为语义=runServer/真机面残余防线照旧。</p>
  *
+ * <p>判断书-R1-fix 钉面增补（2026-12-03 对拍挂账批第 1 轮修复，五主题 T2 量具面收口）：
+ * ①三处片段负断言改 countCodeOccurrences 代码行口径（[2]——ATTRIBUTION 退役/ANY_NUMERIC
+ * 回退/fork_order_paper 注册回流三负断言恢复区分力，回植代码行即红=M2）；②钉REINJECT-CLIP
+ * 补强（[4]——双签名在位锚消 indexOf=-1 真空+containment 双边界〔右锚=withdrawForEvent，
+ * 夹面循环搬出 reinjectionAudit 体即红=M3〕+圈扫 offset 源 R/V 串计数锚〔改字面即红=M4〕）；
+ * ③钉OtcFaces-RADIUS 机械重锚+补锚（T3 四参签名/圆柱判据行重锚+两参默认委托行〔M5〕+
+ * inWaiterZone 判据两行〔M6〕）；④钉T1-ATTRIB-CALLSITE 落地（R2-T3 钉 1 承接，锚=T3 修后
+ * 四参调用两行+Chef 诊断 zone 早退行〔M7/M8〕，BEHAVIOR_REL 新读面）。锚现值=修后码面
+ * 实取（「以实取订正窗口」条款——ModItems fork_order_paper 在 javadoc 内=countCodeOccurrences
+ * 注释行豁免面实例，判断书「行注释」表述按实取订正为「注释行豁免」）。宣称面（R21①）=
+ * 各钉按钉点如实写。</p>
+ *
  * <p>用法：gradlew selfCheckV5Wp4；args[0]=src/main/java 根（红拍副本树传副本根，缺参=
  * 接线钉记红）；args[1]=maid_restaurant_business.mixins.json 路径。</p>
  */
@@ -124,6 +137,7 @@ public final class SelfCheckV5Wp4 {
     private static final String MIXIN_REL = PKG + "/adapter/mixin";
     private static final String LEDGER_REL = PKG + "/adapter/ledger";
     private static final String REGISTRY_REL = PKG + "/adapter/registry";
+    private static final String BEHAVIOR_REL = PKG + "/adapter/behavior";
 
     private SelfCheckV5Wp4() {
     }
@@ -148,6 +162,27 @@ public final class SelfCheckV5Wp4 {
         int n = 0;
         for (String s : src.lines().toArray(String[]::new)) {
             if (s.trim().equals(line)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /**
+     * 代码行片段计数（R1-fix T2/[2]——负断言量具：countLines 整行口径对片段恒 0=三处
+     * 假绿病灶〔:335/:427/:588〕）。注释行豁免（trim 后 {@code //} 行注释与 javadoc/块
+     * 注释行〔{@code *}、{@code /*} 开头〕不计——文书提及不算残留；ModItems javadoc 行
+     * 提及 fork_order_paper 即本豁免面的实例）；行尾注释不豁免（代码行含片段即计）。
+     * shortcut: 多行块注释仅按行首形态识别，跨行嵌套注释块形态出现时升级为词法级扫描。
+     */
+    private static int countCodeOccurrences(String src, String fragment) {
+        int n = 0;
+        for (String s : src.lines().toArray(String[]::new)) {
+            String t = s.trim();
+            if (t.isEmpty() || t.startsWith("//") || t.startsWith("*") || t.startsWith("/*")) {
+                continue;
+            }
+            if (t.contains(fragment)) {
                 n++;
             }
         }
@@ -308,7 +343,11 @@ public final class SelfCheckV5Wp4 {
         }
         String faces = readOrNull(srcRoot.resolve(OTC_REL + "/OtcFaces.java"));
         String router = readOrNull(srcRoot.resolve(LEDGER_REL + "/LedgerEventRouter.java"));
+        String collectTask = readOrNull(srcRoot.resolve(BEHAVIOR_REL + "/WaiterCollectTask.java"));
+        String chefTask = readOrNull(srcRoot.resolve(BEHAVIOR_REL + "/ChefTakeOrderTask.java"));
         check("钉ROUTER-MIG OtcFaces 文件缺失", faces != null && router != null);
+        check("钉T1-ATTRIB-CALLSITE behavior 读面缺失（R1-fix T2 BEHAVIOR_REL 新读面——WaiterCollectTask/ChefTakeOrderTask）",
+                collectTask != null && chefTask != null);
         if (faces == null || router == null) {
             return;
         }
@@ -331,13 +370,21 @@ public final class SelfCheckV5Wp4 {
                 hasExactLine(faces, "if (!OtcPairing.isLockedPairing(core, machinePos)) {"));
         check("钉OtcFaces-最近配对机平局取小 posLong 失守",
                 hasExactLine(faces, "if (dist < bestDist || (dist == bestDist && machinePosLong < bestPosLong)) {"));
-        check("钉OtcFaces-RADIUS zone 常量 OTC 单源失守（D-13 2026-12-03 拍板重锚——16 自有归属界 ATTRIBUTION_RADIUS_SQR 退役，zone 直引 OTC CHAIR_SCAN_RADIUS/SCAN_VERTICAL，平方值 WAITER_ZONE_RADIUS_SQR 单源派生；R25 判别力自问过表：改回字面 16/平方根派生/删 OTC 引用/删 SQR 派生行任一变异即红，ATTRIBUTION 残留计数>0 即红=退役失守；判据行参数化 maxDistSqr+三参重载签名行在位=R1-fix T1 形态保形）",
-                countLines(faces, "ATTRIBUTION_RADIUS_SQR") == 0
+        check("钉OtcFaces-RADIUS zone 常量 OTC 单源失守（D-13 2026-12-03 拍板重锚——16 自有归属界 ATTRIBUTION_RADIUS_SQR 退役，zone 直引 OTC CHAIR_SCAN_RADIUS/SCAN_VERTICAL，平方值 WAITER_ZONE_RADIUS_SQR 单源派生；R25 判别力自问过表：改回字面 16/平方根派生/删 OTC 引用/删 SQR 派生行任一变异即红，ATTRIBUTION 代码行残留计数>0 即红=退役失守；R1-fix T3 机械重锚——圆柱判据行 maxRadiusSqr+四参签名行（漏轴=编译错的签名式锁定面）+两参默认双轴委托行（M5 改字面 576 即红）+inWaiterZone 判据两行（M6 改字面 256 即红）在位）",
+                countCodeOccurrences(faces, "ATTRIBUTION_RADIUS_SQR") == 0
                         && countLines(faces, "public static final int WAITER_ZONE_RADIUS = ModConstants.CHAIR_SCAN_RADIUS;") == 1
                         && countLines(faces, "public static final int WAITER_ZONE_VERTICAL = ModConstants.SCAN_VERTICAL;") == 1
                         && countLines(faces, "public static final int WAITER_ZONE_RADIUS_SQR = WAITER_ZONE_RADIUS * WAITER_ZONE_RADIUS;") == 1
-                        && countLines(faces, "if (dist > maxDistSqr) {") == 1
-                        && hasExactLine(faces, "public static OrderMachineBlockEntity nearestPairedMachine(ServerLevel level, BlockPos pos, double maxDistSqr) {"));
+                        && countLines(faces, "if (dist > maxRadiusSqr) {") == 1
+                        && hasExactLine(faces, "public static OrderMachineBlockEntity nearestPairedMachine(ServerLevel level, BlockPos pos, double maxRadiusSqr, int maxVertical) {")
+                        && hasExactLine(faces, "return nearestPairedMachine(level, pos, WAITER_ZONE_RADIUS_SQR, WAITER_ZONE_VERTICAL);")
+                        && hasExactLine(faces, "return dx * dx + dz * dz <= WAITER_ZONE_RADIUS_SQR")
+                        && hasExactLine(faces, "&& Math.abs(pos.getY() - center.getY()) <= WAITER_ZONE_VERTICAL;"));
+        check("钉T1-ATTRIB-CALLSITE 归属调用双轴实参失守（R2-T3 钉 1 承接，锚文本=R1-fix T3 修后实取——四参签名漏轴=编译错的消费面在位锚：WaiterCollectTask 调用行+两轴实参行各恰 1（M7 垂直实参改字面即红）+Chef 诊断臂 zone 早退行（M8 删行即红））",
+                collectTask != null && chefTask != null
+                        && hasExactLine(collectTask, "OrderMachineBlockEntity nearest = OtcFaces.nearestPairedMachine(level, pos,")
+                        && hasExactLine(collectTask, "(double) COLLECT_SCAN_RADIUS * COLLECT_SCAN_RADIUS, COLLECT_SCAN_VERTICAL);")
+                        && hasExactLine(chefTask, "if (OtcFaces.inWaiterZone(machinePos, maidPos)) {"));
         check("钉COREPOS-FACES 归属校对反查改引失守（主题 I 同族收编后 WP9 机械同步——machine→core=wingCoreOf 单源）",
                 hasExactLine(faces, "RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machinePos);"));
         check("钉PAIRING-NOCOMPOSE-FACES 配对几何散写禁形失守（.below()/.above()/pairingPos(machine 字面——几何只住 OtcPairing）",
@@ -424,7 +471,7 @@ public final class SelfCheckV5Wp4 {
                         && hasExactLine(cards, "public static final String ORDER_ID_TAG = \"order_id\";"));
         check("钉CARD-EXEC-TAGLONG exec 判型精度失守（T7/F-8248 家规——精确 TAG_LONG 在+ANY_NUMERIC 回退形禁）",
                 hasExactLine(cards, "return ItemData.peek(stack).contains(TAG_EXEC, CompoundTag.TAG_LONG);")
-                        && countLines(cards, "contains(TAG_EXEC, CompoundTag.TAG_ANY_NUMERIC)") == 0);
+                        && countCodeOccurrences(cards, "contains(TAG_EXEC, CompoundTag.TAG_ANY_NUMERIC)") == 0);
         check("钉CARD-PRECOOK 产单构造臂缺失（圈末缺口快照卡）",
                 hasExactLine(cards, "ItemStack card = buildPrecookCard(UUID.randomUUID(), guide, fridgePosLongs,"));
         check("钉CARD-GAP 缺口算式接线缺失（端口单点未接——预制巡检产单腿；R1-fix T2/T3 机械重锚：①盘点臂判据改 stock>=N 后 ①gap 行退役，重锚至②产单腿同型行，钉语义「端口单点已接」不变）",
@@ -508,12 +555,21 @@ public final class SelfCheckV5Wp4 {
                 countLines(translator, "debugThrottled(level, machine.getBlockPos().asLong(), \"withdraw-no-id\",") == 1);
         check("钉CAPTURE-复合 exec 刷新臂缺失（判断书-R1 T2/[2]——复合臂对称半边 R26，夹→台搬运 exec 滞留夹位被心跳判 GONE 撤卡并取消全部子单在途；R25② 锚 INFO 文案本体）",
                 hasExactLine(translator, "LOGGER.info(\"[mrb] 复合卡执行位刷新（夹→台搬运幂等不重建）：parent={} exec={}\","));
-        check("钉REINJECT-CLIP 重投臂夹面半边缺失（D-7 2026-12-03 对拍——店界圈一次/圈扫 OrderClipBlockEntity 非空→captureAtClip 重放；R25 判别力自问过表：删圈扫循环=betweenClosed 行红/删重放调=clip.content 计数红/摘圈谓词=inWaiterZone 计数红/臂体迁出 reinjectionAudit=containment 序红）",
-                hasExactLine(translator, "for (BlockPos pos : BlockPos.betweenClosed(min, max)) {")
+        check("钉CAPTURE-EXPIRED 捕获过期闸缺失（R1-fix T1/[1]——F-9197 死单不复活，forge 同步移植=R9 吸收兑现；闸行+capture-expired 观测行双锚，删任一即红）",
+                hasExactLine(translator, "if (isOtcPaperExpired(nbt, level.getGameTime())) {")
+                        && countLines(translator, "debugThrottled(level, execPosLong, \"capture-expired\",") == 1);
+        check("钉REINJECT-CLIP 重投臂夹面半边缺失（D-7 2026-12-03 对拍——店界圈一次/圈扫 OrderClipBlockEntity 非空→captureAtClip 重放；R1-fix T2/[4] 锚点补强——reinjectionAudit/withdrawForEvent 双签名在位锚消 indexOf=-1 真空+containment 双边界（左=reinjectionAudit 签名/右=withdrawForEvent 签名，夹面循环搬出 reinjectionAudit 体〔含搬进 withdrawForMachine〕即红 M3）+圈扫 offset 源计数锚（R 串恰 4 行/V 串恰 2 行，任一处改字面 16/8 即红 M4，整段删=计数 0 双红）；R25 判别力自问过表：删圈扫循环=betweenClosed 行红+R/V 计数 0/删重放调=clip.content 计数红/摘圈谓词=inWaiterZone 计数红）",
+                hasExactLine(translator, "public static void reinjectionAudit(ServerLevel level, OrderMachineBlockEntity machine,")
+                        && hasExactLine(translator, "public static void withdrawForEvent(ServerLevel level, int machineId, String orderId) {")
+                        && hasExactLine(translator, "for (BlockPos pos : BlockPos.betweenClosed(min, max)) {")
                         && countLines(translator, "captureAtClip(level, clip.content(), pos);") == 1
                         && countLines(translator, "if (!OtcFaces.inWaiterZone(machinePos, pos) || !level.isLoaded(pos)) {") == 1
+                        && countCodeOccurrences(translator, "OtcFaces.WAITER_ZONE_RADIUS") == 4
+                        && countCodeOccurrences(translator, "OtcFaces.WAITER_ZONE_VERTICAL") == 2
                         && translator.indexOf("captureAtClip(level, clip.content(), pos);")
-                                > translator.indexOf("public static void reinjectionAudit(ServerLevel level, OrderMachineBlockEntity machine,"));
+                                > translator.indexOf("public static void reinjectionAudit(ServerLevel level, OrderMachineBlockEntity machine,")
+                        && translator.indexOf("captureAtClip(level, clip.content(), pos);")
+                                < translator.indexOf("public static void withdrawForEvent(ServerLevel level, int machineId, String orderId) {"));
     }
 
     private static void pinEntry12(Path srcRoot) throws IOException {
@@ -584,8 +640,8 @@ public final class SelfCheckV5Wp4 {
                 hasExactLine(setup, "@EventBusSubscriber(modid = MaidRestaurantBusiness.MOD_ID)"));
         check("钉SETUP-enqueueWork 缺失（串行域注册；WP9 C6 机械同步=处理器注册步骤消失后单挂载）",
                 hasExactLine(setup, "event.enqueueWork(OtcSetup::registerFaces);"));
-        check("钉REG-退役面 fork_order_paper 注册回流禁形（B 方案零 fork 自产物物品——WP10 退役）",
-                countLines(modItems, "fork_order_paper") == 0);
+        check("钉REG-退役面 fork_order_paper 注册回流禁形（B 方案零 fork 自产物物品——WP10 退役；R1-fix T2 改 countCodeOccurrences 代码行口径——注释行豁免，注册行回流/注释化残骸降级语义与整行注释同判）",
+                countCodeOccurrences(modItems, "fork_order_paper") == 0);
         check("钉SETUP-立牌桥菜单规则接线行缺失（WP10 拍板①④——指南入菜单面）",
                 hasExactLine(setup, "OtcBoardBridge.registerMenuRule();"));
         check("钉REG-附件注册行缺失（precook_targets——圈末巡检目标项载体）",

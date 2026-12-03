@@ -248,8 +248,8 @@ public class WaiterCollectTask extends MaidCheckRateTask {
      * MutableBlockPos——best 必 immutable()）；可收判据=
      * {@link #isCollectibleDirtyPlate} 谓词单源（幽灵盘不选=复选环发现面断根）；
      * 归属判据=盘位最近配对机==锚机（D-1——多店紧邻防互收，参照 forge :274-278 形态；
-     * 归属半径=COLLECT_SCAN_RADIUS 派生平方（判断书-R1 T1 双半径失配消解——
-     * nearestPairedMachine 三参重载，禁复制字面量 R18）；候选集=脏盘稀有面，逐候选反查
+     * 归属域=COLLECT_RADIUS+COLLECT_VERTICAL 双轴派生（判断书-R2 T2→R1-fix T3 升级：
+     * 四参签名锁定，漏轴=编译错，禁复制字面量 R18）；候选集=脏盘稀有面，逐候选反查
      * 成本可接受）；machine 形参=check/start 闸同源传递（F-9221 绑店链单次解析复用）。
      */
     @Nullable
@@ -272,10 +272,10 @@ public class WaiterCollectTask extends MaidCheckRateTask {
             if (!isCollectibleDirtyPlate(level, pos)) {
                 continue; // T3/F-9250 谓词收口——幽灵盘不选，复选环发现面断根
             }
-            // D-1 归属判据：盘位归属=距其最近配对机==锚机（多店紧邻防抢邻店盘；半径=发现圈
-            // 派生平方——判断书-R1 T1 双半径失配消解，zone 界默认重载（24=OTC CHAIR_SCAN_RADIUS——D-13 拍板）仅其余四消费者用）
+            // D-1 归属判据：盘位归属=距其最近配对机==锚机（多店紧邻防抢邻店盘；域=发现盒
+            // 双轴派生——R1-fix T3 四参签名锁定，zone 圆柱默认重载（24/8——D-13 拍板）仅其余四消费者用）
             OrderMachineBlockEntity nearest = OtcFaces.nearestPairedMachine(level, pos,
-                    (double) COLLECT_SCAN_RADIUS * COLLECT_SCAN_RADIUS);
+                    (double) COLLECT_SCAN_RADIUS * COLLECT_SCAN_RADIUS, COLLECT_SCAN_VERTICAL);
             if (nearest == null || !nearest.getBlockPos().equals(center)) {
                 continue;
             }

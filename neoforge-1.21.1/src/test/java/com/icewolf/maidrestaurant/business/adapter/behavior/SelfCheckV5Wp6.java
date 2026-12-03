@@ -66,7 +66,10 @@ import java.util.List;
  *     findDeliveryBagSlot(level, inv) 1..1（整腿 1b 删除即红）/getEntitiesOfClass(
  *     ItemEntity.class 2..2（发现面落地袋候选段——T3/[3] 随批，删段即红）/好外卖袋豁免
  *     判据行 1..1（T3/[4] 豁免回退无条件即红）/坏外卖袋清出 WARN 整行锚（T3/[4] 随批，
- *     注释化即红）；</li>
+ *     注释化即红）；R1-fix T4/T5 增补（锚现值=修后码面实取）——Delivery TAG_BYTE 精确闸
+ *     恰 1（helper deliveryFlagOn 单源，判据复制回消费点即红）/deliveryFlagOn( 定义+两
+ *     消费点恰 3（helper 体删闸退化即红）/STATION_SCAN_RADIUS 半径源定义行（改字面/删行
+ *     即红——与 R2-T3 拟增钉 3/4 查重：彼锚调用点、此锚定义源，互补不重复）；</li>
  * <li>PIN-GREET-PAPER-FIRST（判断书-R1 T9/[9] 随批可选钉落位）：WaiterGreetTask check 落台
  *     优先序锚（canPlaceCarriedPaper(level, maid) 首现先于 findCustomer(level, maid,
  *     machine)——序交换回退即红，R25①变体）。</li>
@@ -181,6 +184,12 @@ public final class SelfCheckV5Wp6 {
         pin("PIN-DELIVERY-FACE", "getEntitiesOfClass(ItemEntity.class", packTask, 2, 2);
         pin("PIN-DELIVERY-FACE", "if (deliveryFace && isDeliveryBag(stack)) {", packTask, 1, 1);
         pinLine("PIN-DELIVERY-FACE", "LOGGER.warn(\"[mrb] 失效外卖袋清出女仆背包（delivery_pos 缺/坏——塞站腿永不承接，世界掉落可捡回）：orderId={} dim={}\", id, dim);", packTask);
+        // R1-fix T4/T5 新锚（判断书-R1-fix §三-T4 §5/T5 §5；R25 逐钉自问：helper 闸退化裸
+        // getBoolean→TAG_BYTE 锚红/判据复制回第三消费点→deliveryFlagOn 计数 3→4 红/半径改
+        // 字面 24→定义行失红+编译红双保险）
+        pin("PIN-DELIVERY-FACE", "contains(\"Delivery\", CompoundTag.TAG_BYTE)", packTask, 1, 1);
+        pin("PIN-DELIVERY-FACE", "deliveryFlagOn(", packTask, 3, 3);
+        pinLine("PIN-DELIVERY-FACE", "private static final int STATION_SCAN_RADIUS = OtcFaces.WAITER_ZONE_RADIUS;", packTask);
 
         // ---- 判断书-R1 T9/[9] 随批可选钉（落台优先序——序交换回退即红，R25①变体）----
         String greetTask = read(src, "com/icewolf/maidrestaurant/business/adapter/behavior/WaiterGreetTask.java");
