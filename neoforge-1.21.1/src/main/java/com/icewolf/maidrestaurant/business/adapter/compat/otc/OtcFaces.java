@@ -8,6 +8,7 @@ import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity;
 import com.mastermarisa.maid_restaurant.data.restaurant.RestaurantKey;
 import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
+import com.mastermarisa.maid_restaurant.data.zone.CuboidZone;
 import com.mastermarisa.maid_restaurant.data.zone.ZoneSlot;
 import com.mastermarisa.maid_restaurant.data.zone.ZoneStorage;
 import com.mastermarisa.maid_restaurant.maid.ChefScheduler;
@@ -64,6 +65,18 @@ public final class OtcFaces {
 
     /** 工作圈平方值（原 16 格退役常量同形单源派生——谓词/两参归属默认/超距诊断三消费面共用，禁字面复制 R18）。 */
     public static final int WAITER_ZONE_RADIUS_SQR = WAITER_ZONE_RADIUS * WAITER_ZONE_RADIUS;
+
+    /**
+     * 执照工作区发现域扫描预算（R1-fix T2 2b/[6]——发现域自工作区批 C-3 换源为用户绘制区
+     * 无上界〔宿主选区对角上限 320 格→CuboidZone 体积上界 ~6.3×10⁶，基线机位圈 ~4×10⁴〕，
+     * 热路径逐块扫描护栏：超预算=节流 WARN zone-oversize+降级绑店机位盒区。派生式=基线
+     * 机位圈盒同式 (2R+1)²(2V+1)=40817，与五侍者任务 zone 环扫同族预算，禁字面复制 R18）。
+     * shortcut: 超预算工作区的区外远端发现域降级为机位圈盒内（tick 保护——「画一次全店
+     * 生效」在病态大区收缩为盒内生效，响面 WARN 知情取舍），<何时升级>=分帧扫描/空间
+     * 索引批；正常店域（~3×10³）不受影响。
+     */
+    public static final int WAITER_ZONE_SCAN_BUDGET =
+            (2 * WAITER_ZONE_RADIUS + 1) * (2 * WAITER_ZONE_VERTICAL + 1) * (2 * WAITER_ZONE_RADIUS + 1);
 
     /** 冰箱双库存反射字段缓存（单点探针——漂移 WARN 节流后返回 null 禁静默装空账）。 */
     private static volatile Field fridgeUpper;
@@ -329,29 +342,89 @@ public final class OtcFaces {
      * 三段同区引用——厨师族本族读链非借用）；侍者执照在而无区=null 不借厨师执照区
      * （C-2 删借用回退——「无回退，没区不干活」B 类拍板，A-4 批 F-8306 借厨师面随
      * C-1 两腿退役）。消费面=DisposeOrderTask 处置单区+C-3 五侍者任务发现域+C-4
-     * 夹卡备货区（经 firstWaiterWorkZone）。
+     * 夹卡备货区（经 findBoundWaiter 两步解析——R1-fix T1 1c）。
+     *
+     * <p>R1-fix T2 中央观测+护栏单点（v5-inject-055c/[3]+[6]——12 消费点共享 null 契约
+     * 的中央观测位：①无区=节流 WARN no-work-zone（分侍者执照在而 PREP 未画/无侍者执照
+     * 且厨师工作区未画两分句——gate return null 形态不动=拍板语义，观测在源头消费点
+     * 自然继承）；②超 {@link #WAITER_ZONE_SCAN_BUDGET}=节流 WARN zone-oversize+降级
+     * 绑店机位 {@link CuboidZone} 盒区（惰性解析仅超预算分支调 waiterPairedMachine；
+     * 未配对瞬态=返原区不降级 WARN 已响；降级区对消费面零适配——五任务/Dispose 循环
+     * 只依赖 Iterable+contains 契约，合成盒区天然满足）。</p>
      */
     @Nullable
     public static AbstractZone waiterWorkZone(EntityMaid maid) {
         ItemStack waiter = WaiterScheduler.getWaiterLicense(maid);
+        AbstractZone zone;
         if (!waiter.isEmpty()) {
-            return ZoneStorage.get(waiter, ZoneSlot.PREP);
+            zone = ZoneStorage.get(waiter, ZoneSlot.PREP);
+            if (zone == null) {
+                warnWorkZoneThrottled(maid, "no-work-zone",
+                        "侍者执照在而执照工作区（PREP 段）未画——无区不干活（B 类拍板 gate 前置常态观测，手持执照开屏画区一次全店生效）：maid={}",
+                        maid.getUUID());
+            }
+        } else {
+            zone = ChefScheduler.getPrepZone(maid);
+            if (zone == null) {
+                warnWorkZoneThrottled(maid, "no-work-zone",
+                        "无侍者执照且厨师执照工作区未画——无区不干活（B 类拍板 gate 前置常态观测）：maid={}",
+                        maid.getUUID());
+            }
         }
-        return ChefScheduler.getPrepZone(maid);
+        if (zone == null) {
+            return null; // gate 不动——拍板「无回退，没区不干活」明文保持（R1-fix 裁点二）
+        }
+        if (zone.size() > WAITER_ZONE_SCAN_BUDGET) {
+            warnWorkZoneThrottled(maid, "zone-oversize",
+                    "执照工作区体积 {} 超发现域扫描预算 {}——降级绑店机位盒区（画一次全店生效在超大区收缩为机位圈盒内生效，tick 保护知情取舍）：maid={}",
+                    zone.size(), WAITER_ZONE_SCAN_BUDGET, maid.getUUID());
+            // 惰性解析：仅超预算分支内调 waiterPairedMachine（常态区零额外开销）
+            if (maid.level() instanceof ServerLevel sl) {
+                OrderMachineBlockEntity paired = waiterPairedMachine(sl, maid);
+                if (paired != null) {
+                    BlockPos center = paired.getBlockPos();
+                    return new CuboidZone(
+                            center.offset(-WAITER_ZONE_RADIUS, -WAITER_ZONE_VERTICAL, -WAITER_ZONE_RADIUS),
+                            center.offset(WAITER_ZONE_RADIUS, WAITER_ZONE_VERTICAL, WAITER_ZONE_RADIUS));
+                }
+            }
+            // 未配对瞬态=返原区不降级（zone-oversize WARN 已响——护栏在配对稳定后下拍生效）
+            return zone;
+        }
+        return zone;
     }
 
     /**
-     * 绑店侍者执照工作区·首个在载者（工作区批 C-4 夹卡备货区来源——计划书 §3 C-4「来源=
-     * 绑店侍者执照工作区首个在册在载者」）：本机→core 锁定配对核（wingCoreOf+
-     * isLockedPairing 谓词单源）→店界圈盒 getEntitiesOfClass 枚举在载侍者（先例=
-     * WaiterPackTask counterLegCandidate 落地袋圈扫 getEntitiesOfClass 形态）→绑店 key
-     * uuid 比对（waiterPairedMachine 同款判据）→waiterWorkZone 非空即返回。无配对店/
-     * 无绑店侍者/无画区=null（调用方拒绝臂节流 WARN 纸留夹——reinjectionAudit 夹面重投
-     * 巡检自愈）。落本类不落 OrderTranslator=Wp4 钉REINJECT-CLIP R/V 计数锚
-     * （OrderTranslator 内 WAITER_ZONE_RADIUS 恰 4/WAITER_ZONE_VERTICAL 恰 2）不破。
+     * 工作区单源观测节流腿（R1-fix T2 2a/2b——键族=维度|behavior|waiter-work-zone|
+     * &lt;maid UUID&gt;|cause，1200t 节流；时钟=maid.level() ServerLevel 判形
+     * 〔TaskWaiterMixin:100 仓内既有用例——无 level 参数即可取时钟，waiterWorkZone
+     * 签名零改动 12 消费点零适配〕）。
+     */
+    private static void warnWorkZoneThrottled(EntityMaid maid, String cause, String format,
+            Object... args) {
+        String key = maid.level().dimension().location() + "|behavior|waiter-work-zone|"
+                + maid.getUUID() + "|" + cause;
+        if (RuntimeState.get().shouldLog(key,
+                maid.level() instanceof ServerLevel sl ? sl.getGameTime() : 0L, 1200L)) {
+            LOGGER.warn("[mrb] " + format, args);
+        }
+    }
+
+    /**
+     * 绑店侍者查找·首个在载者（工作区批 C-4 夹卡备货区来源——计划书 §3 C-4「来源=
+     * 绑店侍者执照工作区首个在册在载者」；R1-fix T1 1c 两步拆分——原 firstWaiterWorkZone
+     * 「查侍者+读区」双职责拆为 findBoundWaiter+调用方直呼 {@link #waiterWorkZone}：拆后
+     * 「无侍者/无区」两拒绝臂各自分句观测〔R1-[5] WARN 误指消解〕，删除优于新增）：
+     * 本机→core 锁定配对核（wingCoreOf+isLockedPairing 谓词单源）→店界圈盒
+     * getEntitiesOfClass 枚举在载侍者（先例=WaiterPackTask counterLegCandidate 落地袋圈扫
+     * getEntitiesOfClass 形态）→绑店 key uuid 比对（waiterPairedMachine 同款判据）→首个
+     * 命中返回。无配对店/无绑店在载侍者=null（调用方拒绝臂节流 WARN——captureExec
+     * capture-clip-no-waiter 纸留夹/reinjectionAudit 工作区腿跳过落回既有盒扫）。落本类
+     * 不落 OrderTranslator=Wp4 钉REINJECT-CLIP R/V 计数锚（OrderTranslator 内
+     * WAITER_ZONE_RADIUS 恰 4/WAITER_ZONE_VERTICAL 恰 2）不破。
      */
     @Nullable
-    public static AbstractZone firstWaiterWorkZone(ServerLevel level, OrderMachineBlockEntity machine) {
+    public static EntityMaid findBoundWaiter(ServerLevel level, OrderMachineBlockEntity machine) {
         RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machine.getBlockPos());
         if (core == null || core.getRestaurant() == null
                 || !OtcPairing.isLockedPairing(core, machine.getBlockPos())) {
@@ -365,10 +438,7 @@ public final class OtcFaces {
             if (boundKey == null || !boundKey.uuid().equals(shopUuid)) {
                 continue;
             }
-            AbstractZone zone = waiterWorkZone(maid);
-            if (zone != null) {
-                return zone;
-            }
+            return maid;
         }
         return null;
     }

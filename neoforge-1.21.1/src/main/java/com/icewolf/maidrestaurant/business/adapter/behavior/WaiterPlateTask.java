@@ -34,9 +34,10 @@ import org.slf4j.LoggerFactory;
  * 非 simulate 分支仅 tryPlateOrder(player) 消费）。
  *
  * <p>形态=前置白拿基类 {@link MaidCheckRateTask} 子类，挂载=TaskWaiter
- * {@code createBrainTasks} 注入（DS I-9）。操作台发现=绑店机工作圈（F-9221 zone 单源
- * ——机 pos 中心店界圈（24 格=OTC CHAIR_SCAN_RADIUS——D-13 拍板）×±8 圈谓词 {@link OtcFaces#inWaiterZone}，ChefScheduler
- * prepZone 借用单源替换）扫 TakeoutBoxBlockEntity 且 simulate 判齐。装盘结果非 SUCCESS=节流 WARN 带状态名
+ * {@code createBrainTasks} 注入（DS I-9）。操作台发现=执照工作区单区单源（
+ * {@link OtcFaces#waiterWorkZone}——工作区批 C-2/C-3，区未画=返 null 不干活画区后自愈；
+ * 沿革=F-9221 机 pos 中心店界圈（24 格=OTC CHAIR_SCAN_RADIUS——D-13 拍板）×±8 圈谓词
+ * inWaiterZone/prepZone 借用单源，随工作区批退役）扫 TakeoutBoxBlockEntity 且 simulate 判齐。装盘结果非 SUCCESS=节流 WARN 带状态名
  * （MISSING_FOOD/MISSING_PLATE/OUTPUT_BLOCKED 等十态——错误必须响，禁静默）；
  * NO_ORDER=本拍无事属常态，不 WARN。实例无状态（跨女仆共享安全）。</p>
  *

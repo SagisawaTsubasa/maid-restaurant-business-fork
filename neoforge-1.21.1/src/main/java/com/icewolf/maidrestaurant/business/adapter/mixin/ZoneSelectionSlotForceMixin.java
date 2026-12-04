@@ -1,16 +1,21 @@
 package com.icewolf.maidrestaurant.business.adapter.mixin;
 
+import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
 import com.mastermarisa.maid_restaurant.data.zone.ZoneSlot;
+import com.mastermarisa.maid_restaurant.data.zone.ZoneStorage;
 import com.mastermarisa.maid_restaurant.item.ChefLicenseItem;
 import com.mastermarisa.maid_restaurant.item.WaiterLicenseItem;
 import com.mastermarisa.maid_restaurant.item.ZoneSelectionHandler;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * 画区写侧单点（工作区批 C-1①——「识别面单源工作区」用户拍板 2026-12-04，计划书 §3 C-1
@@ -36,6 +41,18 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
  * 泛判会误伤补货卡）。@ModifyArg=本仓首例（计划书 C-1 定稿形态用户拍板——首实例 @Redirect
  * 提案按定稿否弃）；宿主方法 static→handler static（mixin 纪律）。落盘件=常驻件
  * （mixins.json mixins 节+钉P8f2 精确集 14→16 同批）。R7：本包=mixin 配置声明包整包禁区。
+ *
+ * <p>R1-fix T3 第二注入器（v5-inject-055c 首审 [7]——C-1 写侧单点强制后 NBT 旧段残影
+ * 清除）：宿主 finish 只写 select.target 一段不清理其它段既有 NBT，两执照屏按
+ * WORK/STORAGE/PREP 多行模型渲染 NBT=旧档 STORAGE 段长期显示「有效区」（运行时实际无人读
+ * ——C-0 实证行为类零读取）而新画的区不显示在所点行=覆盖+回显空+残影三重欺骗。
+ * {@code mrb$clearStaleSegments} @Inject finish TAIL（宿主已写强制段+ZoneSelection.cancel
+ * 已行后）清除非强制段=NBT 真态化，两屏渲染零改动自动显示真态（空行=空；发布注记=执照屏
+ * 仅强制段行显示区：厨师=WORK 行/侍者=PREP 行）。语义保持：补货卡 AREA 画区零触碰
+ * （forced==null 早退=原参直通）；取消画区（cancel 路径不经 finish）旧区原样保留；清除只
+ * 发生在「确认落区」用户可观察动作点后。强制段判据抽 {@code mrb$forcedSlot} @Unique 单源
+ * 两注入器共用（R18——防第二消费者复制 instanceof 表达式）。mixins.json/钉P8f2 计件零
+ * 变化（同宿主类第二注入器）。</p>
  */
 @Mixin(ZoneSelectionHandler.class)
 public class ZoneSelectionSlotForceMixin {
@@ -43,22 +60,60 @@ public class ZoneSelectionSlotForceMixin {
     @Unique
     private static final Logger MRB$LOGGER = LoggerFactory.getLogger("mrb/ZoneSlotForce");
 
+    /**
+     * 强制段判据单源（R1-fix T3——原 mrb$forceZoneSlot 内联 instanceof 判据抽形，两注入器
+     * 共用 R18）：厨师执照→WORK/侍者执照→PREP/其它（含补货卡 AREA）→null=原参直通。
+     */
+    @Unique
+    private static ZoneSlot mrb$forcedSlot(ItemStack stack) {
+        if (stack.getItem() instanceof ChefLicenseItem) {
+            return ZoneSlot.WORK;
+        }
+        if (stack.getItem() instanceof WaiterLicenseItem) {
+            return ZoneSlot.PREP;
+        }
+        return null;
+    }
+
     @ModifyArg(
             method = "start(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/item/ItemStack;Lcom/mastermarisa/maid_restaurant/data/zone/ZoneSlot;Z)V",
             at = @At(value = "INVOKE",
                     target = "Lcom/mastermarisa/maid_restaurant/data/zone/ZoneSelection;start(Lnet/minecraft/world/item/ItemStack;Lcom/mastermarisa/maid_restaurant/data/zone/ZoneSlot;Z)V"))
     private static ZoneSlot mrb$forceZoneSlot(ItemStack stack, ZoneSlot slot, boolean pointset) {
         try {
-            if (stack.getItem() instanceof ChefLicenseItem) {
-                return ZoneSlot.WORK;
-            }
-            if (stack.getItem() instanceof WaiterLicenseItem) {
-                return ZoneSlot.PREP;
+            ZoneSlot forced = mrb$forcedSlot(stack);
+            if (forced != null) {
+                return forced;
             }
         } catch (Throwable t) {
             // 错误必须响：强制面异常回落原实参=前置原生语义（用户所点段）——节流留痕非静默
             MRB$LOGGER.error("[mrb] 画区强制段判定异常，回落原实参：slot={}", slot, t);
         }
         return slot;
+    }
+
+    /**
+     * 画区落区 TAIL 清除旧段（R1-fix T3/[7]——见类注第二注入器段）：forced==null=补货卡
+     * AREA 等非执照类零触碰（原参直通语义保持）；只清非强制段=强制段宿主写入不动。错误
+     * 必须响：确定性 NBT 操作无预期异常路径，Throwable 护栏照本类 catch 纪律节流 ERROR
+     * （清除失败=旧段 NBT 残留可观测，不静默）。
+     */
+    @Inject(method = "finish(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/item/ItemStack;Lcom/mastermarisa/maid_restaurant/data/zone/AbstractZone;)V",
+            at = @At("TAIL"))
+    private static void mrb$clearStaleSegments(Player player, ItemStack stack, AbstractZone zone,
+            CallbackInfo ci) {
+        try {
+            ZoneSlot forced = mrb$forcedSlot(stack);
+            if (forced == null) {
+                return;
+            }
+            for (ZoneSlot slot : ZoneSlot.values()) {
+                if (slot != forced) {
+                    ZoneStorage.set(stack, slot, null);
+                }
+            }
+        } catch (Throwable t) {
+            MRB$LOGGER.error("[mrb] 画区旧段清除异常（旧段 NBT 残留可观测）", t);
+        }
     }
 }

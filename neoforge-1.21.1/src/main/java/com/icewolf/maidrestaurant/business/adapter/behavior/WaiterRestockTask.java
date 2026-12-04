@@ -47,8 +47,9 @@ import org.slf4j.LoggerFactory;
  * WP8 观察项随批申报〕。T7/F-9248 单源锚：putCleanPlateToShelf/countCleanPlate/
  * findDeficitPlateShelf 三 public static=Wash 侧共享消费（键族 taskUid 参数化——放盘段
  * sceneLabel「补货放盘/洗碗放盘」按消费点分句 R26）。
- * 链=缺额架（papers&lt;10 或 PLATES&lt;18）→ 取耗材（先女仆背包后 storageZone 内
- * IMaidStorage 源）→ 走位 → 写属性放入（两遍法同守恒；音效腿省略=外观面，行为面等价）。
+ * 链=缺额架（papers&lt;10 或 PLATES&lt;18）→ 取耗材（先女仆背包后执照工作区
+ * {@link OtcFaces#waiterWorkZone} 单区单源内 IMaidStorage 源——工作区批 C-2/C-3；
+ * 沿革=storageZone 双区扫随工作区批退役）→ 走位 → 写属性放入（两遍法同守恒；音效腿省略=外观面，行为面等价）。
  *
  * <p>两段走位以背包持物自观察分相（无实例状态，跨女仆共享安全；同 ChefTakeOrderTask
  * 口径）：无持=走料源（到点 extract 入背包）→ 下窗有持=走货架（到点 put）。断供风险实证
@@ -67,9 +68,9 @@ import org.slf4j.LoggerFactory;
  * ChefScheduler.getStorageZone、MaidStorageRegistry.tryGetAt（0.5.3 :25 实证，0.5.5 类改名）；
  * InvUtil.take(ServerLevel,BlockPos,IMaidStorage,IItemHandler,Ingredient,int)→boolean
  * 守恒三腿（extract→insertItemStacked 全背包→insert 回写料源→余量 ItemEntity 掉落，
- * 0.5.3 :244 实证——F-9135 取皮链换宿主单源）。货架发现=绑店机工作圈扫（F-9221 zone
- * 单源——OtcFaces.inWaiterZone 圈谓词，prepZone+storageZone 双区扫借用的单源替换；
- * 区外货架不发现）。皮革源取料=IMaidStorage
+ * 0.5.3 :244 实证——F-9135 取皮链换宿主单源）。货架发现=执照工作区单区单源扫（
+ * OtcFaces.waiterWorkZone——工作区批 C-2/C-3；沿革=inWaiterZone 圈谓词/prepZone+
+ * storageZone 双区扫借用随工作区批退役；区外货架不发现）。皮革源取料=IMaidStorage
  * 单源（OtcStorage 注册面，黑名单/能力掩码由注册面统一把关）。</p>
  *
  * <p>Neo 形态适配（forge 实形态差五笔，逐笔申报在 plan.reason）：①锁键=TARGET_POS

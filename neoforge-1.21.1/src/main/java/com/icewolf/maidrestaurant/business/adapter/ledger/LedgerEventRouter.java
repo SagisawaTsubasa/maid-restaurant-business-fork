@@ -434,6 +434,7 @@ public final class LedgerEventRouter {
         reportSelfCheck("账本", () -> ShopLedger.selfCheck(event.getServer().registryAccess()));
         reportSelfCheck("校对器", LedgerReconciler::selfCheck);
         reportSelfCheck("补货卡接线", LedgerEventRouter::restockMixinEvidence);
+        reportSelfCheck("画区接线", LedgerEventRouter::zoneSelectionMixinEvidence);
     }
 
     /**
@@ -473,6 +474,30 @@ public final class LedgerEventRouter {
             Class.forName("com.mastermarisa.maid_restaurant.core.order.RestockOrderProcessor");
         } catch (Throwable t) {
             violations.add("RestockOrderProcessor 强制类加载失败：" + t);
+        }
+        return violations;
+    }
+
+    /**
+     * 画区接线 apply 证据线（R1-fix T5 5a——v5-inject-055c R1/[1] 残余证据缺口补实证，
+     * 裁点一裁定降 P2 与 F-9307 前例同族同档）：C-1 写侧 mixin 宿主=ZoneSelectionHandler
+     * 此前无强制加载线，空闲服冒烟期类不加载→force 腿 apply 零证据〔runserver_c2_verdict
+     * .txt:5 force=False 同病灶=F-9307 前例 A-2 同性质〕；照 restockMixinEvidence 一比一
+     * 平行 runner（一个 runner 两种职责 FAIL 归因不清=判断书否弃项）：ServerStarted 时机
+     * 强制类加载宿主类→mixin apply→「Mixing ZoneSelectionSlotForceMixin into
+     * ZoneSelectionHandler」落日志=runServer 门对 force 腿从真空变实证，T3 finish-TAIL
+     * 第二注入器同宿主类同批覆盖。目标类静态初始化=私有常量 MAX_CORNER_DISTANCE_SQR+
+     * 私有构造零副作用实证（0.5.5 树 ZoneSelectionHandler :20-26，与 restockMixinEvidence
+     * 对 RestockOrderProcessor :29-36 的同款论证同形；非 R7 禁的 mixin 配置包内类引用——
+     * :466 注释先例同口径）。加载失败=violation 走 reportSelfCheck FAIL ERROR 行（错误
+     * 必须响）。残余照旧（真机清单）：finish 被真画区触达的行为面不在本证据线内。
+     */
+    private static List<String> zoneSelectionMixinEvidence() {
+        List<String> violations = new ArrayList<>();
+        try {
+            Class.forName("com.mastermarisa.maid_restaurant.item.ZoneSelectionHandler");
+        } catch (Throwable t) {
+            violations.add("ZoneSelectionHandler 强制类加载失败：" + t);
         }
         return violations;
     }

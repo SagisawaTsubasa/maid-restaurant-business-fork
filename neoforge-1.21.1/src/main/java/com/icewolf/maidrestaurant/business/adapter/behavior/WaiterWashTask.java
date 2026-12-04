@@ -67,8 +67,9 @@ import org.slf4j.LoggerFactory;
  *
  * <p>阈值=D-2/F-9262 打单机附件现值（排班表 GUI 阈值行编辑视图=同批落位；无板缺省
  * {@link ShopRules#DEFAULT_MIN_PLATES_TO_WASH}=forge GameplayConfig :43 同源）。
- * 发现面=绑店机工作圈扫（F-9221 zone 单源——{@link OtcFaces#inWaiterZone} 圈谓词，
- * prepZone+storageZone 双区扫借用的单源替换；区外洗碗机不发现）。排班闸=SCHED_AUTO_WASH
+ * 发现面=执照工作区单区单源扫（{@link OtcFaces#waiterWorkZone}——工作区批 C-2/C-3；
+ * 沿革=inWaiterZone 圈谓词/prepZone+storageZone 双区扫借用随工作区批退役；区外洗碗机
+ * 不发现）。排班闸=SCHED_AUTO_WASH
  * 「洗碗」（数据面 WP10 已恢复默认开；D-5 显式配对门=机缺位→false，参照 forge
  * WaiterWashTask :108-110 形态——供链传导防御面）。观测面三响（F-9266）=取零（判 READY
  * 进场实取 0=竞态漂移，三诊断 BE 状态反推/storedPlates/背包余量）+溢出（桥内 popResource

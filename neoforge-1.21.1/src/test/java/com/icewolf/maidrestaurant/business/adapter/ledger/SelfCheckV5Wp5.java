@@ -49,9 +49,12 @@ import net.minecraft.nbt.CompoundTag;
  * 中文消息字面量负向禁形</b>；⑩F1 jar 漂移钉（交付 jar 内 OrderMachineScreen.class 常量池
  * 字节含 init/containerTick/OrderMachineScreenHandler——OTC 换版删方法漂移即红）。
  * <b>不可静态钉面</b>（残余，防线=runServer 集成门/真机清单）：mixin 生产形态 apply（common
- * 十六件 apply=ServerStarted 证据线强制加载保证（件数以钉 P8f2 为准——T8/F-9249 头注诚实化）
- * ——LedgerEventRouter 补货卡接线自检（钉055-APPLY-EVIDENCE 码面锚，Wp4）+runServer 16/16
- * 日志面双锚，v5-inject-055 R1-fix 订正「runServer 只证」旧句；client 节四件专用服不 apply
+ * 十六件 apply=ServerStarted 双证据线强制加载保证（件数以钉 P8f2 为准——T8/F-9249 头注诚实化）
+ * ——LedgerEventRouter 补货卡接线+画区接线双自检线（RestockOrderProcessor+ZoneSelectionHandler
+ * 双 forName 强载——钉055-APPLY-EVIDENCE 码面锚，Wp4）+runServer 16/16 日志面双锚〔
+ * v5-inject-055c R1-fix T5 5a 补画区接线强载线——force 腿（ZoneSelectionSlotForceMixin）
+ * apply 自此有 runServer 日志面，「16/16」宣称变真；v5-inject-055 R1-fix「runServer 只证」
+ * 旧句与 force=False 证据缺口一并闭合〕；client 节四件专用服不 apply
  * =dedicated 服正确形态；client apply 运行证据=OrderMachineScreenMixin F2 INFO 行真机留证
  * 照旧）、OTC giveCoins 真截断
  * 端到端、铃单真机全链（点单→扣款→机线→打包→送达→跨维拆包到账）、收款栏真 GUI 点击、

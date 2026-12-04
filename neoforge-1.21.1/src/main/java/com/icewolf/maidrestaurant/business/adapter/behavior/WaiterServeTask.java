@@ -61,8 +61,9 @@ import org.slf4j.LoggerFactory;
  * <p>锁键=TARGET_POS VALUE_ABSENT（Neo 1.21.1 家规）；五覆写 catch(Throwable)+logGuard
  * 护栏；warnThrottled F-8302 键文分离；实例无状态（跨女仆共享安全）。多侍者并发取同台
  * =到点 getPlateStack 竞态零盘 WARN 节流自愈（serve-plate-gone 观测面——取零必响家族
- * 口径；T-D3 后他侍者先取=台在盘位空分支承载〔R2[5] 宣称面补达〕）。发现圈=绑店机
- * zone（{@link OtcFaces#inWaiterZone} 单源 R18 同家族）。</p>
+ * 口径；T-D3 后他侍者先取=台在盘位空分支承载〔R2[5] 宣称面补达〕）。发现域=执照工作区
+ * 单区单源（{@link OtcFaces#waiterWorkZone}——工作区批 C-2/C-3；沿革=inWaiterZone 机位圈
+ * 谓词随工作区批退役）。</p>
  */
 public class WaiterServeTask extends MaidCheckRateTask {
 

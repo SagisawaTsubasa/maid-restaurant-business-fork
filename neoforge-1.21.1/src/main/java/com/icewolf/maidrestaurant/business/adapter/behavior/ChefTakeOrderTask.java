@@ -135,14 +135,15 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
             if (!super.checkExtraStartConditions(level, maid)) {
                 return false;
             }
+            if (OrderTranslator.carryingExpiredOrderPaper(maid, level.getGameTime())) {
+                // 持过期纸让路 DisposeOrder 处置任务（自包腿——女仆自己管自己的包，WP4'）：
+                // 接单不再复检循环（pickTarget 挑纸本就跳过期纸，此处只断持纸停摆回路；
+                // DisposeOrder 无桶 DROP 腿保证过期纸不驻留——R2-fix T-B/F-9229，让路≤一处置周期）
+                // 判据单源=OrderTranslator.carryingExpiredOrderPaper（R1-fix T4——R18 与
+                // WaiterGreetTask check 顶层镜像同源防复制）
+                return false;
+            }
             if (OrderTranslator.carryingOrderPaper(maid)) {
-                if (OrderTranslator.isOtcPaperExpired(OrderTranslator.peekCarriedPaper(maid),
-                        level.getGameTime())) {
-                    // 持过期纸让路 DisposeOrder 处置任务（自包腿——女仆自己管自己的包，WP4'）：
-                    // 接单不再复检循环（pickTarget 挑纸本就跳过期纸，此处只断持纸停摆回路；
-                    // DisposeOrder 无桶 DROP 腿保证过期纸不驻留——R2-fix T-B/F-9229，让路≤一处置周期）
-                    return false;
-                }
                 BlockPos counter = findCounter(level, maid);
                 if (counter == null) {
                     warnThrottled(level, maid, "counter-missing", "持纸但 zone 内无空位操作台（停摆可见）");

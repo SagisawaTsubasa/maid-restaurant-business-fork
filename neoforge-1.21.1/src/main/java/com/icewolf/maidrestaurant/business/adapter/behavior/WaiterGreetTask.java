@@ -95,6 +95,13 @@ public class WaiterGreetTask extends MaidCheckRateTask {
             if (!super.checkExtraStartConditions(level, maid)) {
                 return false;
             }
+            // 持过期纸让路 DisposeOrder 处置任务（ChefTakeOrderTask check 顶层镜像——F-9229
+            // 对称保持，R1-fix T4/[4]：check 顶层断净防 EXPIRED_HELD 落台空转循环；判据单源
+            // =OrderTranslator.carryingExpiredOrderPaper R18；静默=Chef 同形——处置观测链=
+            // DisposeOrder 处置 WARN+canPlaceCarriedPaper 死码防御臂+落台到点漂移臂 WARN）
+            if (OrderTranslator.carryingExpiredOrderPaper(maid, level.getGameTime())) {
+                return false;
+            }
             // F-9221 绑店链 gate+D-5 显式配对门（forge Greet :121-123 形态——无执照/未绑店/
             // 店未配对机=纯前置店零动作，臂①臂②同门）
             OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
@@ -277,13 +284,20 @@ public class WaiterGreetTask extends MaidCheckRateTask {
         if (OrderTranslator.isOtcPaperExpired(OrderTranslator.peekCarriedPaper(maid),
                 level.getGameTime())) {
             // 持过期纸让路 DisposeOrder 处置任务（自包腿——女仆自己管自己的包）：
-            // 落台不再复检循环；DisposeOrder 无桶 DROP 腿保证过期纸不驻留（F-9229 对称保持）
+            // 落台不再复检循环；DisposeOrder 无桶 DROP 腿保证过期纸不驻留（F-9229 对称保持）。
+            // check 顶层镜像落地后常态不可达，防御保留（未来调用方绕过 check 时兜底）
             warnThrottled(level, maid, "expired-held", "持过期纸落台不启动，留包待处置任务回收");
             return false;
         }
         BlockPos counter = findCounter(level, maid);
         if (counter == null && findClip(level, maid) == null) {
-            warnThrottled(level, maid, "counter-missing", "持纸但工作圈内无空位操作台且无空挂单夹（停摆可见——F-9221 机圈发现面；前单占台待 PACKED 清槽自愈）");
+            if (OtcFaces.waiterWorkZone(maid) != null) {
+                // 区未画时中央 WARN 已响（waiterWorkZone 单源观测，同一调用链内 findCounter
+                // 已触发）——不重复不误导，counter-missing 自此只在「区已画而台/夹真满」
+                // 语境发（R1-fix T2 2c/[3] 文案分句）
+                warnThrottled(level, maid, "counter-missing",
+                        "持纸但工作区内无空位操作台且无空挂单夹（前单占台待 PACKED 清槽自愈）");
+            }
             return false;
         }
         return true;

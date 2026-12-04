@@ -158,6 +158,22 @@ import net.minecraft.core.Direction;
  * =误红实证，本钉零锚该行），钉055-APPLY-EVIDENCE 锚零随动（forName 单行+装配行两锚不涉
  * 撤除行）——apply 证据=强制类加载成因+Mixing 行 14/14 日志面双锚。</p>
  *
+ * <p>综合判断书-R1（v5-inject-055c 首审修复批 2026-12-05）钉面维护改锚（零新钉——钉制度
+ * 全砍 2026-11-30 拍板下存量锚随码迁移）：钉CAPTURE-幂等刷新臂+钉CAPTURE-复合 exec 刷新
+ * 臂两锚随 INFO 文案迁移（「夹→台搬运幂等不重建」→「同子单捕获双触发幂等不重建」——
+ * T1 1b 撤卡判据与捕获同链修复后夹→台路径必先撤同父卡，旧文案=R21 宣称失真，锚随文案
+ * 同步改写属存量钉维护）；钉REINJECT-CLIP 各锚零随动（T1 1c 工作区腿加在盒扫循环之前，
+ * 变量名 zonePos 防串锚：captureAtClip(pos); 计数恰 1/containment 边界/RV 计数 4-2 全保持）。锚现值=修后码面实取（「以实取订正窗口」条款）。</p>
+ *
+ * <p>综合判断书-R1 批次2（v5-inject-055c 2026-12-05）钉面维护改锚续：钉055-WAITER-FIRST
+ * 改锚升邻接对（T2 2a waiterWorkZone 中央观测重构使原单行锚 {@code return
+ * ZoneStorage.get(waiter, ZoneSlot.PREP);} 消失——新锚=读行 {@code zone =
+ * ZoneStorage.get(waiter, ZoneSlot.PREP);} 恰 1+邻接对「读行→if (zone == null) {」，
+ * 按 [9]/R25 从单行文本锚升序两面：先厨师后侍者两读源互换=邻接红）。其余钉零随动
+ * （钉REINJECT-CLIP containment/RV 计数与 T1 1c 加腿共存、钉CAPTURE-超限预警臂锚
+ * counter 分支不动、钉055-APPLY-EVIDENCE 两锚不涉 T5 画区接线第二条 Class.forName——
+ * 目标串不同计数仍 1）。锚现值=修后码面实取（「以实取订正窗口」条款）。</p>
+ *
  * <p>用法：gradlew selfCheckV5Wp4；args[0]=src/main/java 根（红拍副本树传副本根，缺参=
  * 接线钉记红）；args[1]=maid_restaurant_business.mixins.json 路径。</p>
  */
@@ -578,8 +594,10 @@ public final class SelfCheckV5Wp4 {
                 countLines(cards, "&& RestockOrderItem.getInventory(stack).getSlots() > 1;") == 1);
         check("钉055-CARD-ZONESET 卡建 zone 落卡写行失守（[4] 变异④——删写行/注释化即红；恰 3=复合+子卡+单卡三构造点同文）",
                 countLines(cards, "ZoneStorage.set(stack, ZoneSlot.AREA, zone);") == 3);
-        check("钉055-WAITER-FIRST waiterWorkZone 侍者优先臂失守（[4] 变异③——侍者优先臂删/注释化即红；工作区批 C-2 锚行迁移=licenseZone 收编 OtcFaces.waiterWorkZone 单源，跨执照借用回退删）",
-                countLines(otcFaces, "return ZoneStorage.get(waiter, ZoneSlot.PREP);") == 1);
+        check("钉055-WAITER-FIRST waiterWorkZone 侍者优先臂失守（[4] 变异③——侍者优先臂删/注释化即红；工作区批 C-2 锚行迁移=licenseZone 收编 OtcFaces.waiterWorkZone 单源，跨执照借用回退删；R1-fix T2 2d/[9] 判别力升级=读行恰 1+读行-null 检查邻接对〔hasAdjacentPair 先例本文件 :235——先厨师后侍者两读源互换=邻接红，删 null 检查=邻接红，R25 三型自问过表〕）",
+                countLines(otcFaces, "zone = ZoneStorage.get(waiter, ZoneSlot.PREP);") == 1
+                        && hasAdjacentPair(otcFaces, "zone = ZoneStorage.get(waiter, ZoneSlot.PREP);",
+                                "if (zone == null) {"));
         check("钉055-APPLY-EVIDENCE 补货卡接线 apply 证据线失守（[1]——强制类加载行恰 1+reportSelfCheck 装配行整行在场，删/注释化装配行、注释化 forName、目标串改字、第二参改写即红）",
                 countCodeOccurrences(router,
                         "Class.forName(\"com.mastermarisa.maid_restaurant.core.order.RestockOrderProcessor\")") == 1
@@ -600,8 +618,8 @@ public final class SelfCheckV5Wp4 {
                 hasExactLine(translator, "public static boolean captureAtCounter(ServerLevel level, BlockPos counterPos) {"));
         check("钉CAPTURE-路③挂夹入口行缺失（WP7 storeOne 动作点）",
                 hasExactLine(translator, "public static boolean captureAtClip(ServerLevel level, ItemStack otcPaper, BlockPos clipPos) {"));
-        check("钉CAPTURE-幂等刷新臂缺失（夹→台搬运子单不重建=仅刷新执行位）",
-                hasExactLine(translator, "LOGGER.info(\"[mrb] 补货卡执行位刷新（夹→台搬运幂等不重建）：parent={} 子单={} exec={}\","));
+        check("钉CAPTURE-幂等刷新臂缺失（同子单捕获双触发子单不重建=仅刷新执行位；R1-fix T1 1b/[10] 撤卡同链修复后夹→台路径必先撤同父卡，本臂承接=捕获路②双触发——锚随 INFO 文案迁移维护）",
+                hasExactLine(translator, "LOGGER.info(\"[mrb] 补货卡执行位刷新（同子单捕获双触发幂等不重建）：parent={} 子单={} exec={}\","));
         check("钉CAPTURE-区面操作台账本接线行缺失（B 方案区卡=ShopLedger COUNTERTOP 全量 pos）",
                 hasExactLine(translator, "OtcStorage.ShopBlockKind.COUNTERTOP.ledgerKey());"));
         check("钉CAPTURE-超限预警臂缺失（zone.size()≤128 上限核对——错误必须响）",
@@ -630,8 +648,8 @@ public final class SelfCheckV5Wp4 {
                 hasAdjacentPair(translator, "if (orderId == null || orderId.isEmpty()) {", "return;"));
         check("钉WITHDRAW-NOID-GUARD-MACHINE 守卫体观测腿失守（F-8227 随批清偿——withdrawForMachine 守卫体 debugThrottled withdraw-no-id 恰 1，掏空守卫体即红）",
                 countLines(translator, "debugThrottled(level, machine.getBlockPos().asLong(), \"withdraw-no-id\",") == 1);
-        check("钉CAPTURE-复合 exec 刷新臂缺失（判断书-R1 T2/[2]——复合臂对称半边 R26，夹→台搬运 exec 滞留夹位被心跳判 GONE 撤卡并取消全部子单在途；R25② 锚 INFO 文案本体）",
-                hasExactLine(translator, "LOGGER.info(\"[mrb] 复合卡执行位刷新（夹→台搬运幂等不重建）：parent={} exec={}\","));
+        check("钉CAPTURE-复合 exec 刷新臂缺失（判断书-R1 T2/[2]——复合臂对称半边 R26，exec 滞留被心跳判 GONE 撤卡并取消全部子单在途；R1-fix T1 1b/[10] 锚随 INFO 文案迁移维护；R25② 锚 INFO 文案本体）",
+                hasExactLine(translator, "LOGGER.info(\"[mrb] 复合卡执行位刷新（同子单捕获双触发幂等不重建）：parent={} exec={}\","));
         check("钉CAPTURE-EXPIRED 捕获过期闸缺失（R1-fix T1/[1]——F-9197 死单不复活，forge 同步移植=R9 吸收兑现；闸行+capture-expired 观测行双锚，删任一即红）",
                 hasExactLine(translator, "if (isOtcPaperExpired(nbt, level.getGameTime())) {")
                         && countLines(translator, "debugThrottled(level, execPosLong, \"capture-expired\",") == 1);

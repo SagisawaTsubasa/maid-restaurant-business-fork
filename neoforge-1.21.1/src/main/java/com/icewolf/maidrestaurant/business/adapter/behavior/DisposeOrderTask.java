@@ -48,8 +48,10 @@ import org.slf4j.LoggerFactory;
  * /无过期纸出包掉落臂/无 shortcut 声明位——Forge 线 F-9147 stop-gap 系其线先行面，本类即该
  * 声明的正式承接），本批=纯新增非取代。</p>
  *
- * <p>施工定⑭三项（授权在案，Neo 同语义）：垃圾桶定位=<b>zone 内扫描</b>（prepZone+storageZone
- * 并查取最近，复用 findCounter 迭代+isLoaded 守卫形态；V4.1 半径缓存面不迁——33³ 级扫描已随
+ * <p>施工定⑭三项（授权在案，Neo 同语义）：垃圾桶定位=<b>执照工作区内扫描</b>（
+ * OtcFaces.waiterWorkZone 单区单源——工作区批 C-2/C-3，本类注下方 :67 段 C-2 换源说明
+ * 与此句的矛盾即此消除；沿革=prepZone+storageZone 并查取最近随工作区批退役，复用
+ * findCounter 迭代+isLoaded 守卫形态；V4.1 半径缓存面不迁——33³ 级扫描已随
  * WP7-R1 F-9159 判 P3 反面先例禁复刻；shortcut: zone 外垃圾桶不发现，玩家把垃圾桶画进工作区
  * 即通，&lt;何时升级&gt;=zone 语义扩展批并入全局缓存面）；无桶回退=<b>取纸腿去桶闸</b>（F-8296
  * 逃生——施工定⑭「留原位（不产腿不丢弃）」半边修订，主会话三裁批准在案〔Forge F-9196 DROP
