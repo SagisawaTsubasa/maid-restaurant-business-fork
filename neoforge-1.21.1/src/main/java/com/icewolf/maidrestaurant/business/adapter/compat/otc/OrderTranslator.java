@@ -244,6 +244,79 @@ public final class OrderTranslator {
         return false;
     }
 
+    // ============ 夹→台直传单源（055批B B-1 夹→台搬运腿回植）============
+
+    /**
+     * 夹→台转移收口状态（055批B B-1——消费侧按状态各自 warnThrottled/INFO 分句 R26；
+     * CLIP_EMPTY=夹面纸被截胡竞态，零动作自愈面〔placePaperAtCounter NOT_CARRYING
+     * 同口径〕）。
+     */
+    public enum ClipTransferResult {
+        /** 挂单夹缺位/漂移，或夹面已非订单纸（发现面后竞态）。 */
+        CLIP_MISSING,
+        /** 夹内纸已被截胡（takeOne 空臂竞态——零动作自愈面）。 */
+        CLIP_EMPTY,
+        /** 操作台缺位（BE 非操作台/漂移）。 */
+        COUNTER_MISSING,
+        /** 纸专槽 0 被占（不覆盖塞纸；takeOne 后竞态臂=回滚原夹）。 */
+        SLOT_OCCUPIED,
+        /** 夹面纸已过期（留夹交 DisposeOrder 回收——禁落台禁掉地，placePaperAtCounter 口径）。 */
+        EXPIRED_HELD,
+        /** 转移成功（槽 0 已置纸+captureAtCounter 已行+setChanged 已落——夹→台幂等不重建）。 */
+        SUCCESS
+    }
+
+    /**
+     * 夹→台直传单源（055批B B-1 夹→台搬运腿回植——ChefTakeOrderTask 到点臂消费）：
+     * 蓝本=0.3.12.3 tag {@code v2/V2FetchOrderBehavior} SRC_CLIP 原子转移段（夹→台不落
+     * 背包+放台失败回滚原夹；V4.1 冻结树 6b26e71 OrderFetchBridge javadoc 同语义互证——
+     * 「厨师只寻路到空闲操作台，到达交互时直接把挂单夹上的订单传送到操作台槽 0（夹→台，
+     * 不经过背包、不落地）；放台失败则回滚到原夹」）。序=台缺/槽 0 占/夹缺/过期四闸→
+     * takeOne→槽 0 占复检（竞态臂=storeOne 回滚原夹，回滚失败 popResource 落夹位=蓝本
+     * 逐字）→set(0,paper)→entryGuard("maid-counter-capture") captureAtCounter（F-9200
+     * 键面单源——夹→台搬运幂等不重建：captureExec 差集判+复合卡 exec 刷新既有面承接，
+     * 只刷执行位坐标）→setChanged。夹单不 emit ACCEPTED 不刷顾客（0.3.12.3
+     * OrderFetchBridge javadoc「挂单夹上的 walk-in 订单顾客在接待阶段已存在，不再生成」
+     * +WaiterGreetTask 落台臂②同口径）；夹面纸不补 T-D2 三键章（greet 产单
+     * GreetBridge.greet 盖章/玩家 GUI 取纸原生 onTake 盖章=夹面纸恒带机址键，接单 start
+     * 补章面只覆盖 fork 直改机槽形态）。
+     */
+    public static ClipTransferResult transferClipToCounter(ServerLevel level, BlockPos clipPos,
+            BlockPos counterPos) {
+        if (!(level.getBlockEntity(counterPos) instanceof TakeoutBoxBlockEntity counter)) {
+            return ClipTransferResult.COUNTER_MISSING;
+        }
+        if (!counter.getItems().get(0).isEmpty()) {
+            return ClipTransferResult.SLOT_OCCUPIED;
+        }
+        if (!(level.getBlockEntity(clipPos) instanceof OrderClipBlockEntity clip) || clip.isEmpty()) {
+            return ClipTransferResult.CLIP_MISSING;
+        }
+        ItemStack peek = clip.content();
+        if (!isOtcOrderPaper(peek)) {
+            return ClipTransferResult.CLIP_MISSING;
+        }
+        if (isOtcPaperExpired(peek, level.getGameTime())) {
+            return ClipTransferResult.EXPIRED_HELD;
+        }
+        ItemStack paper = clip.takeOne();
+        if (paper.isEmpty()) {
+            return ClipTransferResult.CLIP_EMPTY;
+        }
+        if (!counter.getItems().get(0).isEmpty()) {
+            // 竞态臂：放台失败回滚原夹（蓝本逐字——storeOne 失败 popResource 落夹位可见）
+            if (!clip.storeOne(paper)) {
+                Block.popResource(level, clipPos, paper);
+            }
+            return ClipTransferResult.SLOT_OCCUPIED;
+        }
+        counter.getItems().set(0, paper);
+        LedgerEventRouter.entryGuard("maid-counter-capture", level, counterPos.asLong(),
+                () -> captureAtCounter(level, counterPos));
+        counter.setChanged();
+        return ClipTransferResult.SUCCESS;
+    }
+
     /** 持纸判定单源（T1/F-9242 收编——ChefTakeOrderTask 迁入；判据=isOtcOrderPaper 判据单源 R18，「OrderItem instanceof」第三处复制消解）。 */
     public static boolean carryingOrderPaper(EntityMaid maid) {
         IItemHandler inv = maid.getAvailableInv(false);

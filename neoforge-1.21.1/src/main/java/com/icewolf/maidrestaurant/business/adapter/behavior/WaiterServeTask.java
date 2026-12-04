@@ -48,8 +48,11 @@ import org.slf4j.LoggerFactory;
  * 绑店机工作圈扫待配送台（TakeoutBox 上方 {@link FoodPlateBlockEntity} 盘非空——0.3.12
  * TaskManager.updateDeliveryCaches :1729-1744 判据直迁），盘面 orderId 匹配客在场才取
  * （前置校验防「取了没人吃」滞包放大——0.3.12 取盘后找客失败盘滞包语义的 V5 收紧形，
- * 滞台盘堵 isOutputBlocked 危害申报：客 despawn 滞台盘本行为不取，观测面 serve-customer-
- * missing 承载可见性），取盘入包=下拍臂①接力（家族 60t 重启口径）。排班闸=
+ * 滞台盘堵 isOutputBlocked 危害申报：客 despawn 滞台盘本行为不取，观测面=serve-counter-
+ * customer-missing 台扫臂+持盘臂滞包 serve-customer-missing 双承载〔055批B R9 回植订正
+ * ——旧文单举持盘臂键失实（台扫 continue 静默）；客检索心亦统一绑店机位 shopCenter，
+ * 与客生成域（机心 24 圈垂直 ±8）同心——台/椅分居店界两侧时台心 32 圈覆盖不到的静默
+ * 跳过病消根〕），取盘入包=下拍臂①接力（家族 60t 重启口径）。排班闸=
  * SCHED_AUTO_ENABLED 总闸（SCHED_AUTO_DELIVERY 位=铃单改道既有归属不占用——注释
  * ScheduleBoardBlockEntity:247-250 接线表实证）+D-5 显式配对门（机缺位→false——
  * WaiterWashTask :98-102 同款供链传导防御面）。</p>
@@ -125,13 +128,26 @@ public class WaiterServeTask extends MaidCheckRateTask {
      * 相位解析单源（臂序申报）：①持盘送客（已持盘优先闭环——盘面 orderId 匹配客在场才
      * 启动，无客 check false 让出滞包 WARN 观测）；②zone 扫待配送台取盘（盘面 orderId
      * 匹配客在场前置校验——收紧形申报见类注）；全无=null（零动作）。
+     *
+     * <p>055批B R9 回植（forge 仓 a78d711 T1/F-9301 已验证形态直迁保形）：机查询前移+
+     * 两臂检索心统一绑店机位 shopCenter（持盘臂/台扫臂共用一次 waiterPairedMachine——
+     * 调用数维持 check 1+本方法 1=2）。行为差申报=持盘臂在「行为激活后机被拆」窗内由
+     * 「仍可送」变 null 让出（check 门已要求机在，窗=check/start 间隙边缘态，盘滞包下拍
+     * 重探——forge 判书推演同源）；半径不改=DELIVERY_CUSTOMER_RANGE=32 直迁件同常量在位
+     * （AABB(center).inflate(32) 以机心覆盖机心 24 圈全店——forge R4 报告 §一[1] 复核
+     * 证据同论证，「半径提 48」备选 forge 侧已弃选）。</p>
      */
     @Nullable
     private BlockPos resolveTarget(ServerLevel level, EntityMaid maid) {
+        OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+        if (machine == null) {
+            return null;
+        }
+        BlockPos shopCenter = machine.getBlockPos();
         String carriedOrderId = carriedPlateOrderId(maid);
         if (carriedOrderId != null) {
             LivingEntity customer = DeliveryBridge.findCustomerByOrderId(level,
-                    maid.blockPosition(), carriedOrderId, DeliveryBridge.DELIVERY_CUSTOMER_RANGE);
+                    shopCenter, carriedOrderId, DeliveryBridge.DELIVERY_CUSTOMER_RANGE);
             if (customer != null) {
                 return customer.blockPosition();
             }
@@ -140,18 +156,18 @@ public class WaiterServeTask extends MaidCheckRateTask {
                             + "——盘滞包待客归位/过期处置面，让出做别的差事）");
             return null;
         }
-        OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
-        if (machine == null) {
-            return null;
-        }
-        return findServingCounter(level, maid, machine.getBlockPos());
+        return findServingCounter(level, maid, shopCenter);
     }
 
     /**
      * 待配送台发现：绑店机工作圈扫 TakeoutBox 上方 FoodPlateBlockEntity 盘非空（0.3.12
      * TaskManager.updateDeliveryCaches 判据直迁）∧盘面 orderId 匹配客在场（前置校验——
      * 类注收紧形申报），取最近；外卖袋形态（TakeoutBagBlockEntity）不进本面=②线塞站
-     * 分流不 regress。
+     * 分流不 regress。055批B R9 回植：客检索心=入参 center（绑店机位）替代台位心——
+     * 几何病消根（检索圆心取就近实体位而客生成保证域=机心 24 圈，32 半径就近圆覆盖不到
+     * 店界两侧椅=合法在场客被判 null 滞台盘堵 isOutputBlocked 按台停摆）；空号/客不在场
+     * 两分句观测臂（R26 同键分句——空号=OTC 数据异常信号禁静默，客不在场=滞台盘待客
+     * 归位常态观测）。
      */
     @Nullable
     private BlockPos findServingCounter(ServerLevel level, EntityMaid maid, BlockPos center) {
@@ -178,9 +194,20 @@ public class WaiterServeTask extends MaidCheckRateTask {
             }
             CompoundTag tag = DataCompat.copy(plate);
             String orderId = tag != null ? tag.getString("OrderId") : "";
-            if (orderId.isEmpty() || DeliveryBridge.findCustomerByOrderId(level, pos.immutable(),
-                    orderId, DeliveryBridge.DELIVERY_CUSTOMER_RANGE) == null) {
-                continue; // 客不在场不取（滞台盘观测面=serve-customer-missing 族承载）
+            // 055批B R9 回植：检索心=入参 center（绑店机位）替代台位心（pos.immutable()）
+            // ——几何病消根；空号/客不在场两分句观测臂（R26 同键分句）
+            if (orderId.isEmpty()) {
+                warnThrottled(level, maid, "serve-counter-customer-missing",
+                        "台面盘 orderId 缺失未取（数据异常面——OTC 产链恒写单号）：counter="
+                                + pos.toShortString());
+                continue;
+            }
+            if (DeliveryBridge.findCustomerByOrderId(level, center, orderId,
+                    DeliveryBridge.DELIVERY_CUSTOMER_RANGE) == null) {
+                warnThrottled(level, maid, "serve-counter-customer-missing",
+                        "台面盘无匹配顾客未取（滞台盘待客归位/过期处置，下拍重探）：counter="
+                                + pos.toShortString() + " orderId=" + orderId);
+                continue;
             }
             double d = maid.blockPosition().distSqr(pos);
             if (d < bestDist) {

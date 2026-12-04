@@ -7,6 +7,8 @@ import cn.breezeth.ordertocook.block.entity.TakeoutBoxBlockEntity;
 import cn.breezeth.ordertocook.util.DataCompat;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.google.common.collect.ImmutableMap;
+import com.icewolf.maidrestaurant.business.adapter.block.JiuhuStationBlockEntity;
+import com.icewolf.maidrestaurant.business.adapter.block.OrderClipBlockEntity;
 import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntity;
 import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
@@ -65,6 +67,29 @@ import org.slf4j.LoggerFactory;
  * （shortcut: 仅发现 zone 内操作台，zone 外台不发现——施工定⑪ counter→machine→core
  * 定位链直迁未落，<何时升级>=施工定⑪ 落地批）。失败可见=节流 WARN（持纸无台/有单无台/
  * 槽 0 被占/背包放不下），禁静默回落。</p>
+ *
+ * <p>055批B B-1 夹→台搬运腿回植（蓝本=0.3.12.3 tag {@code v2/V2FetchOrderBehavior}
+ * SRC_CLIP 直传语义+V4.1 冻结树 6b26e71 OrderFetchBridge javadoc 同语义互证）：pickTarget
+ * 挑纸源扩挂单夹（域=prepZone 与 findCounter 同域——蓝本「夹单只需覆盖操作台」；zone 外
+ * 夹不发现=台发现同族 shortcut 施工定⑪），夹单同 OrderScore 打分（选纸序作用点语义=
+ * wiki fork 页 0.5 章机制 2「挑纸=OrderScore 唯一使用点⑥」，翻译〔订单出生〕与搬运
+ * 〔接单节奏〕解耦），胜出夹单=直传差事：夹纸不落背包、只走位操作台，到点臂 stop 面
+ * {@link OrderTranslator#transferClipToCounter} 直传（夹→台不落背包+放台失败回滚原夹；
+ * CLIP_EMPTY 竞态零动作自愈；无状态重挑语义=实例共享安全不持腿态——到点时 pickTarget
+ * 现值重挑，挑中夹单且已到台=直传执行）；夹单不 emit ACCEPTED 不刷顾客（walk-in 客
+ * 接待段已存在——蓝本 javadoc「挂单夹上的 walk-in 订单顾客在接待阶段已存在，不再生成」
+ * +WaiterGreetTask 落台臂②同口径）。夹→台搬运幂等=captureAtCounter 差集判+复合卡
+ * exec 刷新既有面承接（OrderTranslator :447-460 承接面——不刷新则心跳按 exec 位探纸
+ * 两面皆无判 GONE 撤卡）。</p>
+ *
+ * <p>055批B B-2 站闸 A 方案（用户裁 2026-12-03「每次挑外卖单查速递站在场，没站不接
+ * 不建卡；建站后自然恢复」）：pickTarget 两源挑纸中，外卖纸（Delivery=true）接单前查
+ * 速递站在场——判据单源={@link JiuhuStationBlockEntity#findNearbyStation}（方界 24/±16
+ * +空槽过滤），圆心=配对机位（塞站腿 F-9259 店界锚同族）；半径引用 zone 单源
+ * {@link OtcFaces#WAITER_ZONE_RADIUS}（STATION_SCAN_RADIUS 家族 R18 禁字面量）。没站=
+ * 节流 WARN（station-absent 观测面）不接；堂食纸恒放行。对账 F-9259 已修面
+ * （WaiterPackTask 塞站腿=送时面）语义不打架：本闸=接时面（上游），站满=findNearbyStation
+ * 空槽过滤同闸不接新外卖单（在途袋照走塞站腿 WARN 落 PACK 腿既有语义）。</p>
  *
  * <p>API 实证（0.5.3 Neo 反编译树 D:/project/temp/v5-api-autopsy/src-maid_restaurant-0.5.3
  * +OTC 1.3.6 反编译树 src-ordertocook-1.3.6）：MaidCheckRateTask(Map,int,int) 构造器+
@@ -144,6 +169,13 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
                 if (pick == null) {
                     return;
                 }
+                if (pick.clipPos() != null) {
+                    // 055批B B-1 夹→台直传差事（SRC_CLIP 蓝本——夹纸不落背包：只走位操作台，
+                    // 到点臂 stop 面 transferClipIfPicked 执行直传）
+                    MemoryUtil.setWalkAndLookTargetMemories(maid, pick.counterPos(), pick.counterPos(),
+                            this.movementSpeed, 0);
+                    return;
+                }
                 ItemStack paper = pick.machine().getItems().get(pick.slot());
                 if (!OrderTranslator.isOtcOrderPaper(paper)) {
                     return;
@@ -221,9 +253,14 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
     protected void stop(ServerLevel level, EntityMaid maid, long gameTime) {
         try {
             BlockPos target = walkTargetOf(maid);
-            if (target != null && isCloseEnough(maid, target) && OrderTranslator.carryingOrderPaper(maid)
+            if (target != null && isCloseEnough(maid, target)
                     && level.getBlockEntity(target) instanceof TakeoutBoxBlockEntity) {
-                placePaper(level, maid, target);
+                if (OrderTranslator.carryingOrderPaper(maid)) {
+                    placePaper(level, maid, target);
+                } else {
+                    // 055批B B-1 夹→台直传差事到点臂（不落背包——无持纸态=夹源重挑面）
+                    transferClipIfPicked(level, maid);
+                }
             }
         } catch (Throwable t) {
             logGuard(level, "stop", t);
@@ -243,7 +280,11 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
         }
     }
 
-    /** 挑纸单源：配对机待取纸中按 OrderScore 择优（跳过到时纸），返回机+槽+台三联。 */
+    /**
+     * 挑纸单源：配对机待取纸+prepZone 挂单夹（055批B B-1 双源）中按 OrderScore 择优
+     * （跳过到时纸；外卖纸先过 B-2 站闸），返回机+槽+台+夹源四联（clipPos 非空=夹→台
+     * 直传差事，machine/slot 退役 null/-1；null=打单机源）。
+     */
     @Nullable
     private Pick pickTarget(ServerLevel level, EntityMaid maid) {
         OrderMachineBlockEntity machine = OtcFaces.nearestPairedMachine(level, maid.blockPosition());
@@ -261,6 +302,7 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
         long now = level.getGameTime();
         double bestScore = Double.NEGATIVE_INFINITY;
         int bestSlot = -1;
+        BlockPos bestClip = null;
         var items = machine.getItems();
         for (int i = 0; i < items.size(); i++) {
             ItemStack paper = items.get(i);
@@ -271,13 +313,48 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
             if (isExpired(nbt, now)) {
                 continue;
             }
+            if (!deliveryStationGate(level, maid, machine, nbt)) {
+                continue;
+            }
             double score = scorePaper(nbt);
             if (score > bestScore) {
                 bestScore = score;
                 bestSlot = i;
+                bestClip = null;
             }
         }
-        if (bestSlot < 0) {
+        // 055批B B-1 夹→台搬运腿：挂单夹源扫描（域=prepZone 与 findCounter 同域——蓝本
+        // 「夹单只需覆盖操作台」；zone 外夹不发现=台发现同族 shortcut 施工定⑪；
+        // immutable()=zone 迭代位保形取幂等）
+        AbstractZone zone = ChefScheduler.getPrepZone(maid);
+        if (zone != null) {
+            for (BlockPos pos : zone) {
+                if (!level.isLoaded(pos)) {
+                    continue;
+                }
+                if (!(level.getBlockEntity(pos) instanceof OrderClipBlockEntity clip) || clip.isEmpty()) {
+                    continue;
+                }
+                ItemStack clipPaper = clip.content();
+                if (!OrderTranslator.isOtcOrderPaper(clipPaper)) {
+                    continue;
+                }
+                CompoundTag nbt = DataCompat.copy(clipPaper);
+                if (isExpired(nbt, now)) {
+                    continue;
+                }
+                if (!deliveryStationGate(level, maid, machine, nbt)) {
+                    continue;
+                }
+                double score = scorePaper(nbt);
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestSlot = -1;
+                    bestClip = pos.immutable();
+                }
+            }
+        }
+        if (bestSlot < 0 && bestClip == null) {
             return null;
         }
         BlockPos counterPos = findCounter(level, maid);
@@ -285,7 +362,8 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
             warnThrottled(level, maid, "counter-missing", "有单可接但 zone 内无空位操作台");
             return null;
         }
-        return new Pick(machine, bestSlot, counterPos);
+        return bestClip != null ? new Pick(null, -1, counterPos, bestClip)
+                : new Pick(machine, bestSlot, counterPos, null);
     }
 
     /**
@@ -404,6 +482,58 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
         }
     }
 
+    /**
+     * 夹→台直传差事到点臂（055批B B-1——蓝本「到达交互时直接传送」）：无状态重挑语义
+     * （实例共享安全不持腿态）=到点时 pickTarget 现值重挑，挑中夹单=直传执行；挑中机单=
+     * 非本臂零动作（背包腿 stop 面自有承接）。orderId 日志=核心调用前 peek 读
+     * （placePaper 同形）。落台中纸被玩家取走=CLIP_EMPTY 竞态零动作自愈。
+     */
+    private void transferClipIfPicked(ServerLevel level, EntityMaid maid) {
+        Pick pick = pickTarget(level, maid);
+        if (pick == null || pick.clipPos() == null) {
+            return;
+        }
+        String orderId = orderIdOf(level.getBlockEntity(pick.clipPos()) instanceof OrderClipBlockEntity clip
+                ? clip.content() : ItemStack.EMPTY);
+        switch (OrderTranslator.transferClipToCounter(level, pick.clipPos(), pick.counterPos())) {
+            case CLIP_MISSING -> warnThrottled(level, maid, "clip-gone",
+                    "落台时挂单夹缺位或夹面非订单纸（竞态漂移，下拍重探）");
+            case CLIP_EMPTY -> {
+                // 竞态截胡——零动作自愈（placePaper NOT_CARRYING 同口径）
+            }
+            case COUNTER_MISSING -> warnThrottled(level, maid, "counter-gone", "落台时操作台缺位");
+            case SLOT_OCCUPIED -> warnThrottled(level, maid, "slot0-occupied",
+                    "纸专槽 0 被占，不覆盖塞纸（夹纸回滚原夹）");
+            case EXPIRED_HELD -> warnThrottled(level, maid, "expired-held", "过期纸留夹待处置任务回收");
+            case SUCCESS -> LOGGER.info("[mrb] 接单夹→台直传：orderId={} counter={}",
+                    orderId, pick.counterPos().toShortString());
+        }
+    }
+
+    /**
+     * 055批B B-2 站闸（A 方案挑纸级——用户裁「每次挑外卖单查速递站在场，没站不接不建卡；
+     * 建站后自然恢复」）：外卖纸（Delivery=true）接单前查速递站在场——判据单源=
+     * JiuhuStationBlockEntity.findNearbyStation（方界 24/±16+空槽过滤），圆心=配对机位
+     * （塞站腿 F-9259 店界锚同族）；半径引用 zone 单源 OtcFaces.WAITER_ZONE_RADIUS
+     * （STATION_SCAN_RADIUS 家族 R18 禁字面量）。没站=节流 WARN（station-absent 观测面）
+     * 不接；Delivery 错型按非外卖放行（scorePaper 同判型 TAG_BYTE 精确闸，语义一致=
+     * 错型纸无配送因子同面）；非外卖纸恒放行（true）。
+     */
+    private boolean deliveryStationGate(ServerLevel level, EntityMaid maid,
+            OrderMachineBlockEntity machine, CompoundTag nbt) {
+        boolean delivery = nbt.contains("Delivery", Tag.TAG_BYTE) && nbt.getBoolean("Delivery");
+        if (!delivery) {
+            return true;
+        }
+        if (JiuhuStationBlockEntity.findNearbyStation(level, machine.getBlockPos(),
+                OtcFaces.WAITER_ZONE_RADIUS) != null) {
+            return true;
+        }
+        warnThrottled(level, maid, "station-absent",
+                "外卖单暂缓接单：店界内无空位速递站（没站不接不建卡——建站后自然恢复；塞站腿 F-9259 同族锚=配对机位）");
+        return false;
+    }
+
     /** 操作台发现：prepZone 内扫 TakeoutBox 且纸专槽 0 空位（zone 外台不发现=施工定⑪ 未落）。 */
     @Nullable
     private BlockPos findCounter(ServerLevel level, EntityMaid maid) {
@@ -464,7 +594,8 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
         return tag != null ? tag.getString("OrderId") : "?";
     }
 
-    /** 挑纸结果三联（机引用+纸槽位+落位台坐标）。 */
-    private record Pick(OrderMachineBlockEntity machine, int slot, BlockPos counterPos) {
+    /** 挑纸结果四联（机引用+纸槽位+落位台坐标+挂单夹源坐标——clipPos 非空=夹→台直传差事〔055批B B-1，machine/slot 退役 null/-1〕；null=打单机源）。 */
+    private record Pick(OrderMachineBlockEntity machine, int slot, BlockPos counterPos,
+            @Nullable BlockPos clipPos) {
     }
 }
