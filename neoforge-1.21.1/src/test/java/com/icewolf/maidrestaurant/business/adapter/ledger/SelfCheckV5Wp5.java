@@ -43,14 +43,14 @@ import net.minecraft.nbt.CompoundTag;
  * 行）+<b>extractFoods 两跳过 WARN 文案锚</b> D3/F-8235；⑦Router PACKED 接线源钉+<b>COMPLETED
  * 托管门序</b> B2/F-8229（completed-gate 行&lt;COMPLETED/EXPIRED 分流行+门内 return 存在=
  * continue-through 变异即红）；⑧注册面（wire v13+三载荷行+主类 addListener+<b>mixins.json Gson
- * 结构钉</b> G2/F-8234：required==true/defaultRequire==1/mixins 精确十四件/client 精确四件（件数以钉 P8f2/P8g 断言为准——T8/F-9249 头注诚实化，旧「八件/两件」为 WP4 时点失真句；055 批 A-4 各增一件=WaiterLicenseItemZoneMixin/WaiterLicenseScreenZoneMixin）
+ * 结构钉</b> G2/F-8234：required==true/defaultRequire==1/mixins 精确十六件/client 精确四件（件数以钉 P8f2/P8g 断言为准——T8/F-9249 头注诚实化，旧「八件/两件」为 WP4 时点失真句；055 批 A-4 各增一件=WaiterLicenseItemZoneMixin/WaiterLicenseScreenZoneMixin；工作区批 C-1 再增两件=ZoneSelectionSlotForceMixin/ChefLicenseBaubleSnapshotMixin）
  * package 现值——「绿而坏」三类变异全红+P8h/P8i 整行锚+S2C 反射桥四参 I1/F-8236+收款补偿
  * uncollectEarnings 行 J2/F-8239）；⑨lang 双文件键面（九键+六新键 G5/I2）+<b>CollectNetwork
  * 中文消息字面量负向禁形</b>；⑩F1 jar 漂移钉（交付 jar 内 OrderMachineScreen.class 常量池
  * 字节含 init/containerTick/OrderMachineScreenHandler——OTC 换版删方法漂移即红）。
  * <b>不可静态钉面</b>（残余，防线=runServer 集成门/真机清单）：mixin 生产形态 apply（common
- * 十四件 apply=ServerStarted 证据线强制加载保证（件数以钉 P8f2 为准——T8/F-9249 头注诚实化）
- * ——LedgerEventRouter 补货卡接线自检（钉055-APPLY-EVIDENCE 码面锚，Wp4）+runServer 14/14
+ * 十六件 apply=ServerStarted 证据线强制加载保证（件数以钉 P8f2 为准——T8/F-9249 头注诚实化）
+ * ——LedgerEventRouter 补货卡接线自检（钉055-APPLY-EVIDENCE 码面锚，Wp4）+runServer 16/16
  * 日志面双锚，v5-inject-055 R1-fix 订正「runServer 只证」旧句；client 节四件专用服不 apply
  * =dedicated 服正确形态；client apply 运行证据=OrderMachineScreenMixin F2 INFO 行真机留证
  * 照旧）、OTC giveCoins 真截断
@@ -686,13 +686,14 @@ public final class SelfCheckV5Wp5 {
                                 && json.getAsJsonObject("injectors").get("defaultRequire").getAsInt() == 1
                                 && "com.icewolf.maidrestaurant.business.adapter.mixin".equals(
                                         json.get("package").getAsString()));
-                check("钉P8f2 mixins 数组精确集失守（恰十四件——WP6/WP4-prime 机械锚同步+WP10 新增三件：BoardBlockEntityMixin/RestaurantCoreDropMixin/RestockOrderProcessorMixin+WP11 新增一件：OrderMachineFoodListMixin+WP12 新增一件：DishwasherBlockEntityMixin+055 批 A-4 新增一件：WaiterLicenseItemZoneMixin，common 类绿而坏变异即红）",
-                        mixins != null && mixins.size() == 14 && arrayContainsAll(mixins, List.of(
+                check("钉P8f2 mixins 数组精确集失守（恰十六件——WP6/WP4-prime 机械锚同步+WP10 新增三件：BoardBlockEntityMixin/RestaurantCoreDropMixin/RestockOrderProcessorMixin+WP11 新增一件：OrderMachineFoodListMixin+WP12 新增一件：DishwasherBlockEntityMixin+055 批 A-4 新增一件：WaiterLicenseItemZoneMixin+工作区批 C-1 新增两件：ZoneSelectionSlotForceMixin/ChefLicenseBaubleSnapshotMixin，common 类绿而坏变异即红）",
+                        mixins != null && mixins.size() == 16 && arrayContainsAll(mixins, List.of(
                                 "RestaurantCoreTickMixin", "BlockEntitySetChangedMixin", "SlotItemHandlerGuardMixin",
                                 "BellMenuItemMixin", "TakeoutBagItemMixin", "TakeoutBoxBlockEntityMixin",
                                 "TaskChefMixin", "TaskWaiterMixin",
                                 "BoardBlockEntityMixin", "RestaurantCoreDropMixin", "RestockOrderProcessorMixin",
-                                "OrderMachineFoodListMixin", "DishwasherBlockEntityMixin", "WaiterLicenseItemZoneMixin")));
+                                "OrderMachineFoodListMixin", "DishwasherBlockEntityMixin", "WaiterLicenseItemZoneMixin",
+                                "ZoneSelectionSlotForceMixin", "ChefLicenseBaubleSnapshotMixin")));
                 check("钉P8g client 节精确集失守（恰四件——收款栏屏混入+Invoker+WP10 立牌成品渲染屏+055 批 A-4 侍者执照划区屏，专用服免载）",
                         client != null && client.size() == 4 && arrayContainsAll(client, List.of(
                                 "OrderMachineScreenMixin", "ScreenWidgetInvoker", "BoardScreenMixin", "WaiterLicenseScreenZoneMixin")));

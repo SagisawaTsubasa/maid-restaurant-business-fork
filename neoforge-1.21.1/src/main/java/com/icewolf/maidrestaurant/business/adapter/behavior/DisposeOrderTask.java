@@ -11,12 +11,8 @@ import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OrderTranslator;
 import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
-import com.mastermarisa.maid_restaurant.data.zone.ZoneSlot;
-import com.mastermarisa.maid_restaurant.data.zone.ZoneStorage;
 import com.mastermarisa.maid_restaurant.init.ModEntities;
 import com.mastermarisa.maid_restaurant.maid.behavior.base.MaidCheckRateTask;
-import com.mastermarisa.maid_restaurant.maid.ChefScheduler;
-import com.mastermarisa.maid_restaurant.maid.WaiterScheduler;
 import com.mastermarisa.maid_restaurant.utils.MemoryUtil;
 import com.mastermarisa.maid_restaurant.utils.PosUtil;
 import java.util.List;
@@ -67,7 +63,9 @@ import org.slf4j.LoggerFactory;
  * license.isEmpty() 直判 null——0.5.2 反编译完整口径，F-8308 验真备注），纯侍者=机器源取纸
  * +自包暂存有效、counter/clip 源与送桶惰性——挂账 WP9 批；055 适配批 A-4 已闭环=licenseZone
  * 换源（侍者执照 zones NBT 优先+厨师执照借用链回退，ZoneStorage.get :15-23 实证）+侍者执照
- * IZoneHolder mixin 注入（WaiterLicenseItemZoneMixin），纯侍者划区/寻桶面闭合〕。</p>
+ * IZoneHolder mixin 注入（WaiterLicenseItemZoneMixin），纯侍者划区/寻桶面闭合；
+ * 工作区批 C-2 再换源=OtcFaces.waiterWorkZone 单区单源（侍者执照 PREP 段优先/无侍者执照=
+ * 厨师快照读点，跨执照借用回退删——「无回退，没区不干活」B 类拍板+C-1 写读闭环）〕。</p>
  *
  * <p>形态=前置白拿基类 {@link MaidCheckRateTask} 子类（check/start/canStillUse/tick/stop 同构壳
  * +WALK_TARGET 三点记忆配对+F-9044 shouldLog 节流），无状态跨女仆共享（阶段自推导无字段态：
@@ -421,26 +419,9 @@ public class DisposeOrderTask extends MaidCheckRateTask {
     }
 
     /**
-     * 执照 zone 读单源（055 适配批 A-4 换源——Bug 2 码面修，计划书 §3 A-4③「谁有读谁」）：
-     * 女仆侍者执照 zones NBT 优先（WaiterScheduler.getWaiterLicense 0.5.5 maid 包 :15-19+
-     * ZoneStorage.get(stack,slot) :15-23 实证），缺执照/未划区回退厨师执照借用链
-     * （ChefScheduler.getPrepZone/getStorageZone——0.5.5 厨师执照读 CHEF_INFO 佩戴快照
-     * :50-70：全树唯一写入点=ChefLicenseBauble.onPutOn :12-17，读执照 ZoneStorage 后
-     * setData——非 zones NBT 直读）。
-     * 去纯 ChefScheduler 依赖=侍者执照可独立供 zone（B1/F-8306 闭环面）。
-     */
-    @Nullable
-    private static AbstractZone licenseZone(EntityMaid maid, ZoneSlot slot) {
-        ItemStack waiter = WaiterScheduler.getWaiterLicense(maid);
-        AbstractZone zone = waiter.isEmpty() ? null : ZoneStorage.get(waiter, slot);
-        if (zone != null) {
-            return zone;
-        }
-        return slot == ZoneSlot.PREP ? ChefScheduler.getPrepZone(maid) : ChefScheduler.getStorageZone(maid);
-    }
-
-    /**
-     * 垃圾桶发现（施工定⑭=zone 内扫描）：prepZone+storageZone 并查取最近；识别=
+     * 垃圾桶发现（施工定⑭=zone 内扫描；工作区批 C-2 单区化=执照工作区单源
+     * {@link OtcFaces#waiterWorkZone}——PREP+STORAGE 并查双区随 C-1 单源退役，老档
+     * STORAGE 段区不迁移重画即得=计划书 5b 风险区既认）：识别=
      * {@link TrashCanBridge#isTrashCan(BlockEntity)} 反射谓词（零类型引用）。zone 全无桶=null
      * （调用方无桶回退臂）。
      */
@@ -451,19 +432,9 @@ public class DisposeOrderTask extends MaidCheckRateTask {
         }
         BlockPos best = null;
         double bestDist = Double.MAX_VALUE;
-        AbstractZone prep = licenseZone(maid, ZoneSlot.PREP);
-        if (prep != null) {
-            for (BlockPos pos : prep) {
-                if (TrashCanBridge.isTrashCan(level, pos)
-                        && pos.distSqr(maid.blockPosition()) < bestDist) {
-                    best = pos;
-                    bestDist = pos.distSqr(maid.blockPosition());
-                }
-            }
-        }
-        AbstractZone storage = licenseZone(maid, ZoneSlot.STORAGE);
-        if (storage != null) {
-            for (BlockPos pos : storage) {
+        AbstractZone zone = OtcFaces.waiterWorkZone(maid);
+        if (zone != null) {
+            for (BlockPos pos : zone) {
                 if (TrashCanBridge.isTrashCan(level, pos)
                         && pos.distSqr(maid.blockPosition()) < bestDist) {
                     best = pos;
@@ -474,18 +445,13 @@ public class DisposeOrderTask extends MaidCheckRateTask {
         return best;
     }
 
-    /** zone 过期纸发现（操作台槽 0/挂单夹 first-hit；isLoaded 守卫=findCounter 同构）。 */
+    /** zone 过期纸发现（操作台槽 0/挂单夹 first-hit；isLoaded 守卫=findCounter 同构；
+     * 工作区批 C-2 单区化=执照工作区单源）。 */
     private static ZonedPaper findZonedExpiredPaper(ServerLevel level, EntityMaid maid) {
         ZonedPaper acc = new ZonedPaper(null, null, null, null);
-        AbstractZone prep = licenseZone(maid, ZoneSlot.PREP);
-        if (prep != null) {
-            acc = scanZoneInto(level, maid, prep, acc);
-        }
-        if (acc.counter() == null && acc.clip() == null) {
-            AbstractZone storage = licenseZone(maid, ZoneSlot.STORAGE);
-            if (storage != null) {
-                acc = scanZoneInto(level, maid, storage, acc);
-            }
+        AbstractZone zone = OtcFaces.waiterWorkZone(maid);
+        if (zone != null) {
+            acc = scanZoneInto(level, maid, zone, acc);
         }
         return acc;
     }
@@ -542,9 +508,9 @@ public class DisposeOrderTask extends MaidCheckRateTask {
                     "森罗未安装，过期纸处置链禁用（过期纸落地清出——可捡回/自消+托管退款承接，新鲜纸与桶路径不受影响）；安装森罗或手动清理：" + src);
             return;
         }
-        if (licenseZone(maid, ZoneSlot.PREP) == null && licenseZone(maid, ZoneSlot.STORAGE) == null) {
+        if (OtcFaces.waiterWorkZone(maid) == null) {
             warnThrottled(level, maid, "no-zone",
-                    "该女仆执照未划区（侍者/厨师执照 prep/storage zone 均无——手持执照右键开屏可划区）——送桶腿扫描面为空，放置垃圾桶不生效"
+                    "该女仆执照工作区未画（侍者执照 PREP 段/厨师执照佩戴快照均无——手持执照开屏画区，画一次全店生效）——送桶腿扫描面为空，放置垃圾桶不生效"
                             + "（过期纸落地清出——可捡回/自消+托管退款承接，新鲜纸与桶路径不受影响）：" + src);
             return;
         }

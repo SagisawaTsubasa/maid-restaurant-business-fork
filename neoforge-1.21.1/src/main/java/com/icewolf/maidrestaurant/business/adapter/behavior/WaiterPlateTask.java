@@ -9,6 +9,7 @@ import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntit
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
 import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
+import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
 import com.mastermarisa.maid_restaurant.init.ModEntities;
 import com.mastermarisa.maid_restaurant.maid.behavior.base.MaidCheckRateTask;
 import com.mastermarisa.maid_restaurant.utils.MemoryUtil;
@@ -188,20 +189,18 @@ public class WaiterPlateTask extends MaidCheckRateTask {
     }
 
     /**
-     * 判齐台发现：绑店机工作圈扫 TakeoutBox 且 simulate=true 成功（餐齐官方语义；圈谓词=
-     * {@link OtcFaces#inWaiterZone} 单源 R18，圆判据先于方块读=Collect 同性能腿；
-     * betweenClosed 产出可复用 MutableBlockPos——命中必 immutable()）。
+     * 判齐台发现：执照工作区扫 TakeoutBox 且 simulate=true 成功（餐齐官方语义；工作区批
+     * C-3 换源={@link OtcFaces#waiterWorkZone} 单源迭代——绑店机门保留店身份；zone 迭代
+     * immutable 命中即用；执照工作区未画=返 null（C-3 B 类无回退））。
      */
     @Nullable
     private BlockPos findPlateCounter(ServerLevel level, EntityMaid maid,
             OrderMachineBlockEntity machine) {
-        BlockPos center = machine.getBlockPos();
-        for (BlockPos pos : BlockPos.betweenClosed(
-                center.offset(-OtcFaces.WAITER_ZONE_RADIUS, -OtcFaces.WAITER_ZONE_VERTICAL, -OtcFaces.WAITER_ZONE_RADIUS),
-                center.offset(OtcFaces.WAITER_ZONE_RADIUS, OtcFaces.WAITER_ZONE_VERTICAL, OtcFaces.WAITER_ZONE_RADIUS))) {
-            if (!OtcFaces.inWaiterZone(center, pos)) {
-                continue; // 圈谓词（圆判据先于方块读——省角区）
-            }
+        AbstractZone zone = OtcFaces.waiterWorkZone(maid);
+        if (zone == null) {
+            return null; // 执照工作区未画=发现面空（工作区批 C-3 B 类无回退——画区后自愈）
+        }
+        for (BlockPos pos : zone) {
             if (!level.isLoaded(pos)) {
                 continue;
             }
@@ -217,7 +216,7 @@ public class WaiterPlateTask extends MaidCheckRateTask {
                         pos.toShortString(), result.status());
             }
             if (result.success()) {
-                return pos.immutable();
+                return pos;
             }
         }
         return null;

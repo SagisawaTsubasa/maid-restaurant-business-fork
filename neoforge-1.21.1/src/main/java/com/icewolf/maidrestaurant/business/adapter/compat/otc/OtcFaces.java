@@ -7,10 +7,15 @@ import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity;
 import com.mastermarisa.maid_restaurant.data.restaurant.RestaurantKey;
+import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
+import com.mastermarisa.maid_restaurant.data.zone.ZoneSlot;
+import com.mastermarisa.maid_restaurant.data.zone.ZoneStorage;
+import com.mastermarisa.maid_restaurant.maid.ChefScheduler;
 import com.mastermarisa.maid_restaurant.maid.WaiterScheduler;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
@@ -21,6 +26,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -310,6 +316,59 @@ public final class OtcFaces {
                 continue; // 非本店（多店相邻防串店判据——F-9221 绑店链语义）
             }
             return machine;
+        }
+        return null;
+    }
+
+    /**
+     * 执照工作区读侧单源（工作区批 C-2——「识别面单源工作区」用户拍板 2026-12-04，计划书
+     * §3 C-2；C-1 写读闭环读面）：侍者执照 PREP 段优先（C-1 写侧强制段=
+     * ZoneSelectionSlotForceMixin 画区屏点哪行都落 PREP——ZoneStorage.get 0.5.5 :15-23
+     * 实证；钉055-WAITER-FIRST 侍者优先臂锚行迁移于此）；无侍者执照=厨师执照 CHEF_INFO
+     * 快照读点 ChefScheduler.getPrepZone（C-1 快照腿=ChefLicenseBaubleSnapshotMixin
+     * 三段同区引用——厨师族本族读链非借用）；侍者执照在而无区=null 不借厨师执照区
+     * （C-2 删借用回退——「无回退，没区不干活」B 类拍板，A-4 批 F-8306 借厨师面随
+     * C-1 两腿退役）。消费面=DisposeOrderTask 处置单区+C-3 五侍者任务发现域+C-4
+     * 夹卡备货区（经 firstWaiterWorkZone）。
+     */
+    @Nullable
+    public static AbstractZone waiterWorkZone(EntityMaid maid) {
+        ItemStack waiter = WaiterScheduler.getWaiterLicense(maid);
+        if (!waiter.isEmpty()) {
+            return ZoneStorage.get(waiter, ZoneSlot.PREP);
+        }
+        return ChefScheduler.getPrepZone(maid);
+    }
+
+    /**
+     * 绑店侍者执照工作区·首个在载者（工作区批 C-4 夹卡备货区来源——计划书 §3 C-4「来源=
+     * 绑店侍者执照工作区首个在册在载者」）：本机→core 锁定配对核（wingCoreOf+
+     * isLockedPairing 谓词单源）→店界圈盒 getEntitiesOfClass 枚举在载侍者（先例=
+     * WaiterPackTask counterLegCandidate 落地袋圈扫 getEntitiesOfClass 形态）→绑店 key
+     * uuid 比对（waiterPairedMachine 同款判据）→waiterWorkZone 非空即返回。无配对店/
+     * 无绑店侍者/无画区=null（调用方拒绝臂节流 WARN 纸留夹——reinjectionAudit 夹面重投
+     * 巡检自愈）。落本类不落 OrderTranslator=Wp4 钉REINJECT-CLIP R/V 计数锚
+     * （OrderTranslator 内 WAITER_ZONE_RADIUS 恰 4/WAITER_ZONE_VERTICAL 恰 2）不破。
+     */
+    @Nullable
+    public static AbstractZone firstWaiterWorkZone(ServerLevel level, OrderMachineBlockEntity machine) {
+        RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machine.getBlockPos());
+        if (core == null || core.getRestaurant() == null
+                || !OtcPairing.isLockedPairing(core, machine.getBlockPos())) {
+            return null;
+        }
+        UUID shopUuid = core.getRestaurant().uuid();
+        BlockPos center = machine.getBlockPos();
+        AABB box = new AABB(center).inflate(WAITER_ZONE_RADIUS, WAITER_ZONE_VERTICAL, WAITER_ZONE_RADIUS);
+        for (EntityMaid maid : level.getEntitiesOfClass(EntityMaid.class, box, m -> m.isAlive())) {
+            RestaurantKey boundKey = WaiterScheduler.getRestaurantKey(maid);
+            if (boundKey == null || !boundKey.uuid().equals(shopUuid)) {
+                continue;
+            }
+            AbstractZone zone = waiterWorkZone(maid);
+            if (zone != null) {
+                return zone;
+            }
         }
         return null;
     }

@@ -11,6 +11,7 @@ import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OrderTranslator;
 import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
+import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
 import com.mastermarisa.maid_restaurant.init.ModEntities;
 import com.mastermarisa.maid_restaurant.maid.behavior.base.MaidCheckRateTask;
 import com.mastermarisa.maid_restaurant.utils.MemoryUtil;
@@ -309,10 +310,11 @@ public class WaiterGreetTask extends MaidCheckRateTask {
     }
 
     /**
-     * 操作台发现：绑店机工作圈扫 TakeoutBox 且纸专槽 0 空位（F-9221 zone 单源——
-     * {@link OtcFaces#inWaiterZone} 圈谓词，圆判据先于方块读=Collect 同性能腿；
-     * betweenClosed 可复用 MutableBlockPos——命中必 immutable()；绑店机缺位=返 null
-     * gate 前置常态）。
+     * 操作台发现：执照工作区扫 TakeoutBox 且纸专槽 0 空位（工作区批 C-3 换源=
+     * {@link OtcFaces#waiterWorkZone} 单源迭代——绑店机门保留店身份 F-9221 链不变；
+     * zone 迭代 immutable（CuboidIterator.next new BlockPos/PointsetZone 集合迭代）——
+     * 命中即用；绑店机缺位=返 null gate 前置常态；执照工作区未画=返 null（C-3 B 类
+     * 「无回退，没区不干活」拍板，画区后自愈）。
      */
     @Nullable
     private BlockPos findCounter(ServerLevel level, EntityMaid maid) {
@@ -320,28 +322,26 @@ public class WaiterGreetTask extends MaidCheckRateTask {
         if (machine == null) {
             return null;
         }
-        BlockPos center = machine.getBlockPos();
-        for (BlockPos pos : BlockPos.betweenClosed(
-                center.offset(-OtcFaces.WAITER_ZONE_RADIUS, -OtcFaces.WAITER_ZONE_VERTICAL, -OtcFaces.WAITER_ZONE_RADIUS),
-                center.offset(OtcFaces.WAITER_ZONE_RADIUS, OtcFaces.WAITER_ZONE_VERTICAL, OtcFaces.WAITER_ZONE_RADIUS))) {
-            if (!OtcFaces.inWaiterZone(center, pos)) {
-                continue;
-            }
+        AbstractZone zone = OtcFaces.waiterWorkZone(maid);
+        if (zone == null) {
+            return null; // 执照工作区未画=发现面空（工作区批 C-3 B 类无回退——画区后自愈）
+        }
+        for (BlockPos pos : zone) {
             if (!level.isLoaded(pos)) {
                 continue;
             }
             if (level.getBlockEntity(pos) instanceof TakeoutBoxBlockEntity counter
                     && counter.getItems().get(0).isEmpty()) {
-                return pos.immutable();
+                return pos;
             }
         }
         return null;
     }
 
     /**
-     * 挂单夹发现（D-4 第三去向——wiki :559 三去向）：绑店机工作圈扫 OrderClipBlockEntity
-     * 空夹（storeOne 契约前置空位；圈谓词/immutable 同 findCounter 形——R18 谓词单源
-     * 复用零表达式复制）。
+     * 挂单夹发现（D-4 第三去向——wiki :559 三去向）：执照工作区扫 OrderClipBlockEntity
+     * 空夹（storeOne 契约前置空位；工作区批 C-3 换源=waiterWorkZone 单源迭代，绑店机
+     * 门保留店身份；zone 迭代 immutable 命中即用）。
      */
     @Nullable
     private BlockPos findClip(ServerLevel level, EntityMaid maid) {
@@ -349,18 +349,16 @@ public class WaiterGreetTask extends MaidCheckRateTask {
         if (machine == null) {
             return null;
         }
-        BlockPos center = machine.getBlockPos();
-        for (BlockPos pos : BlockPos.betweenClosed(
-                center.offset(-OtcFaces.WAITER_ZONE_RADIUS, -OtcFaces.WAITER_ZONE_VERTICAL, -OtcFaces.WAITER_ZONE_RADIUS),
-                center.offset(OtcFaces.WAITER_ZONE_RADIUS, OtcFaces.WAITER_ZONE_VERTICAL, OtcFaces.WAITER_ZONE_RADIUS))) {
-            if (!OtcFaces.inWaiterZone(center, pos)) {
-                continue;
-            }
+        AbstractZone zone = OtcFaces.waiterWorkZone(maid);
+        if (zone == null) {
+            return null; // 执照工作区未画=发现面空（工作区批 C-3 B 类无回退——画区后自愈）
+        }
+        for (BlockPos pos : zone) {
             if (!level.isLoaded(pos)) {
                 continue;
             }
             if (level.getBlockEntity(pos) instanceof OrderClipBlockEntity clip && clip.isEmpty()) {
-                return pos.immutable();
+                return pos;
             }
         }
         return null;

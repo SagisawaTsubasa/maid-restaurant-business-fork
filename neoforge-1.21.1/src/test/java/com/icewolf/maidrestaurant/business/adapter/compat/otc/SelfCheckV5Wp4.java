@@ -564,10 +564,11 @@ public final class SelfCheckV5Wp4 {
         String mixin = readOrNull(srcRoot.resolve(MIXIN_REL + "/RestockOrderProcessorMixin.java"));
         String cards = readOrNull(srcRoot.resolve(OTC_REL + "/OtcRestockCards.java"));
         String dispose = readOrNull(srcRoot.resolve(BEHAVIOR_REL + "/DisposeOrderTask.java"));
+        String otcFaces = readOrNull(srcRoot.resolve(OTC_REL + "/OtcFaces.java"));
         String router = readOrNull(srcRoot.resolve(LEDGER_REL + "/LedgerEventRouter.java"));
-        check("钉055 读面缺失（mixin/cards/dispose/router 任一文件读不到）",
-                mixin != null && cards != null && dispose != null && router != null);
-        if (mixin == null || cards == null || dispose == null || router == null) {
+        check("钉055 读面缺失（mixin/cards/dispose/router/otcFaces 任一文件读不到）",
+                mixin != null && cards != null && dispose != null && router != null && otcFaces != null);
+        if (mixin == null || cards == null || dispose == null || router == null || otcFaces == null) {
             return;
         }
         check("钉055-DESCRIPTOR A-2 @Redirect 三参描述符失守（[4] 变异①=[1] 崩服形态——描述符退 2 参/改任一参数段即红）",
@@ -577,8 +578,8 @@ public final class SelfCheckV5Wp4 {
                 countLines(cards, "&& RestockOrderItem.getInventory(stack).getSlots() > 1;") == 1);
         check("钉055-CARD-ZONESET 卡建 zone 落卡写行失守（[4] 变异④——删写行/注释化即红；恰 3=复合+子卡+单卡三构造点同文）",
                 countLines(cards, "ZoneStorage.set(stack, ZoneSlot.AREA, zone);") == 3);
-        check("钉055-WAITER-FIRST licenseZone 侍者优先臂失守（[4] 变异③——侍者优先臂删/注释化即红）",
-                countLines(dispose, "AbstractZone zone = waiter.isEmpty() ? null : ZoneStorage.get(waiter, slot);") == 1);
+        check("钉055-WAITER-FIRST waiterWorkZone 侍者优先臂失守（[4] 变异③——侍者优先臂删/注释化即红；工作区批 C-2 锚行迁移=licenseZone 收编 OtcFaces.waiterWorkZone 单源，跨执照借用回退删）",
+                countLines(otcFaces, "return ZoneStorage.get(waiter, ZoneSlot.PREP);") == 1);
         check("钉055-APPLY-EVIDENCE 补货卡接线 apply 证据线失守（[1]——强制类加载行恰 1+reportSelfCheck 装配行整行在场，删/注释化装配行、注释化 forName、目标串改字、第二参改写即红）",
                 countCodeOccurrences(router,
                         "Class.forName(\"com.mastermarisa.maid_restaurant.core.order.RestockOrderProcessor\")") == 1

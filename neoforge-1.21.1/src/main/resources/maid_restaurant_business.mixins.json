@@ -15,7 +15,9 @@
     "RestockOrderProcessorMixin",
     "OrderMachineFoodListMixin",
     "DishwasherBlockEntityMixin",
-    "WaiterLicenseItemZoneMixin"
+    "WaiterLicenseItemZoneMixin",
+    "ZoneSelectionSlotForceMixin",
+    "ChefLicenseBaubleSnapshotMixin"
   ],
   "client": [
     "OrderMachineScreenMixin",

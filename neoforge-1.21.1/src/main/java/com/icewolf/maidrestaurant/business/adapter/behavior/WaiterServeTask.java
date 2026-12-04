@@ -10,6 +10,7 @@ import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntit
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.DeliveryBridge;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
+import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
 import com.mastermarisa.maid_restaurant.init.ModEntities;
 import com.mastermarisa.maid_restaurant.maid.behavior.base.MaidCheckRateTask;
 import com.mastermarisa.maid_restaurant.utils.MemoryUtil;
@@ -160,25 +161,24 @@ public class WaiterServeTask extends MaidCheckRateTask {
     }
 
     /**
-     * 待配送台发现：绑店机工作圈扫 TakeoutBox 上方 FoodPlateBlockEntity 盘非空（0.3.12
+     * 待配送台发现：执照工作区扫 TakeoutBox 上方 FoodPlateBlockEntity 盘非空（0.3.12
      * TaskManager.updateDeliveryCaches 判据直迁）∧盘面 orderId 匹配客在场（前置校验——
      * 类注收紧形申报），取最近；外卖袋形态（TakeoutBagBlockEntity）不进本面=②线塞站
-     * 分流不 regress。055批B R9 回植：客检索心=入参 center（绑店机位）替代台位心——
-     * 几何病消根（检索圆心取就近实体位而客生成保证域=机心 24 圈，32 半径就近圆覆盖不到
-     * 店界两侧椅=合法在场客被判 null 滞台盘堵 isOutputBlocked 按台停摆）；空号/客不在场
+     * 分流不 regress。工作区批 C-3 换源={@link OtcFaces#waiterWorkZone} 单源迭代（绑店
+     * 机门+center 入参保留=R9 回植客检索心语义不变 findCustomerByOrderId 消费保形；
+     * 执照工作区未画=返 null——C-3 B 类「无回退，没区不干活」拍板）；空号/客不在场
      * 两分句观测臂（R26 同键分句——空号=OTC 数据异常信号禁静默，客不在场=滞台盘待客
      * 归位常态观测）。
      */
     @Nullable
     private BlockPos findServingCounter(ServerLevel level, EntityMaid maid, BlockPos center) {
+        AbstractZone zone = OtcFaces.waiterWorkZone(maid);
+        if (zone == null) {
+            return null; // 执照工作区未画=发现面空（工作区批 C-3 B 类无回退——画区后自愈）
+        }
         BlockPos best = null;
         double bestDist = Double.MAX_VALUE;
-        for (BlockPos pos : BlockPos.betweenClosed(
-                center.offset(-OtcFaces.WAITER_ZONE_RADIUS, -OtcFaces.WAITER_ZONE_VERTICAL, -OtcFaces.WAITER_ZONE_RADIUS),
-                center.offset(OtcFaces.WAITER_ZONE_RADIUS, OtcFaces.WAITER_ZONE_VERTICAL, OtcFaces.WAITER_ZONE_RADIUS))) {
-            if (!OtcFaces.inWaiterZone(center, pos)) {
-                continue; // 圈谓词（圆判据先于方块读——省角区）
-            }
+        for (BlockPos pos : zone) {
             if (!level.isLoaded(pos)) {
                 continue;
             }
@@ -212,7 +212,7 @@ public class WaiterServeTask extends MaidCheckRateTask {
             double d = maid.blockPosition().distSqr(pos);
             if (d < bestDist) {
                 bestDist = d;
-                best = pos.immutable();
+                best = pos;
             }
         }
         return best;

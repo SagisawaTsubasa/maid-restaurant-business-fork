@@ -10,6 +10,7 @@ import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcStorage;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.api.IMaidStorage;
 import com.mastermarisa.maid_restaurant.core.storage.MaidStorageRegistry;
+import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
 import com.mastermarisa.maid_restaurant.init.ModEntities;
 import com.mastermarisa.maid_restaurant.maid.behavior.base.MaidCheckRateTask;
 import com.mastermarisa.maid_restaurant.utils.InvUtil;
@@ -481,10 +482,10 @@ public class WaiterRestockTask extends MaidCheckRateTask {
     }
 
     /**
-     * 缺额货架发现：绑店机工作圈扫 ShelfBlock（papers&lt;满值；F-9221 zone 单源——
-     * {@link OtcFaces#inWaiterZone} 圈谓词，圆判据先于方块读=Collect 同性能腿；
-     * betweenClosed 可复用 MutableBlockPos——命中必 immutable()）；绑店机缺位=no-waiter-zone
-     * 节流 WARN（R1-fix T1/F-9221-b miss 分支信号半边保形——键文随绑店链面换装）。
+     * 缺额货架发现：执照工作区扫 ShelfBlock（papers&lt;满值；工作区批 C-3 换源=
+     * {@link OtcFaces#waiterWorkZone} 单源迭代——绑店机门保留店身份；zone 迭代 immutable
+     * 命中即用）；绑店机缺位=no-waiter-zone 节流 WARN（R1-fix T1/F-9221-b miss 分支信号
+     * 半边保形）；执照工作区未画=返 null（C-3 B 类「无回退，没区不干活」拍板）。
      */
     @Nullable
     private BlockPos findDeficitShelf(ServerLevel level, EntityMaid maid) {
@@ -493,15 +494,13 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             warnThrottled(level, maid, "no-waiter-zone", "无侍者执照绑店或店未配对机（绑店→核心→配对机链未通——F-9221 单源替换 ChefScheduler 借用），补货发现面为空");
             return null;
         }
-        BlockPos center = machine.getBlockPos();
+        AbstractZone zone = OtcFaces.waiterWorkZone(maid);
+        if (zone == null) {
+            return null; // 执照工作区未画=发现面空（工作区批 C-3 B 类无回退——画区后自愈）
+        }
         BlockPos best = null;
         double bestDist = Double.MAX_VALUE;
-        for (BlockPos pos : BlockPos.betweenClosed(
-                center.offset(-OtcFaces.WAITER_ZONE_RADIUS, -OtcFaces.WAITER_ZONE_VERTICAL, -OtcFaces.WAITER_ZONE_RADIUS),
-                center.offset(OtcFaces.WAITER_ZONE_RADIUS, OtcFaces.WAITER_ZONE_VERTICAL, OtcFaces.WAITER_ZONE_RADIUS))) {
-            if (!OtcFaces.inWaiterZone(center, pos)) {
-                continue;
-            }
+        for (BlockPos pos : zone) {
             if (!level.isLoaded(pos)) {
                 continue;
             }
@@ -513,7 +512,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             double d = maid.blockPosition().distSqr(pos);
             if (d < bestDist) {
                 bestDist = d;
-                best = pos.immutable();
+                best = pos;
             }
         }
         return best;
@@ -542,8 +541,8 @@ public class WaiterRestockTask extends MaidCheckRateTask {
     }
 
     /**
-     * 缺额餐盘架发现（R1-fix T2/F-9222 盘腿——镜像 findDeficitShelf：绑店机工作圈扫
-     * PlateShelfBlock（PLATES&lt;满值）；F-9221 zone 单源——inWaiterZone 圈谓词；绑店机缺位=
+     * 缺额餐盘架发现（R1-fix T2/F-9222 盘腿——镜像 findDeficitShelf：执照工作区扫
+     * PlateShelfBlock（PLATES&lt;满值）；工作区批 C-3 换源=waiterWorkZone 单源迭代；绑店机缺位=
      * no-waiter-zone 节流 WARN）。
      * T7/F-9248 收口 public static（Wash 侧共享消费锚——no-waiter-zone 键族 taskUid 参数化，
      * 同文案单源 R18 对齐=「同文案单源」宣称兑现：Wash/Restock 两侧各自持有同文案字符串
@@ -556,15 +555,13 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             warnThrottledTask(level, maid, taskUid, "差事暂缓", "no-waiter-zone", "无侍者执照绑店或店未配对机（绑店→核心→配对机链未通——F-9221 单源替换 ChefScheduler 借用），缺额餐盘架发现面为空");
             return null;
         }
-        BlockPos center = machine.getBlockPos();
+        AbstractZone zone = OtcFaces.waiterWorkZone(maid);
+        if (zone == null) {
+            return null; // 执照工作区未画=发现面空（工作区批 C-3 B 类无回退——画区后自愈）
+        }
         BlockPos best = null;
         double bestDist = Double.MAX_VALUE;
-        for (BlockPos pos : BlockPos.betweenClosed(
-                center.offset(-OtcFaces.WAITER_ZONE_RADIUS, -OtcFaces.WAITER_ZONE_VERTICAL, -OtcFaces.WAITER_ZONE_RADIUS),
-                center.offset(OtcFaces.WAITER_ZONE_RADIUS, OtcFaces.WAITER_ZONE_VERTICAL, OtcFaces.WAITER_ZONE_RADIUS))) {
-            if (!OtcFaces.inWaiterZone(center, pos)) {
-                continue;
-            }
+        for (BlockPos pos : zone) {
             if (!level.isLoaded(pos)) {
                 continue;
             }
@@ -576,7 +573,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             double d = maid.blockPosition().distSqr(pos);
             if (d < bestDist) {
                 bestDist = d;
-                best = pos.immutable();
+                best = pos;
             }
         }
         return best;
@@ -591,11 +588,11 @@ public class WaiterRestockTask extends MaidCheckRateTask {
     }
 
     /**
-     * 皮革料源发现：storageZone 内可取皮革源取最近（可取判据=canExtract simulate 探针
+     * 皮革料源发现：执照工作区内可取皮革源取最近（可取判据=canExtract simulate 探针
      * ——R4-fix/F-9236：count&gt;0 会命中只读操作台〔count=菜槽实数而 extract 禁取〕
      * →check 真 arrive 空转成环；F-9202 的 count 面属 OtcStorage 注册层不动）；
-     * storageZone 未配=返 null（店配置面非故障，同 findDeficitShelf storage 臂判——
-     * F-9134 null 守卫：宿主 getStorageZone 可空，裸迭代=NPE 崩服面）。
+     * 执照工作区未画=返 null（工作区批 C-3 单区化+「无回退，没区不干活」拍板——
+     * F-9134 null 守卫形态保持：zone 可空，裸迭代=NPE 崩服面）。
      */
     @Nullable
     private BlockPos findLeatherSource(ServerLevel level, EntityMaid maid) {
@@ -606,13 +603,11 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         if (machine == null) {
             return null;
         }
-        BlockPos center = machine.getBlockPos();
-        for (BlockPos pos : BlockPos.betweenClosed(
-                center.offset(-OtcFaces.WAITER_ZONE_RADIUS, -OtcFaces.WAITER_ZONE_VERTICAL, -OtcFaces.WAITER_ZONE_RADIUS),
-                center.offset(OtcFaces.WAITER_ZONE_RADIUS, OtcFaces.WAITER_ZONE_VERTICAL, OtcFaces.WAITER_ZONE_RADIUS))) {
-            if (!OtcFaces.inWaiterZone(center, pos)) {
-                continue;
-            }
+        AbstractZone zone = OtcFaces.waiterWorkZone(maid);
+        if (zone == null) {
+            return null; // 执照工作区未画=发现面空（工作区批 C-3 B 类无回退——画区后自愈）
+        }
+        for (BlockPos pos : zone) {
             if (!level.isLoaded(pos)) {
                 continue;
             }
@@ -623,7 +618,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             double d = maid.blockPosition().distSqr(pos);
             if (d < bestDist) {
                 bestDist = d;
-                best = pos.immutable();
+                best = pos;
             }
         }
         return best;
@@ -633,8 +628,8 @@ public class WaiterRestockTask extends MaidCheckRateTask {
      * 净盘料源发现（R1-fix T2/F-9222 盘腿——镜像 findLeatherSource 形，Ingredient 换
      * CLEAN_PLATE 注册键；可取判据=canExtract simulate 探针——R4-fix/F-9236 同镜：
      * count&gt;0 会命中只读操作台〔count=菜槽实数而 extract 禁取〕→check 真 arrive
-     * 空转成环；F-9202 的 count 面属 OtcStorage 注册层不动；storageZone 未配=返 null
-     * 同 F-9134 null 守卫口径）。
+     * 空转成环；F-9202 的 count 面属 OtcStorage 注册层不动；执照工作区未画=返 null
+     * 同 F-9134 null 守卫口径——工作区批 C-3 单区化）。
      */
     @Nullable
     private BlockPos findCleanPlateSource(ServerLevel level, EntityMaid maid) {
@@ -645,13 +640,11 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         if (machine == null) {
             return null;
         }
-        BlockPos center = machine.getBlockPos();
-        for (BlockPos pos : BlockPos.betweenClosed(
-                center.offset(-OtcFaces.WAITER_ZONE_RADIUS, -OtcFaces.WAITER_ZONE_VERTICAL, -OtcFaces.WAITER_ZONE_RADIUS),
-                center.offset(OtcFaces.WAITER_ZONE_RADIUS, OtcFaces.WAITER_ZONE_VERTICAL, OtcFaces.WAITER_ZONE_RADIUS))) {
-            if (!OtcFaces.inWaiterZone(center, pos)) {
-                continue;
-            }
+        AbstractZone zone = OtcFaces.waiterWorkZone(maid);
+        if (zone == null) {
+            return null; // 执照工作区未画=发现面空（工作区批 C-3 B 类无回退——画区后自愈）
+        }
+        for (BlockPos pos : zone) {
             if (!level.isLoaded(pos)) {
                 continue;
             }
@@ -662,7 +655,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             double d = maid.blockPosition().distSqr(pos);
             if (d < bestDist) {
                 bestDist = d;
-                best = pos.immutable();
+                best = pos;
             }
         }
         return best;

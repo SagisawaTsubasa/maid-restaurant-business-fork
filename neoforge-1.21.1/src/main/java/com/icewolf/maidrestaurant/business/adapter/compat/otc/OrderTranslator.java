@@ -12,6 +12,7 @@ import com.icewolf.maidrestaurant.business.adapter.registry.ModAttachments;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.icewolf.maidrestaurant.business.domain.ledger.ShopLedger;
 import com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity;
+import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
 import com.mastermarisa.maid_restaurant.utils.ItemData;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -41,7 +42,12 @@ import org.slf4j.LoggerFactory;
  * 接单行为任务放纸成功后直呼 {@link #captureAtCounter}；②玩家放纸=GUI setItem→BE
  * setChanged→LedgerEventRouter 入口 1 钩判在册操作台槽 0 带单纸→同口直呼；③挂单夹=
  * {@link #captureAtClip}（OrderClipBlockEntity.storeOne 直呼）。夹→台搬运按子单幂等
- * 不重建（只刷执行位坐标）。捕获执行面见 {@link #captureExec}：立牌桥查指南
+ * 不重建（只刷执行位坐标；工作区批 C-4 起夹→台=「重新做配对单」两段转换——幂等臂
+ * 让位，见 {@link #transferClipToCounter}）。<b>C-4 分段填区</b>（用户拍板 2026-12-04
+ * 「挂单夹单填备货区+转台执行重新做配对单」）：夹卡区面=执照工作区（绑店侍者执照工作
+ * 区首个在载者 {@link OtcFaces#firstWaiterWorkZone}——无画区=捕获拒绝臂节流 WARN 纸留
+ * 夹，reinjectionAudit 夹面重投巡检自愈）；台卡区面=该机账本操作台点集（现状保形）。
+ * 捕获执行面见 {@link #captureExec}：立牌桥查指南
  * （{@link OtcBoardBridge#findGuideForDish}）→逐菜建卡（多菜拆卡，子单号派生见
  * {@link OtcRestockCards} 类注）→核心槽入卡（OTC 先行让位）。</p>
  *
@@ -64,15 +70,20 @@ public final class OrderTranslator {
 
     // ============ 捕获三路（①③=公开动作点，②=入口 1 钩判调）============
 
-    /** 操作台捕获（路①女仆放纸直呼=路②玩家放纸钩判共用单源）：读操作台槽 0 OTC 纸→建卡。 */
+    /** 操作台捕获（路①女仆放纸直呼=路②玩家放纸钩判共用单源）：读操作台槽 0 OTC 纸→建卡
+     * （fromClip=false→区面=该机账本操作台点集——工作区批 C-4 前后语义不变）。 */
     public static boolean captureAtCounter(ServerLevel level, BlockPos counterPos) {
         return captureExec(level, level.getBlockEntity(counterPos) instanceof TakeoutBoxBlockEntity counter
-                ? counter.getItems().get(0) : ItemStack.EMPTY, counterPos.asLong());
+                ? counter.getItems().get(0) : ItemStack.EMPTY, counterPos.asLong(), false);
     }
 
-    /** 挂单夹捕获（路③；OrderClipBlockEntity.storeOne 直呼——纸=夹上 OTC 纸栈）。 */
+    /**
+     * 挂单夹捕获（路③；OrderClipBlockEntity.storeOne 直呼——纸=夹上 OTC 纸栈）。
+     * 工作区批 C-4：fromClip=true→captureExec 夹分支（区面=执照工作区备货区——解析在
+     * captureExec 内 resolveCore 拿到机后进行=与纸面机字段同链防多店错配）。
+     */
     public static boolean captureAtClip(ServerLevel level, ItemStack otcPaper, BlockPos clipPos) {
-        return captureExec(level, otcPaper, clipPos.asLong());
+        return captureExec(level, otcPaper, clipPos.asLong(), true);
     }
 
     /**
@@ -262,7 +273,7 @@ public final class OrderTranslator {
         SLOT_OCCUPIED,
         /** 夹面纸已过期（留夹交 DisposeOrder 回收——禁落台禁掉地，placePaperAtCounter 口径）。 */
         EXPIRED_HELD,
-        /** 转移成功（槽 0 已置纸+captureAtCounter 已行+setChanged 已落——夹→台幂等不重建）。 */
+        /** 转移成功（槽 0 已置纸+同父备货区卡已撤+captureAtCounter 重建 COUNTERTOP 区卡+setChanged 已落——工作区批 C-4「重新做配对单」两段转换）。 */
         SUCCESS
     }
 
@@ -273,9 +284,12 @@ public final class OrderTranslator {
      * 「厨师只寻路到空闲操作台，到达交互时直接把挂单夹上的订单传送到操作台槽 0（夹→台，
      * 不经过背包、不落地）；放台失败则回滚到原夹」）。序=台缺/槽 0 占/夹缺/过期四闸→
      * takeOne→槽 0 占复检（竞态臂=storeOne 回滚原夹，回滚失败 popResource 落夹位=蓝本
-     * 逐字）→set(0,paper)→entryGuard("maid-counter-capture") captureAtCounter（F-9200
-     * 键面单源——夹→台搬运幂等不重建：captureExec 差集判+复合卡 exec 刷新既有面承接，
-     * 只刷执行位坐标）→setChanged。夹单不 emit ACCEPTED 不刷顾客（0.3.12.3
+     * 逐字）→set(0,paper)→工作区批 C-4 撤同父备货区卡（withdrawForMachine——「重新做
+     * 配对单」拍板语义：夹→台=执行位转进操作台，备货区卡退役按该机操作台点集重捕获；
+     * nearestPairedMachine 兜底同族锚——钉COREPOS wingCoreOf 恰 2 计数不破=本腿不直写
+     * wingCoreOf 行）→entryGuard("maid-counter-capture") captureAtCounter（F-9200
+     * 键面单源——captureExec 幂等臂让位=同父卡已撤不命中→COUNTERTOP 区重建）→
+     * setChanged。夹单不 emit ACCEPTED 不刷顾客（0.3.12.3
      * OrderFetchBridge javadoc「挂单夹上的 walk-in 订单顾客在接待阶段已存在，不再生成」
      * +WaiterGreetTask 落台臂②同口径）；夹面纸不补 T-D2 三键章（greet 产单
      * GreetBridge.greet 盖章/玩家 GUI 取纸原生 onTake 盖章=夹面纸恒带机址键，接单 start
@@ -311,6 +325,16 @@ public final class OrderTranslator {
             return ClipTransferResult.SLOT_OCCUPIED;
         }
         counter.getItems().set(0, paper);
+        // 工作区批 C-4：夹→台=重新做配对单（用户拍板两段转换语义）——先撤同父备货区卡
+        // （withdrawForMachine 幂等：卡不在=零动作；nearestPairedMachine 兜底同族锚——
+        // 钉COREPOS wingCoreOf 恰 2 计数不破=本腿不直写 wingCoreOf 行），后 captureAtCounter
+        // 重建 COUNTERTOP 区卡（captureExec 幂等臂让位=同父卡已撤不命中→重建）。
+        OrderMachineBlockEntity withdrawMachine = OtcFaces.nearestPairedMachine(level, clipPos);
+        if (withdrawMachine != null) {
+            CompoundTag withdrawTag = DataCompat.copy(paper);
+            withdrawForMachine(level, withdrawMachine,
+                    withdrawTag != null ? withdrawTag.getString("OrderId") : "");
+        }
         LedgerEventRouter.entryGuard("maid-counter-capture", level, counterPos.asLong(),
                 () -> captureAtCounter(level, counterPos));
         counter.setChanged();
@@ -381,8 +405,13 @@ public final class OrderTranslator {
      * counter→machine→core 定位链）。未配对店=纯前置店零动作（全桥总开关语义）。
      * 建卡面：FoodList 逐菜=一卡（子单号派生/幂等/让位见 {@link OtcRestockCards} 类注）；
      * 立牌无该菜指南=节流 WARN 拒该菜（单/多菜部分捕获语义——重放纸自愈补卡）。
+     * 工作区批 C-4 分支：fromClip=true=夹卡路③（区面=执照工作区备货区——resolveCore 拿机
+     * 后 {@link OtcFaces#firstWaiterWorkZone} 解析=与纸面机字段同链防多店错配；无画区/
+     * 超限=拒绝臂节流 WARN 纸留夹，reinjectionAudit 夹面重投巡检自愈）；false=台卡路①②
+     * （区面=该机账本操作台点集——现状保形，钉CAPTURE 区面行锚保持）。
      */
-    private static boolean captureExec(ServerLevel level, ItemStack otcPaper, long execPosLong) {
+    private static boolean captureExec(ServerLevel level, ItemStack otcPaper, long execPosLong,
+            boolean fromClip) {
         if (!isOtcOrderPaper(otcPaper)) {
             return false;
         }
@@ -422,21 +451,46 @@ public final class OrderTranslator {
         }
         OrderMachineBlockEntity machine = resolved.machine();
         ShopLedger ledger = machine.getData(ModAttachments.SHOP_LEDGER);
-        List<Long> counterPosLongs = ledger.positionsOfKind(
-                OtcStorage.ShopBlockKind.COUNTERTOP.ledgerKey());
-        if (counterPosLongs.isEmpty()) {
-            // 错误必须响：零操作台=区卡空集，卡永不产请求（缺口 current 恒 0 无容器可送达）
-            warnThrottled(level, execPosLong, "capture-no-counter",
-                    "账本无在册操作台（区卡空集=卡永不产请求），捕获跳过：orderId={} exec={}",
-                    orderId, execPosLong);
-            return false;
-        }
-        if (counterPosLongs.size() > OtcRestockCards.MAX_ZONE_SIZE) {
-            // 上限核对（zone.size()≤128——超限卡死面预警，禁静默装卡）
-            warnThrottled(level, execPosLong, "capture-zone-too-large",
-                    "操作台区超补货卡上限 {}（超限卡不产请求，精简操作台布局后重放纸自愈）：size={} orderId={}",
-                    OtcRestockCards.MAX_ZONE_SIZE, counterPosLongs.size(), orderId);
-            return false;
+        final List<Long> counterPosLongs;
+        if (fromClip) {
+            // 工作区批 C-4 夹分支：区面=执照工作区（备货区）——绑店侍者执照工作区首个在载者
+            AbstractZone clipWorkZone = OtcFaces.firstWaiterWorkZone(level, machine);
+            if (clipWorkZone == null) {
+                // 捕获拒绝臂：无画区=备货区卡空集永不产请求——纸留夹（reinjectionAudit 夹面
+                // 重投巡检自愈：画区后下圈自动捕获；错误必须响=节流 WARN 非静默）
+                warnThrottled(level, execPosLong, "capture-clip-no-zone",
+                        "绑店侍者执照工作区未画（备货区卡无区面=卡永不产请求），捕获拒绝纸留夹（画区后 reinjectionAudit 巡检自愈）：orderId={} exec={}",
+                        orderId, execPosLong);
+                return false;
+            }
+            if (clipWorkZone.size() > OtcRestockCards.MAX_ZONE_SIZE) {
+                warnThrottled(level, execPosLong, "capture-clip-zone-too-large",
+                        "执照工作区超补货卡上限 {}（超限卡不产请求，精简工作区布局后自愈）：size={} orderId={}",
+                        OtcRestockCards.MAX_ZONE_SIZE, clipWorkZone.size(), orderId);
+                return false;
+            }
+            List<Long> zonePosLongs = new ArrayList<>();
+            for (BlockPos pos : clipWorkZone) {
+                zonePosLongs.add(pos.asLong());
+            }
+            counterPosLongs = zonePosLongs;
+        } else {
+            counterPosLongs = ledger.positionsOfKind(
+                    OtcStorage.ShopBlockKind.COUNTERTOP.ledgerKey());
+            if (counterPosLongs.isEmpty()) {
+                // 错误必须响：零操作台=区卡空集，卡永不产请求（缺口 current 恒 0 无容器可送达）
+                warnThrottled(level, execPosLong, "capture-no-counter",
+                        "账本无在册操作台（区卡空集=卡永不产请求），捕获跳过：orderId={} exec={}",
+                        orderId, execPosLong);
+                return false;
+            }
+            if (counterPosLongs.size() > OtcRestockCards.MAX_ZONE_SIZE) {
+                // 上限核对（zone.size()≤128——超限卡死面预警，禁静默装卡）
+                warnThrottled(level, execPosLong, "capture-zone-too-large",
+                        "操作台区超补货卡上限 {}（超限卡不产请求，精简操作台布局后重放纸自愈）：size={} orderId={}",
+                        OtcRestockCards.MAX_ZONE_SIZE, counterPosLongs.size(), orderId);
+                return false;
+            }
         }
         boolean multi = foods.size() > 1;
         boolean changed = false;
@@ -603,7 +657,7 @@ public final class OrderTranslator {
             if (!(level.getBlockEntity(counterPos) instanceof TakeoutBoxBlockEntity counter)) {
                 continue; // 台漂移——600t 扫描校对面既有纠正链承接
             }
-            captureExec(level, counter.getItems().get(0), posLong);
+            captureExec(level, counter.getItems().get(0), posLong, false);
         }
         // 挂单夹半边（D-7）：店界圈一次/圈（600t 圈末单点——禁另开 tick 钩；圈扫体积
         // =(2×zone 半径+1)²×(2×zone 垂直+1)，与五侍者任务 zone 环扫同族预算）
