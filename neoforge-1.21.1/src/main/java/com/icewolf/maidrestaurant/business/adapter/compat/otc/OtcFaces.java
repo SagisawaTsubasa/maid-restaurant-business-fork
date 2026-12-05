@@ -73,7 +73,8 @@ public final class OtcFaces {
      * 机位圈盒同式 (2R+1)²(2V+1)=40817，与五侍者任务 zone 环扫同族预算，禁字面复制 R18）。
      * shortcut: 超预算工作区的区外远端发现域降级为机位圈盒内（tick 保护——「画一次全店
      * 生效」在病态大区收缩为盒内生效，响面 WARN 知情取舍），<何时升级>=分帧扫描/空间
-     * 索引批；正常店域（~3×10³）不受影响。
+     * 索引批；正常店域（~3×10³）不受影响。预算与降级盒式为侍者/厨师两读线共用（R2-fix
+     * T-A——名称沿用 WAITER_ 前缀系历史，改名将扰动 12+ 消费点与钉锚，不扩批）。
      */
     public static final int WAITER_ZONE_SCAN_BUDGET =
             (2 * WAITER_ZONE_RADIUS + 1) * (2 * WAITER_ZONE_VERTICAL + 1) * (2 * WAITER_ZONE_RADIUS + 1);
@@ -350,7 +351,9 @@ public final class OtcFaces {
      * 自然继承）；②超 {@link #WAITER_ZONE_SCAN_BUDGET}=节流 WARN zone-oversize+降级
      * 绑店机位 {@link CuboidZone} 盒区（惰性解析仅超预算分支调 waiterPairedMachine；
      * 未配对瞬态=返原区不降级 WARN 已响；降级区对消费面零适配——五任务/Dispose 循环
-     * 只依赖 Iterable+contains 契约，合成盒区天然满足）。</p>
+     * 只依赖 Iterable+contains 契约，合成盒区天然满足）。厨师执照发现路=另一条读链，
+     * 单点={@link #chefWorkZone}（R2-fix T-A/[1]——同一观测+护栏契约的厨师线收编，
+     * 读源=getPrepZone 保形=角色闸保持，禁借本方法=侍者执照 PREP 优先会打穿角色边界）。</p>
      */
     @Nullable
     public static AbstractZone waiterWorkZone(EntityMaid maid) {
@@ -382,16 +385,48 @@ public final class OtcFaces {
             if (maid.level() instanceof ServerLevel sl) {
                 OrderMachineBlockEntity paired = waiterPairedMachine(sl, maid);
                 if (paired != null) {
-                    BlockPos center = paired.getBlockPos();
-                    return new CuboidZone(
-                            center.offset(-WAITER_ZONE_RADIUS, -WAITER_ZONE_VERTICAL, -WAITER_ZONE_RADIUS),
-                            center.offset(WAITER_ZONE_RADIUS, WAITER_ZONE_VERTICAL, WAITER_ZONE_RADIUS));
+                    return degradedScanBox(paired.getBlockPos());
                 }
             }
             // 未配对瞬态=返原区不降级（zone-oversize WARN 已响——护栏在配对稳定后下拍生效）
             return zone;
         }
         return zone;
+    }
+
+    /**
+     * 厨师执照工作区读侧单点（R2-fix T-A/[1]——厨师发现路收编中央观测+尺寸护栏；
+     * 读源=ChefScheduler.getPrepZone 原样保形=角色闸保持（无厨师执照→null，厨师任务
+     * 停摆形态一字未动——B 类拍板「无区不干活」gate 面保持，R1 裁点二同口径）；
+     * 禁借 waiterWorkZone（侍者执照 PREP 优先=仅佩侍者执照女仆会激活厨师行为，
+     * 角色边界打穿，判书 T-A 否决记录）。降级盒=随女仆当前位置 49×17×49（厨师读链
+     * 无配对机锚——waiterPairedMachine 依赖侍者执照绑店 key，厨师女仆恒 null；
+     * 随行盒在 60t check 重算节律下自然跟随，覆盖不劣于定机盒的「店在盒心」假设）。
+     */
+    @Nullable
+    public static AbstractZone chefWorkZone(EntityMaid maid) {
+        AbstractZone zone = ChefScheduler.getPrepZone(maid);
+        if (zone == null) {
+            warnWorkZoneThrottled(maid, "no-work-zone",
+                    "厨师执照工作区未画（CHEF_INFO 快照无区）——无区不干活（B 类拍板 gate 前置常态观测，手持执照开屏画区一次全店生效）：maid={}",
+                    maid.getUUID());
+            return null;
+        }
+        if (zone.size() > WAITER_ZONE_SCAN_BUDGET) {
+            warnWorkZoneThrottled(maid, "zone-oversize",
+                    "厨师工作区体积 {} 超发现域扫描预算 {}——降级随行盒区（画一次全店生效在超大区收缩为女仆当前位置盒内生效，tick 保护知情取舍）：maid={}",
+                    zone.size(), WAITER_ZONE_SCAN_BUDGET, maid.getUUID());
+            return degradedScanBox(maid.blockPosition());
+        }
+        return zone;
+    }
+
+    /** 超预算降级盒构造单源（R18——侍者/厨师两降级臂共用一个盒式；行文本迁入本单源，
+     * 钉OtcFaces-RADIUS 与 REINJECT-CLIP RV 计数锚零随动）。 */
+    private static CuboidZone degradedScanBox(BlockPos center) {
+        return new CuboidZone(
+                center.offset(-WAITER_ZONE_RADIUS, -WAITER_ZONE_VERTICAL, -WAITER_ZONE_RADIUS),
+                center.offset(WAITER_ZONE_RADIUS, WAITER_ZONE_VERTICAL, WAITER_ZONE_RADIUS));
     }
 
     /**

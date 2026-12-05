@@ -22,7 +22,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 定稿形态写侧腿）：宿主=0.5.5 {@code ZoneSelectionHandler.start}（全文 125 行实证：
  * :27-32=唯一 start 入口，:28 supportsZone 闸用原 slot 实参，:29=宿主内 {@code ZoneSelection.start}
  * 调用恰 1 处=本注入唯一目标；:100-104 finish 读 select.target 写段=强制段自然落卡，finish
- * 原体零触碰）。{@code @ModifyArg} 改写 :29 ZoneSelection.start 的 slot 实参（调用点唯一）：
+ * 原体零触碰）。{@code @ModifyArg} 改写 :29 ZoneSelection.start 的 slot 实参（调用点唯一；
+ * index=1 显式——R2-fix T-D/[4]：ModifyArg.index 默认 -1 按「实参类型==handler 返回类型」
+ * 唯一匹配隐式解析〔sponge-mixin 0.8.7 findArgIndex 字节码实证〕，显式化=目标签名漂移时
+ * defaultRequire=1 apply 硬门即响而非静默重解析）：
  * <ul>
  * <li><b>厨师执照→WORK</b>：ZONE_SLOTS={WORK,STORAGE,PREP} 三段全集（0.5.5 ChefLicenseItem
  *     :22 实证）——画区屏三行按钮全过闸（supportsZone 对任意行恒真，ChefLicenseScreen ROWS
@@ -52,7 +55,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * （forced==null 早退=原参直通）；取消画区（cancel 路径不经 finish）旧区原样保留；清除只
  * 发生在「确认落区」用户可观察动作点后。强制段判据抽 {@code mrb$forcedSlot} @Unique 单源
  * 两注入器共用（R18——防第二消费者复制 instanceof 表达式）。mixins.json/钉P8f2 计件零
- * 变化（同宿主类第二注入器）。</p>
+ * 变化（同宿主类第二注入器）。画区→段落落卡的端到端行为=runServer apply 日志+真机首画区
+ * 验证残余（R21②——mixin 参数改写发生在生产类变换期，selfCheck/runServer 冒烟均不画区，
+ * 静态面不可达；055c 台账 [4] 行登记）。</p>
  */
 @Mixin(ZoneSelectionHandler.class)
 public class ZoneSelectionSlotForceMixin {
@@ -78,7 +83,8 @@ public class ZoneSelectionSlotForceMixin {
     @ModifyArg(
             method = "start(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/item/ItemStack;Lcom/mastermarisa/maid_restaurant/data/zone/ZoneSlot;Z)V",
             at = @At(value = "INVOKE",
-                    target = "Lcom/mastermarisa/maid_restaurant/data/zone/ZoneSelection;start(Lnet/minecraft/world/item/ItemStack;Lcom/mastermarisa/maid_restaurant/data/zone/ZoneSlot;Z)V"))
+                    target = "Lcom/mastermarisa/maid_restaurant/data/zone/ZoneSelection;start(Lnet/minecraft/world/item/ItemStack;Lcom/mastermarisa/maid_restaurant/data/zone/ZoneSlot;Z)V"),
+            index = 1)
     private static ZoneSlot mrb$forceZoneSlot(ItemStack stack, ZoneSlot slot, boolean pointset) {
         try {
             ZoneSlot forced = mrb$forcedSlot(stack);

@@ -168,8 +168,13 @@ import net.minecraft.core.Direction;
  * <p>综合判断书-R1 批次2（v5-inject-055c 2026-12-05）钉面维护改锚续：钉055-WAITER-FIRST
  * 改锚升邻接对（T2 2a waiterWorkZone 中央观测重构使原单行锚 {@code return
  * ZoneStorage.get(waiter, ZoneSlot.PREP);} 消失——新锚=读行 {@code zone =
- * ZoneStorage.get(waiter, ZoneSlot.PREP);} 恰 1+邻接对「读行→if (zone == null) {」，
- * 按 [9]/R25 从单行文本锚升序两面：先厨师后侍者两读源互换=邻接红）。其余钉零随动
+ * ZoneStorage.get(waiter, ZoneSlot.PREP);} 恰 1+邻接对「读行→if (zone == null) {」）。
+ * R2-fix T-B/[2] 判别力改锚（2026-12-05）：R1 版两腿（计数+读行→if-null）对「先厨师后
+ * 侍者两读源互换」变异恒绿——读行自身与其 null 检查的邻接均系互换不变量，R1 版
+ * 「互换=邻接红」宣称=R21 假宣称订正；三腿组收口=读行恰 1+「if (!waiter.isEmpty()) {→读行」
+ * 邻接腿（互换后 if 行下一位=厨师读行即红；删侍者优先臂=计数腿红）+既有「读行→if (zone == null)」腿
+ * （删 null 检查即红）；钉面自限=侍者优先臂结构失守（R21②——观测存在性不涉钉面，
+ * 归 runServer 日志面+真机面）。其余钉零随动
  * （钉REINJECT-CLIP containment/RV 计数与 T1 1c 加腿共存、钉CAPTURE-超限预警臂锚
  * counter 分支不动、钉055-APPLY-EVIDENCE 两锚不涉 T5 画区接线第二条 Class.forName——
  * 目标串不同计数仍 1）。锚现值=修后码面实取（「以实取订正窗口」条款）。</p>
@@ -594,8 +599,10 @@ public final class SelfCheckV5Wp4 {
                 countLines(cards, "&& RestockOrderItem.getInventory(stack).getSlots() > 1;") == 1);
         check("钉055-CARD-ZONESET 卡建 zone 落卡写行失守（[4] 变异④——删写行/注释化即红；恰 3=复合+子卡+单卡三构造点同文）",
                 countLines(cards, "ZoneStorage.set(stack, ZoneSlot.AREA, zone);") == 3);
-        check("钉055-WAITER-FIRST waiterWorkZone 侍者优先臂失守（[4] 变异③——侍者优先臂删/注释化即红；工作区批 C-2 锚行迁移=licenseZone 收编 OtcFaces.waiterWorkZone 单源，跨执照借用回退删；R1-fix T2 2d/[9] 判别力升级=读行恰 1+读行-null 检查邻接对〔hasAdjacentPair 先例本文件 :235——先厨师后侍者两读源互换=邻接红，删 null 检查=邻接红，R25 三型自问过表〕）",
+        check("钉055-WAITER-FIRST waiterWorkZone 侍者优先臂失守（[4] 变异③——侍者优先臂删/注释化即红；工作区批 C-2 锚行迁移=licenseZone 收编 OtcFaces.waiterWorkZone 单源，跨执照借用回退删；R2-fix T-B/[2] 判别力改锚=三腿组：读行恰 1+if 行→读行邻接〔hasAdjacentPair 先例本文件 :251——两读源互换后 if 行下一位=厨师读行即红：原「读行→if-null」单腿对互换不变量恒绿=R1 版假宣称订正 R21〕+读行→if (zone == null) 邻接〔删 null 检查即红〕；删 WARN 留串不涉=结构钉自限 R21②，观测存在性归 runServer 日志面+真机面残余）",
                 countLines(otcFaces, "zone = ZoneStorage.get(waiter, ZoneSlot.PREP);") == 1
+                        && hasAdjacentPair(otcFaces, "if (!waiter.isEmpty()) {",
+                                "zone = ZoneStorage.get(waiter, ZoneSlot.PREP);")
                         && hasAdjacentPair(otcFaces, "zone = ZoneStorage.get(waiter, ZoneSlot.PREP);",
                                 "if (zone == null) {"));
         check("钉055-APPLY-EVIDENCE 补货卡接线 apply 证据线失守（[1]——强制类加载行恰 1+reportSelfCheck 装配行整行在场，删/注释化装配行、注释化 forName、目标串改字、第二参改写即红）",

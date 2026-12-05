@@ -508,16 +508,17 @@ public final class OrderTranslator {
                 if (MaidStorageRegistry.tryGetAt(level, pos) == null) {
                     continue; // 非可备货容器位不占卡面点集（宿主 collect 同判据）
                 }
-                zonePosLongs.add(pos.asLong());
                 if (zonePosLongs.size() >= OtcRestockCards.MAX_ZONE_SIZE) {
-                    // 知情截断非静默（复用既有节流键——语义从「恒拒」改「截断前 128」，
-                    // 宿主 process :42 zone.size()≤128 闸对截断后卡面恒过）
+                    // 知情截断非静默（检查在 add 前=恰 128 满卡不警，真存在第 129 个可备货容器才
+                    // 触警——P3-[3] 边界修订，触发时 collected=128 与「截断前 128」恒一致；
+                    // 复用既有节流键，宿主 process :42 zone.size()≤128 闸对截断后卡面恒过）
                     warnThrottled(level, execPosLong, "capture-clip-zone-too-large",
                             "工作区内可备货容器超补货卡上限 {}，截断前 {}（其余容器本圈不接单，精简/分区后自愈）：collected={} orderId={}",
                             OtcRestockCards.MAX_ZONE_SIZE, OtcRestockCards.MAX_ZONE_SIZE,
                             zonePosLongs.size(), orderId);
                     break;
                 }
+                zonePosLongs.add(pos.asLong());
             }
             if (zonePosLongs.isEmpty()) {
                 // 捕获拒绝臂③：空集=备货区卡空集永不产请求——纸留夹（错误必须响防哑卡）

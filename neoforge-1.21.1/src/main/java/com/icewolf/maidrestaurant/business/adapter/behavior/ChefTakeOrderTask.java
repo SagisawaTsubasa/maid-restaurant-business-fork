@@ -21,7 +21,6 @@ import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
 import com.mastermarisa.maid_restaurant.init.ModEntities;
 import com.mastermarisa.maid_restaurant.maid.behavior.base.MaidCheckRateTask;
-import com.mastermarisa.maid_restaurant.maid.ChefScheduler;
 import com.mastermarisa.maid_restaurant.utils.MemoryUtil;
 import com.mastermarisa.maid_restaurant.utils.PosUtil;
 import java.util.Map;
@@ -93,7 +92,8 @@ import org.slf4j.LoggerFactory;
  *
  * <p>API 实证（0.5.3 Neo 反编译树 D:/project/temp/v5-api-autopsy/src-maid_restaurant-0.5.3
  * +OTC 1.3.6 反编译树 src-ordertocook-1.3.6）：MaidCheckRateTask(Map,int,int) 构造器+
- * abstract getUID（DisposeOrderTask 同款在役）；ChefScheduler.getPrepZone；
+ * abstract getUID（DisposeOrderTask 同款在役）；OtcFaces.chefWorkZone（R2-fix T-A
+ * [1] 读侧单点——读源=ChefScheduler.getPrepZone 保形，护栏/观测在单点内收口）；
  * MemoryUtil.setWalkAndLookTargetMemories/setIfAbsent；PosUtil.distSqrHorizontal；
  * ModEntities.TARGET_POS/WALK_TARGET；OrderMachineBlockEntity.getItems（DisposeOrderTask
  * :240 同款）；MenuFoodCompatApi.resolve(ItemStack,Purpose).nutrition()（1.3.6
@@ -324,10 +324,11 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
                 bestClip = null;
             }
         }
-        // 055批B B-1 夹→台搬运腿：挂单夹源扫描（域=prepZone 与 findCounter 同域——蓝本
+        // 055批B B-1 夹→台搬运腿：挂单夹源扫描（域=执照工作区经 chefWorkZone 单源
+        // （中央观测+尺寸护栏——R2-fix T-A/[1]）与 findCounter 同域——蓝本
         // 「夹单只需覆盖操作台」；zone 外夹不发现=台发现同族 shortcut 施工定⑪；
         // immutable()=zone 迭代位保形取幂等）
-        AbstractZone zone = ChefScheduler.getPrepZone(maid);
+        AbstractZone zone = OtcFaces.chefWorkZone(maid);
         if (zone != null) {
             for (BlockPos pos : zone) {
                 if (!level.isLoaded(pos)) {
@@ -535,10 +536,11 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
         return false;
     }
 
-    /** 操作台发现：prepZone 内扫 TakeoutBox 且纸专槽 0 空位（zone 外台不发现=施工定⑪ 未落）。 */
+    /** 操作台发现：prepZone 内扫 TakeoutBox 且纸专槽 0 空位（zone 外台不发现=施工定⑪ 未落；
+     * 域=执照工作区经 chefWorkZone 单源——中央观测+尺寸护栏，R2-fix T-A/[1]）。 */
     @Nullable
     private BlockPos findCounter(ServerLevel level, EntityMaid maid) {
-        AbstractZone zone = ChefScheduler.getPrepZone(maid);
+        AbstractZone zone = OtcFaces.chefWorkZone(maid);
         if (zone == null) {
             return null;
         }
