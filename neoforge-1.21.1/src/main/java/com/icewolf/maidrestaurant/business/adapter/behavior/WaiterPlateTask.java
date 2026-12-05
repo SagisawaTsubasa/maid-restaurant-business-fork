@@ -40,7 +40,9 @@ import org.slf4j.LoggerFactory;
  * 沿革=F-9221 机 pos 中心店界圈（24 格=OTC CHAIR_SCAN_RADIUS——D-13 拍板）×±8 圈谓词
  * inWaiterZone/prepZone 借用单源，随工作区批退役）扫 TakeoutBoxBlockEntity 且 simulate 判齐。装盘结果非 SUCCESS=节流 WARN 带状态名
  * （MISSING_FOOD/MISSING_PLATE/OUTPUT_BLOCKED 等十态——错误必须响，禁静默）；
- * NO_ORDER=本拍无事属常态，不 WARN。实例无状态（跨女仆共享安全）。</p>
+ * NO_ORDER=本拍无事属常态，不 WARN。实例态＝check→start 同拍传递（probeTarget 瞬态——
+ * T5/F-9342，行为实例每女仆一份〔TaskWaiterMixin createBrainTasks 每次新建〕，stop 尾与
+ * 五覆写 catch 成对复位）。</p>
  *
  * <p>Neo 形态适配（forge 实形态差四笔，逐笔申报在 plan.reason）：①锁键=TARGET_POS
  * VALUE_ABSENT（Neo 1.21.1 家规——上游 chef/waiter 全家同键=同优先级互斥显式第二道闸；
@@ -58,6 +60,10 @@ public class WaiterPlateTask extends MaidCheckRateTask {
 
     private final float movementSpeed;
     private final double closeEnoughDistSqr;
+
+    /** check→start 同拍瞬态目标（T5/F-9342——照 WaiterPackTask probe 模板：check 解析成功时写，start 只消费；stop 尾与五覆写 catch 成对复位）。 */
+    @Nullable
+    private BlockPos probeTarget;
 
     public WaiterPlateTask(int maxInterval, float movementSpeed, double closeEnoughDist) {
         super(ImmutableMap.of(ModEntities.TARGET_POS.get(), MemoryStatus.VALUE_ABSENT),
@@ -90,8 +96,14 @@ public class WaiterPlateTask extends MaidCheckRateTask {
                     machine.getBlockPos(), ScheduleBoardBlockEntity.SCHED_AUTO_PACKAGING)) {
                 return false;
             }
-            return findPlateCounter(level, maid, machine) != null;
+            BlockPos counterPos = findPlateCounter(level, maid, machine);
+            if (counterPos == null) {
+                return false;
+            }
+            this.probeTarget = counterPos; // T5/F-9342 瞬态目标记录（start 只消费）
+            return true;
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "check", t);
             return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
         }
@@ -100,13 +112,10 @@ public class WaiterPlateTask extends MaidCheckRateTask {
     @Override
     protected void start(ServerLevel level, EntityMaid maid, long gameTime) {
         try {
-            OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
-            if (machine == null) {
-                return; // check 同拍绑店链已核——漂移瞬态臂零动作自愈
-            }
-            BlockPos counterPos = findPlateCounter(level, maid, machine);
+            BlockPos counterPos = this.probeTarget;
             if (counterPos == null) {
-                return;
+                return; // T5/F-9342 check 同拍已核（Behavior.tryStart check 真后同次调用内紧接
+                // start，中间零游戏状态变化——重解析零正确性价值）漂移瞬态臂零动作自愈
             }
             // T3/F-9340 持锁：fork 行为入口写 TARGET_POS（即时动作臂先持锁再动作；stop 尾
             // 与 WALK_TARGET 双清并列释放）
@@ -128,6 +137,7 @@ public class WaiterPlateTask extends MaidCheckRateTask {
             BlockPos target = walkTargetOf(maid);
             return target != null && !isCloseEnough(maid, target);
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "canStillUse", t);
             return false; // 降级=本拍不续，行为自然 stop
         }
@@ -144,6 +154,7 @@ public class WaiterPlateTask extends MaidCheckRateTask {
                 }
             }
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "tick", t);
         }
     }
@@ -164,8 +175,10 @@ public class WaiterPlateTask extends MaidCheckRateTask {
                 plateNow(level, maid, target);
             }
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "stop", t);
         }
+        this.probeTarget = null; // T5/F-9342 瞬态复位（stop 尾，照 Pack:235-252）
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
         maid.getBrain().eraseMemory(ModEntities.TARGET_POS.get()); // T3/F-9340 持锁释放（start 写 TARGET_POS→stop 释）
@@ -180,6 +193,11 @@ public class WaiterPlateTask extends MaidCheckRateTask {
         if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
             LOGGER.error("[mrb] WaiterPlateTask {} 面异常拦截（行为终止）", face, t);
         }
+    }
+
+    /** 瞬态目标复位（状态配对：写=check 解析成功臂，复位=stop 尾+五覆写 guard catch 成对——T5/F-9342 照 WaiterPackTask.resetLegState 模板）。 */
+    private void resetProbeState() {
+        this.probeTarget = null;
     }
 
     /** 装盘动作点：CountertopAutomationApi 官方通道（simulate=false 实做；maid=节流闸键面）。 */

@@ -71,8 +71,9 @@ import java.util.List;
  *     消费点恰 3（helper 体删闸退化即红）/STATION_SCAN_RADIUS 半径源定义行（改字面/删行
  *     即红——与 R2-T3 拟增钉 3/4 查重：彼锚调用点、此锚定义源，互补不重复）；</li>
  * <li>PIN-GREET-PAPER-FIRST（判断书-R1 T9/[9] 随批可选钉落位）：WaiterGreetTask check 落台
- *     优先序锚（canPlaceCarriedPaper(level, maid) 首现先于 findCustomer(level, maid,
- *     machine)——序交换回退即红，R25①变体）。</li>
+ *     优先序锚（canPlaceCarriedPaper(level, maid, machine) 首现先于 findCustomer(level, maid,
+ *     machine)——序交换回退即红，R25①变体；fa2 批 B-2/T5(a) 机械重锚——canPlaceCarriedPaper
+ *     加 machine 形参，锚文本随被改行同步）。</li>
  * <li>真机debug修复批 R1-fix 六钉六变异（2026-12-03，F-9239 三方一致：javadoc 账面=实际
  *     钉数=变异期望红集）：钉SERVE-UNBLOCK（T-D3/[1]——WaiterServeTask removeBlock 行+
  *     序锚「清栈先于拆块」；M-D3 删 removeBlock 行=红）/钉WASH-DWELL（T-D4/[5]——
@@ -217,7 +218,7 @@ public final class SelfCheckV5Wp6 {
         // ---- 判断书-R1 T9/[9] 随批可选钉（落台优先序——序交换回退即红，R25①变体）----
         String greetTask = read(src, "com/icewolf/maidrestaurant/business/adapter/behavior/WaiterGreetTask.java");
         pinOrder("PIN-GREET-PAPER-FIRST", greetTask,
-                "canPlaceCarriedPaper(level, maid)", "findCustomer(level, maid, machine)");
+                "canPlaceCarriedPaper(level, maid, machine)", "findCustomer(level, maid, machine)");
 
         // ---- 真机debug修复批 R1-fix 六钉（T-D3/T-D4/T-D5——2026-12-03；锚现值=修后码面
         //      实取，「以实取订正窗口」条款；钉清单与变异账面见类注六钉段，F-9239 三方一致）----

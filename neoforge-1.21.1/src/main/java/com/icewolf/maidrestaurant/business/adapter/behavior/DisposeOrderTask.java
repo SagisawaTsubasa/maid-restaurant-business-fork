@@ -72,12 +72,15 @@ import org.slf4j.LoggerFactory;
  * 厨师快照读点，跨执照借用回退删——「无回退，没区不干活」B 类拍板+C-1 写读闭环）〕。</p>
  *
  * <p>形态=前置白拿基类 {@link MaidCheckRateTask} 子类（check/start/canStillUse/tick/stop 同构壳
- * +WALK_TARGET 三点记忆配对+F-9044 shouldLog 节流），无状态跨女仆共享（阶段自推导无字段态：
- * 持过期纸=送桶腿，否则=取纸腿；两腿过渡经 stop→重检自然接续，CheckRate 60t 节拍内自愈）。
+ * +WALK_TARGET 三点记忆配对+F-9044 shouldLog 节流），实例态＝check→start 同拍传递
+ * （probeLeg 瞬态——T5/F-9342，stop 尾与五覆写 catch 成对复位；stop 到点臂 deriveLeg
+ * 重推导+pos 同闸=跨时段合法保形）；阶段自推导判据不变：
+ * 持过期纸=送桶腿，否则=取纸腿；两腿过渡经 stop→重检自然接续，CheckRate 60t 节拍内自愈。
  * 挂载=TaskChef/TaskWaiter {@code createBrainTasks} 注入（DS I-9；TaskChefMixin 本批新建——
  * Neo 线此前无厨师差事注入面，宿主 0.5.2-1.21.1 TaskChef.createBrainTasks 反编译 :46-55
  * Lists.newArrayList 可变 List 实证）。护栏=五覆写 catch(Throwable)+logGuard（Neo 线行为类
- * T1/R3fix 既定纪律，WaiterPackTask 同构——本类无字段态，护栏=纯日志拦截不另设复位面）。
+ * T1/R3fix 既定纪律，WaiterPackTask 同构——T5/F-9342 后本类有 probeLeg 瞬态，护栏
+ * catch 附带复位面（resetProbeState 成对））。
  * 失败可见=节流 WARN（无桶/背包满/丢桶失败/类型漂移疑似），禁静默回落。</p>
  *
  * <p>Neo 1.21.1 API 适配（0.5.2-1.21.1 javap 归档 WP4-prime/javap/mr052-neo.txt+vanilla 1.21.1
@@ -94,7 +97,7 @@ import org.slf4j.LoggerFactory;
  * （反射经 {@link TrashCanBridge}，kaleido 1.6.0-neo javap=历史实证，当前接线 1.7.0）；过期判据=
  * {@link OrderTranslator#isOtcPaperExpired(ItemStack, long)} 栈面版（R18 单源+F-8295
  * 类型闸两级=OTC 订单纸四源识别——带 ExpiryTick 非纸物〔铃单外卖袋〕不入处置链）。
- * 实例无状态（跨女仆共享安全）。
+ * 实例态＝check→start 同拍传递（probeLeg 瞬态——T5/F-9342，stop 尾与五覆写 catch 成对复位）。
  */
 public class DisposeOrderTask extends MaidCheckRateTask {
 
@@ -104,6 +107,10 @@ public class DisposeOrderTask extends MaidCheckRateTask {
 
     private final float movementSpeed;
     private final double closeEnoughDistSqr;
+
+    /** check→start 同拍瞬态腿（T5/F-9342——照 WaiterPackTask probe 模板：check 推导成功时写，start 只消费；stop 尾与五覆写 catch 成对复位）。 */
+    @Nullable
+    private Leg probeLeg;
 
     public DisposeOrderTask(int maxInterval, float movementSpeed, double closeEnoughDist) {
         super(ImmutableMap.of(ModEntities.TARGET_POS.get(), MemoryStatus.VALUE_ABSENT),
@@ -123,8 +130,14 @@ public class DisposeOrderTask extends MaidCheckRateTask {
             if (!super.checkExtraStartConditions(level, maid)) {
                 return false;
             }
-            return deriveLeg(level, maid) != null;
+            Leg leg = deriveLeg(level, maid);
+            if (leg == null) {
+                return false;
+            }
+            this.probeLeg = leg; // T5/F-9342 瞬态腿记录（start 只消费）
+            return true;
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "check", t);
             return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
         }
@@ -133,9 +146,10 @@ public class DisposeOrderTask extends MaidCheckRateTask {
     @Override
     protected void start(ServerLevel level, EntityMaid maid, long gameTime) {
         try {
-            Leg leg = deriveLeg(level, maid);
+            Leg leg = this.probeLeg;
             if (leg == null) {
-                return;
+                return; // T5/F-9342 check 同拍已核（Behavior.tryStart check 真后同次调用内紧接
+                // start，中间零游戏状态变化——重推导零正确性价值）漂移瞬态臂零动作自愈
             }
             // T3/F-9340 持锁：fork 行为入口写 TARGET_POS（即时动作臂先持锁再动作；stop 尾
             // 与 WALK_TARGET 双清并列释放）
@@ -147,6 +161,7 @@ public class DisposeOrderTask extends MaidCheckRateTask {
                         this.movementSpeed, 0);
             }
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "start", t);
         }
     }
@@ -157,6 +172,7 @@ public class DisposeOrderTask extends MaidCheckRateTask {
             BlockPos target = walkTargetOf(maid);
             return target != null && !isCloseEnough(maid, target);
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "canStillUse", t);
             return false; // 降级=本拍不续，行为自然 stop
         }
@@ -173,6 +189,7 @@ public class DisposeOrderTask extends MaidCheckRateTask {
                 }
             }
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "tick", t);
         }
     }
@@ -194,8 +211,10 @@ public class DisposeOrderTask extends MaidCheckRateTask {
                 }
             }
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "stop", t);
         }
+        this.probeLeg = null; // T5/F-9342 瞬态复位（stop 尾，照 Pack:235-252；stop 到点臂 deriveLeg 重推导=跨时段合法保形）
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
         maid.getBrain().eraseMemory(ModEntities.TARGET_POS.get()); // T3/F-9340 持锁释放（start 写 TARGET_POS→stop 释）
@@ -211,6 +230,11 @@ public class DisposeOrderTask extends MaidCheckRateTask {
                 .shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
             LOGGER.error("[mrb] DisposeOrderTask {} 面异常拦截（行为终止）", face, t);
         }
+    }
+
+    /** 瞬态腿复位（状态配对：写=check 推导成功臂，复位=stop 尾+五覆写 guard catch 成对——T5/F-9342 照 WaiterPackTask.resetLegState 模板）。 */
+    private void resetProbeState() {
+        this.probeLeg = null;
     }
 
     // ============ 腿推导（无状态阶段机——世界态自推导，禁实例字段）============

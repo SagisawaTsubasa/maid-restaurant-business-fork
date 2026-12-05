@@ -61,7 +61,8 @@ import org.slf4j.LoggerFactory;
  *
  * <p>锁键=TARGET_POS VALUE_ABSENT（Neo 1.21.1 家规——T3/F-9340 start 持锁写 TARGET_POS、
  * stop 释放）；五覆写 catch(Throwable)+logGuard
- * 护栏；warnThrottled F-8302 键文分离；实例无状态（跨女仆共享安全）。多侍者并发取同台
+ * 护栏；warnThrottled F-8302 键文分离；实例态＝check→start 同拍传递（probeTarget 瞬态
+ * ——T5/F-9342，stop 尾与五覆写 catch 成对复位）。多侍者并发取同台
  * =到点 getPlateStack 竞态零盘 WARN 节流自愈（serve-plate-gone 观测面——取零必响家族
  * 口径；T-D3 后他侍者先取=台在盘位空分支承载〔R2[5] 宣称面补达〕）。发现域=执照工作区
  * 单区单源（{@link OtcFaces#waiterWorkZone}——工作区批 C-2/C-3；沿革=inWaiterZone 机位圈
@@ -75,6 +76,10 @@ public class WaiterServeTask extends MaidCheckRateTask {
 
     private final float movementSpeed;
     private final double closeEnoughDistSqr;
+
+    /** check→start 同拍瞬态目标（T5/F-9342——照 WaiterPackTask probe 模板：check 解析成功时写，start 只消费；stop 尾与五覆写 catch 成对复位）。 */
+    @Nullable
+    private BlockPos probeTarget;
 
     public WaiterServeTask(int maxInterval, float movementSpeed, double closeEnoughDist) {
         super(ImmutableMap.of(ModEntities.TARGET_POS.get(), MemoryStatus.VALUE_ABSENT),
@@ -103,8 +108,14 @@ public class WaiterServeTask extends MaidCheckRateTask {
                     machine.getBlockPos(), ScheduleBoardBlockEntity.SCHED_AUTO_ENABLED)) {
                 return false;
             }
-            return resolveTarget(level, maid) != null;
+            BlockPos target = resolveTarget(level, maid, machine);
+            if (target == null) {
+                return false;
+            }
+            this.probeTarget = target; // T5/F-9342 瞬态目标记录（start 只消费）
+            return true;
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "check", t);
             return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
         }
@@ -113,9 +124,10 @@ public class WaiterServeTask extends MaidCheckRateTask {
     @Override
     protected void start(ServerLevel level, EntityMaid maid, long gameTime) {
         try {
-            BlockPos target = resolveTarget(level, maid);
+            BlockPos target = this.probeTarget;
             if (target == null) {
-                return;
+                return; // T5/F-9342 check 同拍已核（Behavior.tryStart check 真后同次调用内紧接
+                // start，中间零游戏状态变化——重解析零正确性价值）漂移瞬态臂零动作自愈
             }
             // T3/F-9340 持锁：fork 行为入口写 TARGET_POS（即时动作臂先持锁再动作；stop 尾
             // 与 WALK_TARGET 双清并列释放）
@@ -138,17 +150,18 @@ public class WaiterServeTask extends MaidCheckRateTask {
      *
      * <p>055批B R9 回植（forge 仓 a78d711 T1/F-9301 已验证形态直迁保形）：机查询前移+
      * 两臂检索心统一绑店机位 shopCenter（持盘臂/台扫臂共用一次 waiterPairedMachine——
-     * 调用数维持 check 1+本方法 1=2）。行为差申报=持盘臂在「行为激活后机被拆」窗内由
+     * T5/F-9347 后调用数=check 1：本方法 machine 形参同源传递，start 消费 probeTarget
+     * 瞬态不再调用）。行为差申报=持盘臂在「行为激活后机被拆」窗内由
      * 「仍可送」变 null 让出（check 门已要求机在，窗=check/start 间隙边缘态，盘滞包下拍
      * 重探——forge 判书推演同源）；半径不改=DELIVERY_CUSTOMER_RANGE=32 直迁件同常量在位
      * （AABB(center).inflate(32) 以机心覆盖机心 24 圈全店——forge R4 报告 §一[1] 复核
      * 证据同论证，「半径提 48」备选 forge 侧已弃选）。</p>
      */
     @Nullable
-    private BlockPos resolveTarget(ServerLevel level, EntityMaid maid) {
-        OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+    private BlockPos resolveTarget(ServerLevel level, EntityMaid maid,
+            OrderMachineBlockEntity machine) {
         if (machine == null) {
-            return null;
+            return null; // 防御臂（check 根解析后恒非空——T5/F-9347 machine 形参同源传递）
         }
         BlockPos shopCenter = machine.getBlockPos();
         String carriedOrderId = carriedPlateOrderId(maid);
@@ -230,6 +243,7 @@ public class WaiterServeTask extends MaidCheckRateTask {
             BlockPos target = walkTargetOf(maid);
             return target != null && !isCloseEnough(maid, target);
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "canStillUse", t);
             return false; // 降级=本拍不续，行为自然 stop
         }
@@ -246,6 +260,7 @@ public class WaiterServeTask extends MaidCheckRateTask {
                 }
             }
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "tick", t);
         }
     }
@@ -263,8 +278,10 @@ public class WaiterServeTask extends MaidCheckRateTask {
                 arrive(level, maid, target);
             }
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "stop", t);
         }
+        this.probeTarget = null; // T5/F-9342 瞬态复位（stop 尾，照 Pack:235-252）
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
         maid.getBrain().eraseMemory(ModEntities.TARGET_POS.get()); // T3/F-9340 持锁释放（start 写 TARGET_POS→stop 释）
@@ -279,6 +296,11 @@ public class WaiterServeTask extends MaidCheckRateTask {
         if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
             LOGGER.error("[mrb] WaiterServeTask {} 面异常拦截（行为终止）", face, t);
         }
+    }
+
+    /** 瞬态目标复位（状态配对：写=check 解析成功臂，复位=stop 尾+五覆写 guard catch 成对——T5/F-9342 照 WaiterPackTask.resetLegState 模板）。 */
+    private void resetProbeState() {
+        this.probeTarget = null;
     }
 
     /**

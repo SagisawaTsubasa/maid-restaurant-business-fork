@@ -45,7 +45,8 @@ import org.slf4j.LoggerFactory;
  * activeOrders/counterToMachine remove）退役=V5 无全局订单簿对应物（相位机模型，无簿记
  * 面可清）；②反射 findCompleteDeliveryMethod fallback+manuallyGiveReward 兜底面退役=
  * 0.3.12 防 OTC 旧版 API 缺位的防御式，本批 1.3.6 公开 API 实证直 import 单源
- * （Throwable 兜底 ERROR 保留——API 失败盘留包 WARN 下拍重试）；③MaidPayout 收益进女仆包
+ * （F-9352 改述：Throwable 护栏在消费侧 WaiterServeTask.stop——本桥不再包一层，同一次
+ * 异常两处都记是重复日志；API 失败盘留包 WARN 下拍重试）；③MaidPayout 收益进女仆包
  * 改道面退役=0.3 线专属件 V5 无对应（V5 收益=OTC 原生结算+LedgerEventRouter COMPLETED
  * 臂账本承载）；④CustomerCompat 的 Fabric getCommandTags 反射族退役=NeoForge 单线
  * getTags 恒可用（0.3.12 双 Loader 防御，V5 Neo 基准线）；⑤失败盘处置保形=盘留包

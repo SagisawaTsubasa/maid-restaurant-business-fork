@@ -102,7 +102,9 @@ import org.slf4j.LoggerFactory;
  * :240 同款）；MenuFoodCompatApi.resolve(ItemStack,Purpose).nutrition()（1.3.6
  * MenuFoodCompatApi :28/:79-83 Purpose.REWARD 反编译实证；OTC 产单侧 OrderGenerator
  * :50/:268 同式）；OrderItem 纸面键 Prestige/Delivery/ExpiryTick（OrderGenerator :58/:64
- * 写侧实证）；InvUtil 无涉。实例无状态（跨女仆共享安全），在制态=背包持纸自观察
+ * 写侧实证）；InvUtil 无涉。实例态＝check→start 同拍传递（probePick/probeTarget
+ * 瞬态——T5/F-9342，行为实例每女仆一份〔TaskChefMixin createBrainTasks 每次新建〕，
+ * stop 尾与五覆写 catch 成对复位），在制态=背包持纸自观察
  * （禁前置 TARGET_TYPE 记忆键——防 StoreDish 系 isTarget 撞面）。</p>
  *
  * <p>Neo 形态适配（forge 实形态差三笔，逐笔申报在 plan.reason）：①锁键=TARGET_POS
@@ -123,6 +125,12 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
 
     private final float movementSpeed;
     private final double closeEnoughDistSqr;
+
+    /** check→start 同拍瞬态（T5/F-9342——照 WaiterPackTask probe 模板：check 解析成功时写挑纸四联与目标位，start 只消费；stop 尾与五覆写 catch 成对复位）。 */
+    @Nullable
+    private Pick probePick;
+    @Nullable
+    private BlockPos probeTarget;
 
     public ChefTakeOrderTask(int maxInterval, float movementSpeed, double closeEnoughDist) {
         super(ImmutableMap.of(ModEntities.TARGET_POS.get(), MemoryStatus.VALUE_ABSENT),
@@ -154,11 +162,22 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
                 BlockPos counter = findCounter(level, maid);
                 if (counter == null) {
                     warnThrottled(level, maid, "counter-missing", "持纸但 zone 内无空位操作台（停摆可见）");
+                    return false;
                 }
-                return counter != null;
+                // T5/F-9342 瞬态目标记录（持纸落台臂 pick=null——start 只消费）
+                this.probeTarget = counter;
+                this.probePick = null;
+                return true;
             }
-            return pickTarget(level, maid) != null;
+            Pick pick = pickTarget(level, maid);
+            if (pick == null) {
+                return false;
+            }
+            this.probePick = pick; // T5/F-9342 瞬态记录（start 只消费——夹直传/机取纸/落台全由 pick 承载）
+            this.probeTarget = pick.counterPos();
+            return true;
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "check", t);
             return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
         }
@@ -167,54 +186,58 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
     @Override
     protected void start(ServerLevel level, EntityMaid maid, long gameTime) {
         try {
-            BlockPos counterPos = findCounter(level, maid);
+            BlockPos counterPos = this.probeTarget;
             if (counterPos == null) {
-                // shortcut: 不可达臂（check 同 tick 保证非 null，验真[1] javap Behavior.tryStart 链），<何时升级>=宿主 Behavior 时序契约变化或 check/start 拆 tick
-                return;
+                return; // T5/F-9342 check 同拍已核（原 shortcut 不可达臂同语义——漂移瞬态臂零动作自愈）
             }
             // T3/F-9340 持锁：fork 行为入口写 TARGET_POS（查锁不持锁修法——先持锁再走
             // 取纸盖章/落台动作，同拍互斥完整；stop 尾与 WALK_TARGET 双清并列释放）
             maid.getBrain().setMemory(ModEntities.TARGET_POS.get(), new BlockPosTracker(counterPos));
-            if (!OrderTranslator.carryingOrderPaper(maid)) {
-                Pick pick = pickTarget(level, maid);
-                if (pick == null) {
-                    return;
-                }
-                if (pick.clipPos() != null) {
-                    // 055批B B-1 夹→台直传差事（SRC_CLIP 蓝本——夹纸不落背包：只走位操作台，
-                    // 到点臂 stop 面 transferClipIfPicked 执行直传）
-                    MemoryUtil.setWalkAndLookTargetMemories(maid, pick.counterPos(), pick.counterPos(),
+            Pick pick = this.probePick;
+            if (pick == null) {
+                // 持纸落台臂（check 记录时已核持纸与台位——start 只消费）
+                if (isCloseEnough(maid, counterPos)) {
+                    placePaper(level, maid, counterPos);
+                } else {
+                    MemoryUtil.setWalkAndLookTargetMemories(maid, counterPos, counterPos,
                             this.movementSpeed, 0);
-                    return;
                 }
-                ItemStack paper = pick.machine().getItems().get(pick.slot());
-                if (!OrderTranslator.isOtcOrderPaper(paper)) {
-                    return;
-                }
-                // T-D2 纸面三键盖章（真机debug修复批 R1-fix [3]/[4 主臂]——fork 直改机槽绕原生
-                // onTake（OrderMachineScreenHandler:162-192），缺章=ACCEPTED/COMPLETED
-                // machineId=0 客位/完单/进度链失效+截断网关不可路由回退原发钱进假人；序锚=
-                // 盖章在插包之前=入包纸带章，capture/emit/spawn 全下游自动继承；三键构造
-                // 单源=OrderTranslator.stampOtcMachineFields（R18）
-                ItemStack stampedPaper = paper.copy();
-                CompoundTag stampedNbt = DataCompat.copy(stampedPaper);
-                if (stampedNbt == null) {
-                    stampedNbt = new CompoundTag(); // OTC 纸恒带 NBT（产单写 OrderId）——null=防御臂，空 tag 承接盖章
-                }
-                OrderTranslator.stampOtcMachineFields(level, pick.machine(),
-                        pick.machine().getBlockPos(), stampedNbt);
-                DataCompat.set(stampedPaper, stampedNbt);
-                IItemHandler inv = maid.getAvailableInv(false);
-                ItemStack carried = ItemHandlerHelper.insertItemStacked(inv, stampedPaper, false);
-                if (!carried.isEmpty()) {
-                    warnThrottled(level, maid, "inv-full", "女仆背包放不下订单纸，纸留打单机");
-                    return;
-                }
-                pick.machine().getItems().set(pick.slot(), ItemStack.EMPTY);
-                pick.machine().setChanged();
-                LOGGER.info("[mrb] 接单挑纸入背包：orderId={} counter={}",
-                        orderIdOf(paper), counterPos.toShortString());
+                return;
             }
+            if (pick.clipPos() != null) {
+                // 055批B B-1 夹→台直传差事（SRC_CLIP 蓝本——夹纸不落背包：只走位操作台，
+                // 到点臂 stop 面 transferClipIfPicked 执行直传）
+                MemoryUtil.setWalkAndLookTargetMemories(maid, counterPos, counterPos,
+                        this.movementSpeed, 0);
+                return;
+            }
+            ItemStack paper = pick.machine().getItems().get(pick.slot());
+            if (!OrderTranslator.isOtcOrderPaper(paper)) {
+                return;
+            }
+            // T-D2 纸面三键盖章（真机debug修复批 R1-fix [3]/[4 主臂]——fork 直改机槽绕原生
+            // onTake（OrderMachineScreenHandler:162-192），缺章=ACCEPTED/COMPLETED
+            // machineId=0 客位/完单/进度链失效+截断网关不可路由回退原发钱进假人；序锚=
+            // 盖章在插包之前=入包纸带章，capture/emit/spawn 全下游自动继承；三键构造
+            // 单源=OrderTranslator.stampOtcMachineFields（R18）
+            ItemStack stampedPaper = paper.copy();
+            CompoundTag stampedNbt = DataCompat.copy(stampedPaper);
+            if (stampedNbt == null) {
+                stampedNbt = new CompoundTag(); // OTC 纸恒带 NBT（产单写 OrderId）——null=防御臂，空 tag 承接盖章
+            }
+            OrderTranslator.stampOtcMachineFields(level, pick.machine(),
+                    pick.machine().getBlockPos(), stampedNbt);
+            DataCompat.set(stampedPaper, stampedNbt);
+            IItemHandler inv = maid.getAvailableInv(false);
+            ItemStack carried = ItemHandlerHelper.insertItemStacked(inv, stampedPaper, false);
+            if (!carried.isEmpty()) {
+                warnThrottled(level, maid, "inv-full", "女仆背包放不下订单纸，纸留打单机");
+                return;
+            }
+            pick.machine().getItems().set(pick.slot(), ItemStack.EMPTY);
+            pick.machine().setChanged();
+            LOGGER.info("[mrb] 接单挑纸入背包：orderId={} counter={}",
+                    orderIdOf(paper), counterPos.toShortString());
             if (isCloseEnough(maid, counterPos)) {
                 placePaper(level, maid, counterPos);
             } else {
@@ -222,6 +245,7 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
                         this.movementSpeed, 0);
             }
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "start", t);
         }
     }
@@ -232,6 +256,7 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
             BlockPos target = walkTargetOf(maid);
             return target != null && !isCloseEnough(maid, target);
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "canStillUse", t);
             return false; // 降级=本拍不续，行为自然 stop
         }
@@ -248,6 +273,7 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
                 }
             }
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "tick", t);
         }
     }
@@ -274,8 +300,11 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
                 }
             }
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "stop", t);
         }
+        this.probePick = null;
+        this.probeTarget = null; // T5/F-9342 瞬态复位（stop 尾，照 Pack:235-252）
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
         maid.getBrain().eraseMemory(ModEntities.TARGET_POS.get()); // T3/F-9340 持锁释放（start 写 TARGET_POS→stop 释）
@@ -290,6 +319,12 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
         if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
             LOGGER.error("[mrb] ChefTakeOrderTask {} 面异常拦截（行为终止）", face, t);
         }
+    }
+
+    /** 瞬态复位（状态配对：写=check 解析成功臂，复位=stop 尾+五覆写 guard catch 成对——T5/F-9342 照 WaiterPackTask.resetLegState 模板）。 */
+    private void resetProbeState() {
+        this.probePick = null;
+        this.probeTarget = null;
     }
 
     /**

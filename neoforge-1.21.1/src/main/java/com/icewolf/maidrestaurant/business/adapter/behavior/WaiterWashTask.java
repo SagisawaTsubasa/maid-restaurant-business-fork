@@ -63,8 +63,9 @@ import org.slf4j.LoggerFactory;
  * 1200+移动 200+余量 100（vanilla timedOut 硬顶须容纳等待超时观测先响——R2[2]；其余
  * 相位 canStillUse false 自然早退不变）+per-maid persistentData 阶段锚（mrb_wash_phase_since——
  * getPersistentData=NeoForge 21.1.251 Entity patch 实证〔V5.0定稿批方案.md:151 BlockEntity
- * patch 同族〕；start 写/投完重写/驻留终结与 stop 恒清=配对纪律；实例无字段态保持=跨女仆
- * 共享安全不变）。</p>
+ * patch 同族〕；start 写/投完重写/驻留终结与 stop 恒清=配对纪律；实例态＝check→start
+ * 同拍传递（probeTarget 瞬态——T5/F-9342，stop 尾与五覆写 catch 成对复位；阶段锚
+ * persistentData 面不变））。</p>
  *
  * <p>阈值=D-2/F-9262 打单机附件现值（排班表 GUI 阈值行编辑视图=同批落位；无板缺省
  * {@link ShopRules#DEFAULT_MIN_PLATES_TO_WASH}=forge GameplayConfig :43 同源）。
@@ -97,6 +98,10 @@ public class WaiterWashTask extends MaidCheckRateTask {
 
     private final float movementSpeed;
     private final double closeEnoughDistSqr;
+
+    /** check→start 同拍瞬态目标（T5/F-9342——照 WaiterPackTask probe 模板：check 解析成功时写，start 只消费；stop 尾与五覆写 catch 成对复位）。 */
+    @Nullable
+    private BlockPos probeTarget;
 
     /**
      * 驻留等待超时（0.3.12 TaskSafetyConfig 等待超时 1200t 同值——机洗全程 ≤134t
@@ -139,8 +144,14 @@ public class WaiterWashTask extends MaidCheckRateTask {
                     machine.getBlockPos(), ScheduleBoardBlockEntity.SCHED_AUTO_WASH)) {
                 return false;
             }
-            return resolveTarget(level, maid) != null;
+            BlockPos target = resolveTarget(level, maid, machine);
+            if (target == null) {
+                return false;
+            }
+            this.probeTarget = target; // T5/F-9342 瞬态目标记录（start 只消费）
+            return true;
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "check", t);
             return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
         }
@@ -149,9 +160,10 @@ public class WaiterWashTask extends MaidCheckRateTask {
     @Override
     protected void start(ServerLevel level, EntityMaid maid, long gameTime) {
         try {
-            BlockPos target = resolveTarget(level, maid);
+            BlockPos target = this.probeTarget;
             if (target == null) {
-                return;
+                return; // T5/F-9342 check 同拍已核（Behavior.tryStart check 真后同次调用内紧接
+                // start，中间零游戏状态变化——重解析零正确性价值）漂移瞬态臂零动作自愈
             }
             // T3/F-9340 持锁：fork 行为入口写 TARGET_POS（即时动作臂先持锁再动作；stop 尾
             // 与 WALK_TARGET 双清并列释放）
@@ -189,25 +201,26 @@ public class WaiterWashTask extends MaidCheckRateTask {
      * 同族；竞态半边由既有零动作自愈+行为重启承载，如实申报）。
      */
     @Nullable
-    private BlockPos resolveTarget(ServerLevel level, EntityMaid maid) {
+    private BlockPos resolveTarget(ServerLevel level, EntityMaid maid,
+            OrderMachineBlockEntity machine) {
         if (WaiterRestockTask.countCleanPlate(maid) > 0) {
-            BlockPos shelf = WaiterRestockTask.findDeficitPlateShelf(level, maid, UID);
+            BlockPos shelf = WaiterRestockTask.findDeficitPlateShelf(level, maid, machine, UID);
             if (shelf != null) {
                 return shelf;
             }
         }
         BlockPos washerReady = null;
         if (canReceiveCleanPlate(maid)) {
-            washerReady = findWasher(level, maid, true);
-        } else if (findWasher(level, maid, true) != null) {
+            washerReady = findWasher(level, maid, machine, true);
+        } else if (findWasher(level, maid, machine, true) != null) {
             // F-9254 文案精度（R21 宣称面=钉面——观测文案与臂③阈值≥N/臂①缺额架前置对齐）
             warnThrottled(level, maid, "washer-no-capacity", "洗碗机已备净盘但背包无余量（真堵/待腾包态——有脏盘达洗碗下限则下探臂③投脏盘腾包，持净盘且有缺额餐盘架则臂①归架腾位后自愈；积压上限=背包容量有界）");
         }
         if (washerReady != null) {
             return washerReady;
         }
-        if (countDirtyPlate(maid) >= minPlatesToWashOf(level, maid)) {
-            return findWasher(level, maid, false);
+        if (countDirtyPlate(maid) >= minPlatesToWashOf(level, maid, machine)) {
+            return findWasher(level, maid, machine, false);
         }
         return null;
     }
@@ -217,9 +230,10 @@ public class WaiterWashTask extends MaidCheckRateTask {
      * {@link ShopRules#DEFAULT_MIN_PLATES_TO_WASH} 缺省臂，与 forge minPlatesToWashOf
      * 无板缺省 3 同口径；写面=排班表 GUI 阈值行 TYPE_MIN_PLATES 包，消费链零改动）。
      */
-    private static int minPlatesToWashOf(ServerLevel level, EntityMaid maid) {
-        // F-9221 绑店链锚（R26 对称——阈值与发现面同店，防多店紧邻读邻店阈值）
-        OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+    private static int minPlatesToWashOf(ServerLevel level, EntityMaid maid,
+            OrderMachineBlockEntity machine) {
+        // F-9221 绑店链锚（R26 对称——阈值与发现面同店，防多店紧邻读邻店阈值；T5/F-9347
+        // machine 形参同源传递——check 根解析单次，本方法不再重解析）
         return machine == null ? ShopRules.DEFAULT_MIN_PLATES_TO_WASH
                 : machine.getData(ModAttachments.SHOP_RULES).minPlatesToWash();
     }
@@ -271,6 +285,7 @@ public class WaiterWashTask extends MaidCheckRateTask {
             }
             return dwellContinue(level, maid, target, gameTime);
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "canStillUse", t);
             return false; // 降级=本拍不续，行为自然 stop
         }
@@ -337,6 +352,7 @@ public class WaiterWashTask extends MaidCheckRateTask {
                 takeAndReport(level, maid, target);
             }
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "tick", t);
         }
     }
@@ -370,8 +386,10 @@ public class WaiterWashTask extends MaidCheckRateTask {
                 }
             }
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "stop", t);
         }
+        this.probeTarget = null; // T5/F-9342 瞬态复位（stop 尾，照 Pack:235-252）
         // stop 清锚=终结清（投料续不清——投料续锚随驻留自然终结/takeAndReport 清，时序区分见 T-D4）
         maid.getPersistentData().remove(MRB_WASH_PHASE_SINCE); // 阶段锚与注销成对清（F-9266 配对纪律）
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
@@ -388,6 +406,11 @@ public class WaiterWashTask extends MaidCheckRateTask {
         if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
             LOGGER.error("[mrb] WaiterWashTask {} 面异常拦截（行为终止）", face, t);
         }
+    }
+
+    /** 瞬态目标复位（状态配对：写=check 解析成功臂，复位=stop 尾+五覆写 guard catch 成对——T5/F-9342 照 WaiterPackTask.resetLegState 模板）。 */
+    private void resetProbeState() {
+        this.probeTarget = null;
     }
 
     /**
@@ -471,10 +494,10 @@ public class WaiterWashTask extends MaidCheckRateTask {
      * ——绑店机缺位=返 null gate 前置常态零 WARN；执照工作区未画=返 null 同形态）。
      */
     @Nullable
-    private BlockPos findWasher(ServerLevel level, EntityMaid maid, boolean ready) {
-        OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+    private BlockPos findWasher(ServerLevel level, EntityMaid maid,
+            OrderMachineBlockEntity machine, boolean ready) {
         if (machine == null) {
-            return null;
+            return null; // 防御臂（check 根解析后恒非空——T5/F-9347 machine 形参同源传递）
         }
         AbstractZone zone = OtcFaces.waiterWorkZone(maid);
         if (zone == null) {

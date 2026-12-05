@@ -64,7 +64,9 @@ import org.slf4j.LoggerFactory;
  * WP10 已恢复默认开——本批落行为消费点；machine null=跳闸同 WaiterPlateTask 口径）；
  * 入口前置=F-9221 绑店链 gate（无执照/未绑店/店未配对机→收盘不启动——T6/F-9247
  * ChefScheduler 厨师执照门借用的单源替换，纯侍者店结构性死锁根除；脏盘留桌=显式残余
- * 非静默）。实例无状态（跨女仆共享安全）。音效腿省略=外观面（行为面等价，Restock 先例）。</p>
+ * 非静默）。实例态＝check→start 同拍传递（probeTarget 瞬态——T5/F-9342，行为实例每女仆
+ * 一份〔TaskWaiterMixin createBrainTasks 每次新建〕，stop 尾与五覆写 catch 成对复位）。
+ * 音效腿省略=外观面（行为面等价，Restock 先例）。</p>
  */
 public class WaiterCollectTask extends MaidCheckRateTask {
 
@@ -83,6 +85,10 @@ public class WaiterCollectTask extends MaidCheckRateTask {
 
     private final float movementSpeed;
     private final double closeEnoughDistSqr;
+
+    /** check→start 同拍瞬态目标（T5/F-9342——照 WaiterPackTask probe 模板：check 解析成功时写，start 只消费；stop 尾与五覆写 catch 成对复位）。 */
+    @Nullable
+    private BlockPos probeTarget;
 
     public WaiterCollectTask(int maxInterval, float movementSpeed, double closeEnoughDist) {
         super(ImmutableMap.of(ModEntities.TARGET_POS.get(), MemoryStatus.VALUE_ABSENT),
@@ -114,8 +120,14 @@ public class WaiterCollectTask extends MaidCheckRateTask {
                     machine.getBlockPos(), ScheduleBoardBlockEntity.SCHED_AUTO_COLLECT)) {
                 return false;
             }
-            return findDirtyPlate(level, maid, machine) != null;
+            BlockPos plate = findDirtyPlate(level, maid, machine);
+            if (plate == null) {
+                return false;
+            }
+            this.probeTarget = plate; // T5/F-9342 瞬态目标记录（start 只消费）
+            return true;
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "check", t);
             return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
         }
@@ -124,13 +136,10 @@ public class WaiterCollectTask extends MaidCheckRateTask {
     @Override
     protected void start(ServerLevel level, EntityMaid maid, long gameTime) {
         try {
-            OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
-            if (machine == null) {
-                return; // check 同拍绑店链已核——漂移瞬态臂零动作自愈
-            }
-            BlockPos target = findDirtyPlate(level, maid, machine);
+            BlockPos target = this.probeTarget;
             if (target == null) {
-                return;
+                return; // T5/F-9342 check 同拍已核（Behavior.tryStart check 真后同次调用内紧接
+                // start，中间零游戏状态变化——重解析零正确性价值）漂移瞬态臂零动作自愈
             }
             // T3/F-9340 持锁：fork 行为入口写 TARGET_POS（查锁不持锁修法——即时动作臂先持锁
             // 再动作=同拍互斥完整；stop 尾与 WALK_TARGET 双清并列释放）
@@ -142,6 +151,7 @@ public class WaiterCollectTask extends MaidCheckRateTask {
                         this.movementSpeed, 0);
             }
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "start", t);
         }
     }
@@ -152,6 +162,7 @@ public class WaiterCollectTask extends MaidCheckRateTask {
             BlockPos target = walkTargetOf(maid);
             return target != null && !isCloseEnough(maid, target);
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "canStillUse", t);
             return false; // 降级=本拍不续，行为自然 stop
         }
@@ -168,6 +179,7 @@ public class WaiterCollectTask extends MaidCheckRateTask {
                 }
             }
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "tick", t);
         }
     }
@@ -186,8 +198,10 @@ public class WaiterCollectTask extends MaidCheckRateTask {
                 collectNow(level, maid, target);
             }
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "stop", t);
         }
+        this.probeTarget = null; // T5/F-9342 瞬态复位（stop 尾，照 Pack:235-252）
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
         maid.getBrain().eraseMemory(ModEntities.TARGET_POS.get()); // T3/F-9340 持锁释放（start 写 TARGET_POS→stop 释）
@@ -202,6 +216,11 @@ public class WaiterCollectTask extends MaidCheckRateTask {
         if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
             LOGGER.error("[mrb] WaiterCollectTask {} 面异常拦截（行为终止）", face, t);
         }
+    }
+
+    /** 瞬态目标复位（状态配对：写=check 解析成功臂，复位=stop 尾+五覆写 guard catch 成对——T5/F-9342 照 WaiterPackTask.resetLegState 模板）。 */
+    private void resetProbeState() {
+        this.probeTarget = null;
     }
 
     /**
@@ -260,8 +279,8 @@ public class WaiterCollectTask extends MaidCheckRateTask {
      * →{@link #isCollectibleDirtyPlate} 谓词单源（幽灵盘不选=复选环发现面断根）
      * →归属判据两行原样（钉T1-ATTRIB-CALLSITE 锚）→女仆距最近取其一；非 ServerLevel
      * 分支保留逐格回落（判断书 T6(ii) 照 findNearbyStation:733-746 先例——现签名恒
-     * ServerLevel，本分支=防御回落）。machine 形参=check/start 闸同源传递（F-9221
-     * 绑店链单次解析复用）。
+     * ServerLevel，本分支=防御回落）。machine 形参=check 根解析同源传递（F-9221 绑店链
+     * 单次解析复用——T5/F-9342 后本方法仅 check 调用，start 消费 probeTarget 瞬态）。
      */
     @Nullable
     private BlockPos findDirtyPlate(ServerLevel level, EntityMaid maid,

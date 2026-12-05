@@ -52,7 +52,9 @@ import org.slf4j.LoggerFactory;
  * {@link OtcFaces#waiterWorkZone} 单区单源内 IMaidStorage 源——工作区批 C-2/C-3；
  * 沿革=storageZone 双区扫随工作区批退役）→ 走位 → 写属性放入（两遍法同守恒；音效腿省略=外观面，行为面等价）。
  *
- * <p>两段走位以背包持物自观察分相（无实例状态，跨女仆共享安全；同 ChefTakeOrderTask
+ * <p>两段走位以背包持物自观察分相（实例态＝check→start 同拍传递 probeMachine/probeTarget
+ * 瞬态——T5/F-9342，stop 尾与五覆写 catch 成对复位；分相判据持物自观察不变；行为实例每
+ * 女仆一份〔TaskWaiterMixin createBrainTasks 每次新建〕；同 ChefTakeOrderTask
  * 口径）：无持=走料源（到点 extract 入背包）→ 下窗有持=走货架（到点 put）。断供风险实证
  * 背景：OTC 原生只自动化「架→台」最后一段（RestaurantSupplyCompatApi 官方通道），货架
  * 断供卡死装盘/打包链（MISSING_PLATE/PACKAGING 无自动恢复）——本任务=storageZone→货架
@@ -98,6 +100,12 @@ public class WaiterRestockTask extends MaidCheckRateTask {
     private final float movementSpeed;
     private final double closeEnoughDistSqr;
 
+    /** check→start 同拍瞬态（T5/F-9342——照 WaiterPackTask probe 模板：check 解析成功时写机与目标，start 只消费；stop 尾与五覆写 catch 成对复位）。 */
+    @Nullable
+    private OrderMachineBlockEntity probeMachine;
+    @Nullable
+    private BlockPos probeTarget;
+
     public WaiterRestockTask(int maxInterval, float movementSpeed, double closeEnoughDist) {
         super(ImmutableMap.of(ModEntities.TARGET_POS.get(), MemoryStatus.VALUE_ABSENT),
                 maxInterval, 60);
@@ -116,25 +124,40 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             if (!super.checkExtraStartConditions(level, maid)) {
                 return false;
             }
-            BlockPos shelf = findDeficitShelf(level, maid);
-            BlockPos plateShelf = findDeficitPlateShelf(level, maid, UID);
+            // T5/F-9347 根解析上提（原无根解析——四源各自内解析=check 最多 4 次
+            // waiterPairedMachine，本批单次解析同源传递）
+            OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+            if (machine == null) {
+                warnThrottled(level, maid, "no-waiter-zone", "无侍者执照绑店或店未配对机（绑店→核心→配对机链未通——F-9221 单源替换 ChefScheduler 借用），补货发现面为空");
+                return false;
+            }
+            BlockPos shelf = findDeficitShelf(level, maid, machine);
+            BlockPos plateShelf = findDeficitPlateShelf(level, maid, machine, UID);
             if (shelf == null && plateShelf == null) {
                 return false;
             }
             // 双腿并列（R1-fix T2/F-9222）：断供 WARN 形=F-9148 原样；可用性单次求值复用
             // （R4-fix/F-9237：原 return 对 WARN 段已算判据无信息重算——find 族 6→4/count 族 4→2）
-            boolean leatherOk = shelf == null || countLeather(maid) > 0 || findLeatherSource(level, maid) != null;
+            boolean leatherOk = shelf == null || countLeather(maid) > 0 || findLeatherSource(level, maid, machine) != null;
             if (shelf != null && !leatherOk) {
                 warnThrottled(level, maid, "no-leather", "有缺额包装架但全店无可取皮革（包装断供——操作台等只读存放面不可抽取不计入料源）");
             }
-            boolean plateOk = plateShelf == null || countCleanPlate(maid) > 0 || findCleanPlateSource(level, maid) != null;
+            boolean plateOk = plateShelf == null || countCleanPlate(maid) > 0 || findCleanPlateSource(level, maid, machine) != null;
             if (plateShelf != null && !plateOk) {
                 warnThrottled(level, maid, "no-clean-plate", "有缺额餐盘架但全店无可取净盘（餐盘断供——装盘 MISSING_PLATE 恢复路径=storage 有可取净盘即自动补，净盘生产端=玩家投放/洗碗链；只读存放面不计入）");
             }
             // R2-fix T-A/F-9228-b：check 闸收紧=可执行目标判据（判据与修后 resolveTarget 可动作集
             // 逐项相等=check true ⟺ start 有动作；WARN 在 return 之前=信号不丢；R4-fix/F-9237 复用局部量）
-            return (shelf != null && leatherOk) || (plateShelf != null && plateOk);
+            if ((shelf != null && leatherOk) || (plateShelf != null && plateOk)) {
+                // T5/F-9342 check 解析成功时目标记入实例瞬态字段，start 只消费（同拍时序=
+                // Behavior.tryStart check 真后同次调用内紧接 start，中间零游戏状态变化）
+                this.probeMachine = machine;
+                this.probeTarget = resolveTarget(level, maid, machine);
+                return this.probeTarget != null;
+            }
+            return false;
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "check", t);
             return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
         }
@@ -143,15 +166,16 @@ public class WaiterRestockTask extends MaidCheckRateTask {
     @Override
     protected void start(ServerLevel level, EntityMaid maid, long gameTime) {
         try {
-            BlockPos target = resolveTarget(level, maid);
+            BlockPos target = this.probeTarget;
             if (target == null) {
-                return;
+                return; // T5/F-9342 check 同拍已核（Behavior.tryStart check 真后同次调用内紧接
+                // start，中间零游戏状态变化——重解析零正确性价值）漂移瞬态臂零动作自愈
             }
             // T3/F-9340 持锁：fork 行为入口写 TARGET_POS（即时动作臂先持锁再动作；stop 尾
             // 与 WALK_TARGET 双清并列释放）
             maid.getBrain().setMemory(ModEntities.TARGET_POS.get(), new BlockPosTracker(target));
             if (isCloseEnough(maid, target)) {
-                arrive(level, maid, target);
+                arrive(level, maid, this.probeMachine, target);
             } else {
                 MemoryUtil.setWalkAndLookTargetMemories(maid, target, target, this.movementSpeed, 0);
             }
@@ -168,27 +192,28 @@ public class WaiterRestockTask extends MaidCheckRateTask {
      * 单腿 return 语义的双腿并列固有差两向申报齐，check 面闸=可执行目标判据同批收紧）。
      */
     @Nullable
-    private BlockPos resolveTarget(ServerLevel level, EntityMaid maid) {
+    private BlockPos resolveTarget(ServerLevel level, EntityMaid maid,
+            OrderMachineBlockEntity machine) {
         if (countLeather(maid) > 0) {
-            BlockPos shelf = findDeficitShelf(level, maid);
+            BlockPos shelf = findDeficitShelf(level, maid, machine);
             if (shelf != null) {
                 return shelf;
             }
         }
         if (countCleanPlate(maid) > 0) {
-            BlockPos shelf = findDeficitPlateShelf(level, maid, UID);
+            BlockPos shelf = findDeficitPlateShelf(level, maid, machine, UID);
             if (shelf != null) {
                 return shelf;
             }
         }
-        if (findDeficitShelf(level, maid) != null) {
-            BlockPos src = findLeatherSource(level, maid);
+        if (findDeficitShelf(level, maid, machine) != null) {
+            BlockPos src = findLeatherSource(level, maid, machine);
             if (src != null) {
                 return src;
             }
         }
-        if (findDeficitPlateShelf(level, maid, UID) != null) {
-            return findCleanPlateSource(level, maid);
+        if (findDeficitPlateShelf(level, maid, machine, UID) != null) {
+            return findCleanPlateSource(level, maid, machine);
         }
         return null;
     }
@@ -199,6 +224,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             BlockPos target = walkTargetOf(maid);
             return target != null && !isCloseEnough(maid, target);
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "canStillUse", t);
             return false; // 降级=本拍不续，行为自然 stop
         }
@@ -215,6 +241,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
                 }
             }
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "tick", t);
         }
     }
@@ -230,11 +257,17 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         try {
             BlockPos target = walkTargetOf(maid);
             if (target != null && isCloseEnough(maid, target)) {
-                arrive(level, maid, target);
+                // 到点臂跨时段重解析（T5/F-9342 后 start 消费瞬态机——stop 面=合法跨时段
+                // 重解析，Greet.stop:218 同族口径；机 null=findDeficitShelf/plateShelf 防御臂
+                // WARN+零动作保形）
+                arrive(level, maid, OtcFaces.waiterPairedMachine(level, maid), target);
             }
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "stop", t);
         }
+        this.probeMachine = null;
+        this.probeTarget = null; // T5/F-9342 瞬态复位（stop 尾，照 Pack:235-252）
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
         maid.getBrain().eraseMemory(ModEntities.TARGET_POS.get()); // T3/F-9340 持锁释放（start 写 TARGET_POS→stop 释）
@@ -251,24 +284,31 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         }
     }
 
+    /** 瞬态复位（状态配对：写=check 解析成功臂，复位=stop 尾+五覆写 guard catch 成对——T5/F-9342 照 WaiterPackTask.resetLegState 模板）。 */
+    private void resetProbeState() {
+        this.probeMachine = null;
+        this.probeTarget = null;
+    }
+
     /**
      * 到点动作分相（R1-fix T2 双腿并列）：料源=抽耗材入包——取革臂判据=纸缺且全店有革源
      * （与 resolveTarget 料源臂同谓词——R3-fix/F-9233 料源穿透下探：原「缺额架存在性」代理
      * 在纸缺无革态误派取革臂→内容闸静默否决→盘腿饿死）；否则→取盘臂；货架=放耗材写属性
      * （纸架=皮革/盘架=净盘）；目标无对应耗材=方法内内容闸否决零动作自愈（R2-fix T-A/F-9231）。
      */
-    private void arrive(ServerLevel level, EntityMaid maid, BlockPos target) {
+    private void arrive(ServerLevel level, EntityMaid maid,
+            @Nullable OrderMachineBlockEntity machine, BlockPos target) {
         BlockState targetState = level.getBlockState(target);
         if (papersProperty(targetState) != null) {
             putLeatherToShelf(level, maid, target);
         } else if (platesProperty(targetState) != null) {
             putCleanPlateToShelf(level, maid, target, UID, "补货放盘");
-        } else if (findDeficitShelf(level, maid) != null && findLeatherSource(level, maid) != null) {
+        } else if (findDeficitShelf(level, maid, machine) != null && findLeatherSource(level, maid, machine) != null) {
             // R3-fix/F-9233：取革臂谓词=料源穿透下探（与 resolveTarget 臂1 同源）——纸缺无革态
             // 下探取盘臂，饿死循环断根；漂移态由 take 方法内容闸否决零动作自愈（F-9231）
-            takeLeatherFromSource(level, maid, target);
+            takeLeatherFromSource(level, maid, machine, target);
         } else {
-            takeCleanPlateFromSource(level, maid, target);
+            takeCleanPlateFromSource(level, maid, machine, target);
         }
     }
 
@@ -278,13 +318,14 @@ public class WaiterRestockTask extends MaidCheckRateTask {
      * 旧「余量回落料源」文案=谎言已除——take 余量语义=掉地上可见）。
      * 缺口=最近缺额货架需量；take false=取皮不足 INFO 可见（料源拒发/背包拒收两态）。
      */
-    private void takeLeatherFromSource(ServerLevel level, EntityMaid maid, BlockPos sourcePos) {
+    private void takeLeatherFromSource(ServerLevel level, EntityMaid maid,
+            @Nullable OrderMachineBlockEntity machine, BlockPos sourcePos) {
         IMaidStorage storage = MaidStorageRegistry.tryGetAt(level, sourcePos);
         if (storage == null) {
             warnThrottled(level, maid, "storage-gone", "料源存储缺席（拆机/漂移）");
             return;
         }
-        int need = shelfNeed(level, maid);
+        int need = shelfNeed(level, maid, machine);
         if (need <= 0) {
             return;
         }
@@ -308,13 +349,14 @@ public class WaiterRestockTask extends MaidCheckRateTask {
      * 取盘段（R1-fix T2/F-9222 盘腿——镜像取皮段同 InvUtil.take 守恒三腿，耗材=净盘）：
      * 缺口=最近缺额餐盘架需量；take false=取盘不足 INFO 可见（料源拒发/背包拒收两态）。
      */
-    private void takeCleanPlateFromSource(ServerLevel level, EntityMaid maid, BlockPos sourcePos) {
+    private void takeCleanPlateFromSource(ServerLevel level, EntityMaid maid,
+            @Nullable OrderMachineBlockEntity machine, BlockPos sourcePos) {
         IMaidStorage storage = MaidStorageRegistry.tryGetAt(level, sourcePos);
         if (storage == null) {
             warnThrottled(level, maid, "storage-gone", "料源存储缺席（拆机/漂移）");
             return;
         }
-        int need = plateNeed(level, maid);
+        int need = plateNeed(level, maid, machine);
         if (need <= 0) {
             return;
         }
@@ -495,9 +537,11 @@ public class WaiterRestockTask extends MaidCheckRateTask {
      * 半边保形）；执照工作区未画=返 null（C-3 B 类「无回退，没区不干活」拍板）。
      */
     @Nullable
-    private BlockPos findDeficitShelf(ServerLevel level, EntityMaid maid) {
-        OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+    private BlockPos findDeficitShelf(ServerLevel level, EntityMaid maid,
+            @Nullable OrderMachineBlockEntity machine) {
         if (machine == null) {
+            // 防御臂（check 根解析后恒非空——T5/F-9347 machine 形参同源传递；stop 跨时段臂
+            // 传 null 机时 no-waiter-zone 观测面保形不丢）
             warnThrottled(level, maid, "no-waiter-zone", "无侍者执照绑店或店未配对机（绑店→核心→配对机链未通——F-9221 单源替换 ChefScheduler 借用），补货发现面为空");
             return null;
         }
@@ -525,9 +569,10 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         return best;
     }
 
-    /** 最近缺额货架需量（取皮段容量口径单源；无缺额货架=0）。 */
-    private int shelfNeed(ServerLevel level, EntityMaid maid) {
-        BlockPos shelf = findDeficitShelf(level, maid);
+    /** 最近缺额货架需量（取皮段容量口径单源；无缺额货架=0；T5/F-9347 machine 同源传递）。 */
+    private int shelfNeed(ServerLevel level, EntityMaid maid,
+            @Nullable OrderMachineBlockEntity machine) {
+        BlockPos shelf = findDeficitShelf(level, maid, machine);
         if (shelf == null) {
             return 0;
         }
@@ -536,9 +581,10 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         return prop == null ? 0 : MAX_SHELF_PAPERS - state.getValue(prop);
     }
 
-    /** 最近缺额餐盘架需量（取盘段容量口径单源——R1-fix T2 盘腿镜像；无缺额餐盘架=0）。 */
-    private int plateNeed(ServerLevel level, EntityMaid maid) {
-        BlockPos shelf = findDeficitPlateShelf(level, maid, UID);
+    /** 最近缺额餐盘架需量（取盘段容量口径单源——R1-fix T2 盘腿镜像；无缺额餐盘架=0；T5/F-9347 machine 同源传递）。 */
+    private int plateNeed(ServerLevel level, EntityMaid maid,
+            @Nullable OrderMachineBlockEntity machine) {
+        BlockPos shelf = findDeficitPlateShelf(level, maid, machine, UID);
         if (shelf == null) {
             return 0;
         }
@@ -556,9 +602,11 @@ public class WaiterRestockTask extends MaidCheckRateTask {
      * 的复制面消解，中性文案「缺额餐盘架发现面为空」两消费侧一致）。
      */
     @Nullable
-    public static BlockPos findDeficitPlateShelf(ServerLevel level, EntityMaid maid, String taskUid) {
-        OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+    public static BlockPos findDeficitPlateShelf(ServerLevel level, EntityMaid maid,
+            @Nullable OrderMachineBlockEntity machine, String taskUid) {
         if (machine == null) {
+            // 防御臂（check 根解析后恒非空——T5/F-9347 machine 形参同源传递，跨类调用点
+            // WaiterWashTask 同步改签名；stop 跨时段臂传 null 机时观测面保形不丢）
             warnThrottledTask(level, maid, taskUid, "差事暂缓", "no-waiter-zone", "无侍者执照绑店或店未配对机（绑店→核心→配对机链未通——F-9221 单源替换 ChefScheduler 借用），缺额餐盘架发现面为空");
             return null;
         }
@@ -602,13 +650,13 @@ public class WaiterRestockTask extends MaidCheckRateTask {
      * F-9134 null 守卫形态保持：zone 可空，裸迭代=NPE 崩服面）。
      */
     @Nullable
-    private BlockPos findLeatherSource(ServerLevel level, EntityMaid maid) {
+    private BlockPos findLeatherSource(ServerLevel level, EntityMaid maid,
+            @Nullable OrderMachineBlockEntity machine) {
         Ingredient leather = Ingredient.of(Items.LEATHER);
         BlockPos best = null;
         double bestDist = Double.MAX_VALUE;
-        OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
         if (machine == null) {
-            return null;
+            return null; // 防御臂（check 根解析后恒非空——T5/F-9347 machine 形参同源传递）
         }
         AbstractZone zone = OtcFaces.waiterWorkZone(maid);
         if (zone == null) {
@@ -639,13 +687,13 @@ public class WaiterRestockTask extends MaidCheckRateTask {
      * 同 F-9134 null 守卫口径——工作区批 C-3 单区化）。
      */
     @Nullable
-    private BlockPos findCleanPlateSource(ServerLevel level, EntityMaid maid) {
+    private BlockPos findCleanPlateSource(ServerLevel level, EntityMaid maid,
+            @Nullable OrderMachineBlockEntity machine) {
         Ingredient plate = Ingredient.of(BuiltInRegistries.ITEM.get(CLEAN_PLATE_ID));
         BlockPos best = null;
         double bestDist = Double.MAX_VALUE;
-        OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
         if (machine == null) {
-            return null;
+            return null; // 防御臂（check 根解析后恒非空——T5/F-9347 machine 形参同源传递）
         }
         AbstractZone zone = OtcFaces.waiterWorkZone(maid);
         if (zone == null) {

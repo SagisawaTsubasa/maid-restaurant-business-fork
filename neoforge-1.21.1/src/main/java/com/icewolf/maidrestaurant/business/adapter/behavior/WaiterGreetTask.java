@@ -59,8 +59,10 @@ import org.slf4j.LoggerFactory;
  * <p>锁键=TARGET_POS VALUE_ABSENT（Neo 1.21.1 家规——上游行为全家同键=同优先级互斥
  * 显式第二道闸；T3/F-9340 start 持锁写 TARGET_POS、stop 释放，宣称与码面归一）；
  * 五覆写 catch(Throwable)+logGuard 护栏（Neo T1/R3fix 纪律）；
- * warnThrottled F-8302 键文分离；verbose 开关=GlobalConfig.verboseLog()。实例无状态
- * （跨女仆共享安全）。走位中客移动/消失=stop 到点臂原地重发现（空=静默终结，常态
+ * warnThrottled F-8302 键文分离；verbose 开关=GlobalConfig.verboseLog()。实例态＝
+ * check→start 同拍传递（probeCounter/probeClip/probeCustomer 瞬态——T5/F-9342，行为实例
+ * 每女仆一份〔TaskWaiterMixin createBrainTasks 每次新建〕，stop 尾与五覆写 catch 成对复位）。
+ * 走位中客移动/消失=stop 到点臂原地重发现（空=静默终结，常态
  * 竞态——另一女仆先接/客过期 despawn，checkWalkInDespawn 12000t 既有面兜底）；持纸态
  * 到点=操作台落台臂（ChefTakeOrderTask stop 镜像——落台优先于邻域客重发现）；判断书-R1
  * T9/[9] 对齐=check/start 持纸可落台亦先落台（接待后备——stop 面域语义全生命周期化，
@@ -78,6 +80,14 @@ public class WaiterGreetTask extends MaidCheckRateTask {
 
     private final float movementSpeed;
     private final double closeEnoughDistSqr;
+
+    /** check→start 同拍瞬态（T5/F-9342——照 WaiterPackTask probe 模板：check 解析成功时写臂别与目标〔台/夹/客三选一互斥〕，start 只消费；stop 尾与五覆写 catch 成对复位）。 */
+    @Nullable
+    private BlockPos probeCounter;
+    @Nullable
+    private BlockPos probeClip;
+    @Nullable
+    private LivingEntity probeCustomer;
 
     public WaiterGreetTask(int maxInterval, float movementSpeed, double closeEnoughDist) {
         super(ImmutableMap.of(ModEntities.TARGET_POS.get(), MemoryStatus.VALUE_ABSENT),
@@ -112,7 +122,8 @@ public class WaiterGreetTask extends MaidCheckRateTask {
             }
             // 判断书-R1 T9/[9] 落台优先序对齐（stop 面域语义「落台优先于邻域客」全生命周期
             // 化——持纸可落台先落台，接待后备；臂②落台不设独立闸既定口径保持）
-            if (OrderTranslator.carryingOrderPaper(maid) && canPlaceCarriedPaper(level, maid)) {
+            if (OrderTranslator.carryingOrderPaper(maid) && canPlaceCarriedPaper(level, maid, machine)) {
+                // T5/F-9342：落台目标已由 canPlaceCarriedPaper 记入 probeCounter/probeClip 瞬态（start 只消费）
                 return true;
             }
             // 臂①接待入口（T-D5 腿②闸前置 2026-12-03——SCHED_AUTO_ACCEPT 闸提到
@@ -124,8 +135,14 @@ public class WaiterGreetTask extends MaidCheckRateTask {
                     machine.getBlockPos(), ScheduleBoardBlockEntity.SCHED_AUTO_ACCEPT)) {
                 return false;
             }
-            return findCustomer(level, maid, machine) != null; // 臂②判真已前置放行（持纸落台位缺=canPlaceCarriedPaper 内 WARN 已落/无纸无客=本拍不启动）
+            LivingEntity customer = findCustomer(level, maid, machine); // 臂②判真已前置放行（持纸落台位缺=canPlaceCarriedPaper 内 WARN 已落/无纸无客=本拍不启动）
+            if (customer == null) {
+                return false;
+            }
+            this.probeCustomer = customer; // T5/F-9342 瞬态客记录（start 只消费）
+            return true;
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "check", t);
             return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
         }
@@ -134,33 +151,25 @@ public class WaiterGreetTask extends MaidCheckRateTask {
     @Override
     protected void start(ServerLevel level, EntityMaid maid, long gameTime) {
         try {
-            OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
-            if (machine == null) {
-                return; // check 同拍绑店链已核——漂移瞬态臂零动作自愈
-            }
             // 判断书-R1 T9/[9] 落台优先（check 同构序——持纸先走落台段，无落台位再落接待臂
-            // 保持生产力；原「不可达臂」shortcut 随改序退役=target==null 现为合法后备臂）
-            if (OrderTranslator.carryingOrderPaper(maid)) {
-                BlockPos counter = findCounter(level, maid);
-                BlockPos target = counter != null ? counter : findClip(level, maid);
-                if (target != null) {
-                    maid.getBrain().setMemory(ModEntities.TARGET_POS.get(),
-                            new BlockPosTracker(target)); // T3/F-9340 持锁（即时动作臂先持锁再动作）
-                    if (isCloseEnough(maid, target)) {
-                        if (counter != null) {
-                            placeCarriedPaper(level, maid, counter);
-                        } else {
-                            placeCarriedPaperAtClip(level, maid, target);
-                        }
+            // 保持生产力）；T5/F-9342 check 已把臂别与目标记入瞬态（含台与夹分支选择），start 只消费
+            BlockPos paperTarget = this.probeCounter != null ? this.probeCounter : this.probeClip;
+            if (paperTarget != null) {
+                maid.getBrain().setMemory(ModEntities.TARGET_POS.get(),
+                        new BlockPosTracker(paperTarget)); // T3/F-9340 持锁（即时动作臂先持锁再动作）
+                if (isCloseEnough(maid, paperTarget)) {
+                    if (this.probeCounter != null) {
+                        placeCarriedPaper(level, maid, paperTarget);
                     } else {
-                        MemoryUtil.setWalkAndLookTargetMemories(maid, target, target,
-                                this.movementSpeed, 0);
+                        placeCarriedPaperAtClip(level, maid, paperTarget);
                     }
-                    return;
+                } else {
+                    MemoryUtil.setWalkAndLookTargetMemories(maid, paperTarget, paperTarget,
+                            this.movementSpeed, 0);
                 }
-                // target==null=落台位竞态消失或持纸落台位缺的后备臂（check 同拍已核/已让路）
+                return;
             }
-            LivingEntity customer = findCustomer(level, maid, machine);
+            LivingEntity customer = this.probeCustomer;
             if (customer != null) {
                 BlockPos target = customer.blockPosition();
                 maid.getBrain().setMemory(ModEntities.TARGET_POS.get(),
@@ -173,6 +182,7 @@ public class WaiterGreetTask extends MaidCheckRateTask {
                 }
             }
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "start", t);
         }
     }
@@ -183,6 +193,7 @@ public class WaiterGreetTask extends MaidCheckRateTask {
             BlockPos target = walkTargetOf(maid);
             return target != null && !isCloseEnough(maid, target);
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "canStillUse", t);
             return false; // 降级=本拍不续，行为自然 stop
         }
@@ -199,6 +210,7 @@ public class WaiterGreetTask extends MaidCheckRateTask {
                 }
             }
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "tick", t);
         }
     }
@@ -235,8 +247,12 @@ public class WaiterGreetTask extends MaidCheckRateTask {
                 }
             }
         } catch (Throwable t) {
+            resetProbeState();
             logGuard(level, "stop", t);
         }
+        this.probeCounter = null;
+        this.probeClip = null;
+        this.probeCustomer = null; // T5/F-9342 瞬态复位（stop 尾，照 Pack:235-252）
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
         maid.getBrain().eraseMemory(ModEntities.TARGET_POS.get()); // T3/F-9340 持锁释放（start 写 TARGET_POS→stop 释）
@@ -251,6 +267,13 @@ public class WaiterGreetTask extends MaidCheckRateTask {
         if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
             LOGGER.error("[mrb] WaiterGreetTask {} 面异常拦截（行为终止）", face, t);
         }
+    }
+
+    /** 瞬态复位（状态配对：写=check 解析成功臂，复位=stop 尾+五覆写 guard catch 成对——T5/F-9342 照 WaiterPackTask.resetLegState 模板）。 */
+    private void resetProbeState() {
+        this.probeCounter = null;
+        this.probeClip = null;
+        this.probeCustomer = null;
     }
 
     /**
@@ -283,8 +306,11 @@ public class WaiterGreetTask extends MaidCheckRateTask {
      * 非过期纸（持过期纸让路 DisposeOrder——ChefTakeOrderTask.check 镜像，F-9229 对称
      * 保持）∧prepZone 内有空位操作台（findCounter 依赖厨师执照工作区=落台段自带执照面；
      * 纯侍者持纸滞包 counter-missing WARN=F-9221 挂账同语义族，wiki :559 落台段规格既有）。
+     * T5/F-9342 本闸升级为目标解析面：命中即记 probeCounter/probeClip 瞬态（machine 形参
+     * 同源传递——start 只消费）。
      */
-    private boolean canPlaceCarriedPaper(ServerLevel level, EntityMaid maid) {
+    private boolean canPlaceCarriedPaper(ServerLevel level, EntityMaid maid,
+            OrderMachineBlockEntity machine) {
         if (!OrderTranslator.carryingOrderPaper(maid)) {
             return false;
         }
@@ -296,18 +322,30 @@ public class WaiterGreetTask extends MaidCheckRateTask {
             warnThrottled(level, maid, "expired-held", "持过期纸落台不启动，留包待处置任务回收");
             return false;
         }
-        BlockPos counter = findCounter(level, maid);
-        if (counter == null && findClip(level, maid) == null) {
-            if (OtcFaces.waiterWorkZone(maid) != null) {
-                // 区未画时中央 WARN 已响（waiterWorkZone 单源观测，同一调用链内 findCounter
-                // 已触发）——不重复不误导，counter-missing 自此只在「区已画而台/夹真满」
-                // 语境发（R1-fix T2 2c/[3] 文案分句）
-                warnThrottled(level, maid, "counter-missing",
-                        "持纸但工作区内无空位操作台且无空挂单夹（前单占台待 PACKED 清槽自愈）");
-            }
-            return false;
+        // T5/F-9342 目标记录面（probe 模板——命中即写瞬态，start 只消费；T5(b) machine
+        // 形参同源传递=findCounter/findClip 内部重解析消解）
+        BlockPos counter = findCounter(level, maid, machine);
+        if (counter != null) {
+            this.probeCounter = counter;
+            this.probeClip = null;
+            this.probeCustomer = null;
+            return true;
         }
-        return true;
+        BlockPos clip = findClip(level, maid, machine);
+        if (clip != null) {
+            this.probeClip = clip;
+            this.probeCounter = null;
+            this.probeCustomer = null;
+            return true;
+        }
+        if (OtcFaces.waiterWorkZone(maid) != null) {
+            // 区未画时中央 WARN 已响（waiterWorkZone 单源观测，同一调用链内 findCounter
+            // 已触发）——不重复不误导，counter-missing 自此只在「区已画而台/夹真满」
+            // 语境发（R1-fix T2 2c/[3] 文案分句）
+            warnThrottled(level, maid, "counter-missing",
+                    "持纸但工作区内无空位操作台且无空挂单夹（前单占台待 PACKED 清槽自愈）");
+        }
+        return false;
     }
 
     /** 落夹动作点（D-4 第三去向——OrderTranslator.placePaperAtClip 单源调用）。 */
@@ -338,10 +376,10 @@ public class WaiterGreetTask extends MaidCheckRateTask {
      * 「无回退，没区不干活」拍板，画区后自愈）。
      */
     @Nullable
-    private BlockPos findCounter(ServerLevel level, EntityMaid maid) {
-        OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+    private BlockPos findCounter(ServerLevel level, EntityMaid maid,
+            OrderMachineBlockEntity machine) {
         if (machine == null) {
-            return null;
+            return null; // 防御臂（check 根解析后恒非空——T5/F-9347 machine 形参同源传递）
         }
         AbstractZone zone = OtcFaces.waiterWorkZone(maid);
         if (zone == null) {
@@ -365,10 +403,10 @@ public class WaiterGreetTask extends MaidCheckRateTask {
      * 门保留店身份；zone 迭代 immutable 命中即用）。
      */
     @Nullable
-    private BlockPos findClip(ServerLevel level, EntityMaid maid) {
-        OrderMachineBlockEntity machine = OtcFaces.waiterPairedMachine(level, maid);
+    private BlockPos findClip(ServerLevel level, EntityMaid maid,
+            OrderMachineBlockEntity machine) {
         if (machine == null) {
-            return null;
+            return null; // 防御臂（check 根解析后恒非空——T5/F-9347 machine 形参同源传递）
         }
         AbstractZone zone = OtcFaces.waiterWorkZone(maid);
         if (zone == null) {
@@ -392,7 +430,8 @@ public class WaiterGreetTask extends MaidCheckRateTask {
      * 须等于本店配对机位；缺/坏标签客落选=保守正确）∧跨女仆认领过滤（F-9265——
      * {@link GreetBridge#claimedByOtherMaid} 他女仆有效认领客不接，真机齐走病灶根治），
      * 取最近；命中即认领（{@link GreetBridge#claimCustomer} 发现即认领——幂等续认领刷新
-     * TTL，check/start 两调用点经本方法单点收口）；无配对机=纯前置店返 null（常态零 WARN）。
+     * TTL，check 单调用点经本方法单点收口——start 消费 probeCustomer 瞬态〔T5/F-9342〕）；
+     * 无配对机=纯前置店返 null（常态零 WARN）。
      */
     @Nullable
     private LivingEntity findCustomer(ServerLevel level, EntityMaid maid,

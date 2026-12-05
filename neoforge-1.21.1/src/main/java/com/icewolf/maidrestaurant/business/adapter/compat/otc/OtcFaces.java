@@ -227,7 +227,9 @@ public final class OtcFaces {
      * 超界=无归属返回 null；BE 取回失败=陈旧自报就地删（tick 心跳回填自愈）。isLoaded
      * 纯查询闸（F-7977）。两参版=zone 圆柱界默认（单行委托四参重载 24/8——
      * DisposeOrder/ChefTakeOrder/OrderTranslator 兜底/LedgerEventRouter 四既有消费者；
-     * 行为发现面=WaiterCollectTask 传发现盒双轴派生）。
+     * 行为发现面=WaiterCollectTask 传发现盒双轴派生）。距离判据前置（T5(c)/F-9347——
+     * 水平/垂直纯算术先于 wingCoreOf+isLockedPairing，店外机位出局不再付配对几何查锁
+     * 成本；isLoaded 与 BE 陈旧自报检查保持在前=陈旧清理语义零变化）。
      */
     @Nullable
     public static OrderMachineBlockEntity nearestPairedMachine(ServerLevel level, BlockPos pos) {
@@ -257,10 +259,9 @@ public final class OtcFaces {
                 RuntimeState.get().removeMachine(dimension, machinePosLong);
                 continue;
             }
-            RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machinePos);
-            if (!OtcPairing.isLockedPairing(core, machinePos)) {
-                continue; // 锁定判据=T-A/F-8314 谓词单源（非本机锁定=不冒充归属）
-            }
+            // T5(c)/F-9347 距离判据前置（原在 wingCoreOf+isLockedPairing 之后）：店外机位
+            // 纯算术出局，不再付配对几何查锁成本；isLoaded/BE 陈旧自报检查保持在前=
+            // 陈旧清理语义零变化（钉OtcFaces-RADIUS 整行计数锚随上移保持恰 1）
             int dx = machinePos.getX() - pos.getX();
             int dz = machinePos.getZ() - pos.getZ();
             double dist = dx * dx + dz * dz; // 水平项（zone 圆柱量纲——inWaiterZone 同构，D-13 拍板）
@@ -269,6 +270,10 @@ public final class OtcFaces {
             }
             if (Math.abs(machinePos.getY() - pos.getY()) > maxVertical) {
                 continue; // 垂直界（zone ±maxVertical——与水平项双轴锁定，漏轴=编译错）
+            }
+            RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machinePos);
+            if (!OtcPairing.isLockedPairing(core, machinePos)) {
+                continue; // 锁定判据=T-A/F-8314 谓词单源（非本机锁定=不冒充归属）
             }
             if (dist < bestDist || (dist == bestDist && machinePosLong < bestPosLong)) {
                 best = machine;
