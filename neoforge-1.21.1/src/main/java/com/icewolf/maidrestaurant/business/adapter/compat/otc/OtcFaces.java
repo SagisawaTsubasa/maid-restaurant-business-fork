@@ -69,7 +69,8 @@ public final class OtcFaces {
     /**
      * 执照工作区发现域扫描预算（R1-fix T2 2b/[6]——发现域自工作区批 C-3 换源为用户绘制区
      * 无上界〔宿主选区对角上限 320 格→CuboidZone 体积上界 ~6.3×10⁶，基线机位圈 ~4×10⁴〕，
-     * 热路径逐块扫描护栏：超预算=节流 WARN zone-oversize+降级绑店机位盒区。派生式=基线
+     * 热路径逐块扫描护栏：超预算=节流 WARN zone-oversize+降级盒区（侍者臂=绑店机位盒/
+     * 厨师 fallback 臂=随行盒/未配对瞬态=暂返原区——R3-fix/[1] 文案随结局分句）。派生式=基线
      * 机位圈盒同式 (2R+1)²(2V+1)=40817，与五侍者任务 zone 环扫同族预算，禁字面复制 R18）。
      * shortcut: 超预算工作区的区外远端发现域降级为机位圈盒内（tick 保护——「画一次全店
      * 生效」在病态大区收缩为盒内生效，响面 WARN 知情取舍），<何时升级>=分帧扫描/空间
@@ -349,9 +350,12 @@ public final class OtcFaces {
      * 的中央观测位：①无区=节流 WARN no-work-zone（分侍者执照在而 PREP 未画/无侍者执照
      * 且厨师工作区未画两分句——gate return null 形态不动=拍板语义，观测在源头消费点
      * 自然继承）；②超 {@link #WAITER_ZONE_SCAN_BUDGET}=节流 WARN zone-oversize+降级
-     * 绑店机位 {@link CuboidZone} 盒区（惰性解析仅超预算分支调 waiterPairedMachine；
-     * 未配对瞬态=返原区不降级 WARN 已响；降级区对消费面零适配——五任务/Dispose 循环
-     * 只依赖 Iterable+contains 契约，合成盒区天然满足）。厨师执照发现路=另一条读链，
+     * 盒区——结局先定文案后响，降级措辞与实际行为一致（R21/R26 三结局：侍者臂有配
+     * 对机=绑店机位 {@link CuboidZone} 盒；厨师 fallback 臂=随行盒〔无侍者执照绑店
+     * key=waiterPairedMachine 结构性恒 null 非瞬态——R3-fix/[1]〕；侍者臂未配对瞬态
+     * =返原区不降级）。惰性解析仅超预算分支调 waiterPairedMachine；降级区对消费面
+     * 零适配——五任务/Dispose 循环只依赖 Iterable+contains 契约，合成盒区天然满足）。
+     * 厨师执照发现路=另一条读链，
      * 单点={@link #chefWorkZone}（R2-fix T-A/[1]——同一观测+护栏契约的厨师线收编，
      * 读源=getPrepZone 保形=角色闸保持，禁借本方法=侍者执照 PREP 优先会打穿角色边界）。</p>
      */
@@ -378,17 +382,32 @@ public final class OtcFaces {
             return null; // gate 不动——拍板「无回退，没区不干活」明文保持（R1-fix 裁点二）
         }
         if (zone.size() > WAITER_ZONE_SCAN_BUDGET) {
-            warnWorkZoneThrottled(maid, "zone-oversize",
-                    "执照工作区体积 {} 超发现域扫描预算 {}——降级绑店机位盒区（画一次全店生效在超大区收缩为机位圈盒内生效，tick 保护知情取舍）：maid={}",
-                    zone.size(), WAITER_ZONE_SCAN_BUDGET, maid.getUUID());
-            // 惰性解析：仅超预算分支内调 waiterPairedMachine（常态区零额外开销）
+            // 惰性解析保持：仅超预算分支内调 waiterPairedMachine（常态区零额外开销）；
+            // 结局先定、文案后响——降级措辞与实际行为一致（R3-fix T-A/[1]：原文案对厨师
+            // fallback 臂恒不兑现〔结构性无配对机锚〕、对侍者未配对当拍失真=R21/R26）
+            OrderMachineBlockEntity paired = null;
             if (maid.level() instanceof ServerLevel sl) {
-                OrderMachineBlockEntity paired = waiterPairedMachine(sl, maid);
-                if (paired != null) {
-                    return degradedScanBox(paired.getBlockPos());
-                }
+                paired = waiterPairedMachine(sl, maid);
             }
-            // 未配对瞬态=返原区不降级（zone-oversize WARN 已响——护栏在配对稳定后下拍生效）
+            if (paired != null) {
+                warnWorkZoneThrottled(maid, "zone-oversize",
+                        "执照工作区体积 {} 超发现域扫描预算 {}——降级绑店机位盒区（画一次全店生效在超大区收缩为机位圈盒内生效，tick 保护知情取舍）：maid={}",
+                        zone.size(), WAITER_ZONE_SCAN_BUDGET, maid.getUUID());
+                return degradedScanBox(paired.getBlockPos());
+            }
+            if (waiter.isEmpty()) {
+                // 厨师 fallback 臂（R3-fix/[1] 主修）：无侍者执照=绑店 key 恒缺——
+                // waiterPairedMachine 结构性恒 null（宿主 WaiterScheduler:22-30 实证）非瞬态，
+                // 降级出口=随行盒（chefWorkZone:419 同语义同文案——R26 厨师线两入口对称收口）
+                warnWorkZoneThrottled(maid, "zone-oversize",
+                        "厨师工作区体积 {} 超发现域扫描预算 {}——降级随行盒区（画一次全店生效在超大区收缩为女仆当前位置盒内生效，tick 保护知情取舍）：maid={}",
+                        zone.size(), WAITER_ZONE_SCAN_BUDGET, maid.getUUID());
+                return degradedScanBox(maid.blockPosition());
+            }
+            // 侍者线未配对瞬态=返原区不降级（R1-fix T2 既有语义保持——配对稳定后下拍走机位盒臂）
+            warnWorkZoneThrottled(maid, "zone-oversize",
+                    "执照工作区体积 {} 超发现域扫描预算 {}——未配对瞬态暂返原区（配对稳定后降级绑店机位盒区，tick 保护知情取舍）：maid={}",
+                    zone.size(), WAITER_ZONE_SCAN_BUDGET, maid.getUUID());
             return zone;
         }
         return zone;
