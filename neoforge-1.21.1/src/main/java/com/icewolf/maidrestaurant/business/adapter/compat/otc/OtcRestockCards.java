@@ -217,6 +217,11 @@ public final class OtcRestockCards {
      * 并发单。卡级 order_id 不设（子单号=逐菜派生、撤卡 cancel 走复合分支逐子条目；
      * childIdOf(复合卡)=null=约定面）；TAG_PARENT/TAG_EXEC 照常（撤卡/心跳定位锚）。
      * 空子条目集=null（调用方 missing 空集不建卡）。
+     *
+     * <p>实现注（0.5.5-W4 定位落档）：handler 分配 1+N 槽，格 0..N-1=子条目+尾槽 N 恒空载
+     * （非缺陷面：Size&gt;1 复合判据单源兼保单子条目复合卡 Size=2=防缺 order_id 卡误入
+     * vanilla process 面；空格=三读面静默跳过常态——盘点 compositeDishesOf/展开
+     * processCompositeCard/撤卡 withdrawCardsForParent〔0.5.5-W4 对齐〕）。</p>
      */
     @Nullable
     public static ItemStack buildCompositeOtcCard(String parentOrderId, long execPosLong,
@@ -512,10 +517,17 @@ public final class OtcRestockCards {
                 var cardInventory = RestockOrderItem.getInventory(card);
                 for (int s = 0; s < cardInventory.getSlots(); s++) {
                     ItemStack guide = cardInventory.getStackInSlot(s);
+                    if (guide.isEmpty()) {
+                        // 0.5.5-W4：空子格静默跳过（buildCompositeOtcCard 1+N 槽尾槽空载=结构
+                        // 常态非数据损失；三读面同形 R26——盘点 compositeDishesOf/展开
+                        // processCompositeCard 对空格皆静默，唯撤卡面原样报警=alpha 真机
+                        // 4 单 slot=2「在途可能漏取消」假警根因，空格无子单可取消）
+                        continue;
+                    }
                     String dishId = subDishIdOf(guide);
                     if (dishId == null) {
-                        // 判断书-R1 T5/[8] 残余可见性（快照缺+指南失配方=「错的取消」治本后
-                        // 唯一残余臂——响非静默）
+                        // 判断书-R1 T5/[8] 残余可见性（快照缺+指南失配方=真数据损失——响非静默；
+                        // 0.5.5-W4 起本臂只对非空不可读响=已处置记录语义，空格假警臂上移消除）
                         warnThrottled(level, core.getBlockPos().asLong(), "withdraw-sub-no-dish",
                                 "复合卡子条目 dishId 不可读，该子单在途可能漏取消：parent={} slot={}",
                                 parentOrderId, s);

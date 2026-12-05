@@ -51,7 +51,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * 复用合法零注册工作=可行性 §3c），发后 onClose（ChefLicenseScreen.select :189-192 同形）。
  * 服务端 start 门=instanceof IZoneHolder+supportsZone（ZoneSelectionHandler.start :28）——
  * {@link WaiterLicenseItemZoneMixin} 注入后自动过门，本屏单行=supportsZone 对齐零死按钮
- * （可行性 §4b；055d 单区化后点行强制 PREP 语义不变）。R2：服务端从主手取 stack——手持执照点按（与厨师执照原生一致，屏不复制
+ * （可行性 §4b；0.5.5-W1 换段后点行强制 WORK 语义）。R2：服务端从主手取 stack——手持执照点按（与厨师执照原生一致，屏不复制
  * 该提示=原生同缺省）。R5：zone 写回客户端组件同步滞后=前置原生同款瑕疵，对齐不修。
  * R7：本包=mixin 配置声明包整包禁区。
  */
@@ -68,12 +68,12 @@ public abstract class WaiterLicenseScreenZoneMixin extends Screen {
     @Final
     private ItemStack license;
 
-    /** 055d 单区化（用户拍板 2026-12-05）：侍者执照设计上只有一段=工作区——屏控件收敛
-     * 单行 PREP；数据面零改动（PREP 读写闭环原样，ZoneSelectionSlotForceMixin 侍者→PREP
-     * 强制不受影响=supportsZone 集合含 PREP 恒真；旧档 STORAGE 段行不再渲染=NBT 真态化
-     * 既有语义承接）。 */
+    /** 055d 单区化（用户拍板 2026-12-05）+0.5.5-W1 真 WORK 段批换段：侍者执照设计上只有
+     * 一段=工作区——屏控件收敛单行 WORK（原单行 PREP 退役，用户裁「真 WORK 段非改名」）；
+     * 读写配对 R18 五面同步（zoneSlots/强制段/waiterWorkZone/本屏 MRB$SLOTS/overlay
+     * SLOTS）；发布注记=老区 PREP 键下旧区失效，重画一次。 */
     @Unique
-    private static final ZoneSlot[] MRB$SLOTS = {ZoneSlot.PREP};
+    private static final ZoneSlot[] MRB$SLOTS = {ZoneSlot.WORK};
 
     /** 行 y（chef 屏 ROWS 形态裁单行；面板 190 高，选择器下方零重叠）。 */
     @Unique

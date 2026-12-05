@@ -459,8 +459,10 @@ public final class OrderTranslator {
                     "执行位 OTC 纸 FoodList 为空，捕获跳过：exec={} orderId={}", execPosLong, orderId);
             return false;
         }
-        // WP10 captureExec 各臂 verbose（清单——进入臂观测）
-        verboseLog(level, execPosLong, "capture-entry", "捕获入口：orderId={} foods={} exec={}",
+        // 0.5.5-W2：VERBOSE 捕获循环移 DEBUG 级+配置门控（原 WP10 转正形漏调用侧门=alpha
+        // 真机 30s 周期噪音根因——quiet 档零输出；verbose 档落 debug.log；状态变化面
+        // 〔建卡/执行位刷新/扩展〕照旧 INFO 非本行承载）
+        verboseDebugLog(level, execPosLong, "capture-entry", "捕获入口：orderId={} foods={} exec={}",
                 orderId, foods, execPosLong);
         CoreResolve resolved = resolveCore(level, otcPaper, execPosLong);
         if (resolved == null) {
@@ -571,8 +573,9 @@ public final class OrderTranslator {
                 if (existing >= 0) {
                     ItemStack card = inventory.getStackInSlot(existing);
                     if (OtcRestockCards.hasExec(card) && OtcRestockCards.execOf(card) == execPosLong) {
-                        // 同执行位同子单=完全幂等（捕获路②双触发零动作臂——verbose 返回观测）
-                        verboseLog(level, execPosLong, "capture-idempotent",
+                        // 同执行位同子单=完全幂等（捕获路②双触发零动作臂——0.5.5-W2 移
+                        // DEBUG+门控：幂等命中只在状态变化打 INFO，零动作本臂不占 INFO 面）
+                        verboseDebugLog(level, execPosLong, "capture-idempotent",
                                 "同执行位同子单完全幂等零动作：parent={} 子单={}", orderId, childId);
                         continue;
                     }
@@ -932,6 +935,22 @@ public final class OrderTranslator {
     private static void verboseLog(ServerLevel level, long posLong, String cause, String format, Object... args) {
         if (RuntimeState.get().shouldLog(throttleKey(level, posLong, "v-" + cause), level.getGameTime(), 600L)) {
             LOGGER.info("[mrb] [verbose] " + format, args);
+        }
+    }
+
+    /**
+     * verbose 档 DEBUG 观测行（0.5.5-W2——VERBOSE 捕获循环〔捕获入口+同执行位同子〕专用形）：
+     * GlobalConfig.verboseLog() 门内嵌（quiet 档零输出——原 WP10 转正形漏调用侧门=alpha
+     * 真机 30s 周期 206 条噪音根因，本形结构上不可再漏门）+节流 600t+DEBUG 级=verbose 档
+     * 落 debug.log（latest.log=INFO 阈值不含）；幂等命中只在状态变化打 INFO（状态变化面
+     * =建卡/执行位刷新/扩展既有 INFO 行，非本行承载）。
+     */
+    private static void verboseDebugLog(ServerLevel level, long posLong, String cause, String format, Object... args) {
+        if (!GlobalConfig.verboseLog()) {
+            return;
+        }
+        if (RuntimeState.get().shouldLog(throttleKey(level, posLong, "v-" + cause), level.getGameTime(), 600L)) {
+            LOGGER.debug("[mrb] [verbose] " + format, args);
         }
     }
 }

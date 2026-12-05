@@ -37,8 +37,10 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage;
  *
  * <p>形态=HeldItemOverlayRenderer 直迁裁形（0.5.5 树全文实证）：@EventBusSubscriber CLIENT+
  * {@code RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES} 主手 WaiterLicenseItem 臂；
- * 渲染 slot 集={STORAGE,PREP}（与 WaiterLicenseItemZoneMixin.zoneSlots 同集——颜色对齐
- * 前置 LICENSE_COLORS index1/2=ORANGE/GREEN，玩家跨执照读色一致）。选区中靶槽高亮+
+ * 渲染 slot 集={WORK}（与 WaiterLicenseItemZoneMixin.zoneSlots 同集〔R18 写读配对，
+ * 0.5.5-W1 换段原 {STORAGE,PREP} 退役〕——颜色对齐前置 HeldItemOverlayRenderer
+ * LICENSE_COLORS index0=BLUE〔javap 0.5.5 jar 静态 init 实证〕，玩家跨执照读色一致）。
+ * 选区中靶槽高亮+
  * 拖拽框/点集/选择器立方（renderSelection 裁形）；锚点=公开静态 API（ZoneSelectionHandler
  * 全族/ZoneSelection/ZoneStorage/RenderUtil.renderThickAABB/ClientUtil.getTargetedBlock
  * ——前置树 :56-/:163-171/:44-52 交叉实证）。平滑插值（Vec3CacheHolder lerp 0.2）省略=
@@ -53,11 +55,11 @@ public final class WaiterZoneOverlayRenderer {
 
     private static final ResourceLocation EMPTY_TEXTURE =
             ResourceLocation.fromNamespaceAndPath("minecraft", "textures/misc/white.png");
-    /** 颜色对齐前置 HeldItemOverlayRenderer LICENSE_COLORS index1/2（STORAGE=ORANGE/PREP=GREEN）。 */
-    private static final float[] ORANGE = new float[]{0.8666667F, 0.47058824F, 0.16078432F, 1.0F};
-    private static final float[] GREEN = new float[]{0.4627451F, 0.8156863F, 0.5372549F, 1.0F};
-    private static final ZoneSlot[] SLOTS = new ZoneSlot[]{ZoneSlot.STORAGE, ZoneSlot.PREP};
-    private static final float[][] COLORS = new float[][]{ORANGE, GREEN};
+    /** 颜色对齐前置 HeldItemOverlayRenderer LICENSE_COLORS index0（WORK=BLUE——javap
+     * 0.5.5 jar 静态 init 实证；0.5.5-W1 换段，原 ORANGE/GREEN 两色对退役）。 */
+    private static final float[] BLUE = new float[]{0.54509807F, 0.75686276F, 0.98039216F, 1.0F};
+    private static final ZoneSlot[] SLOTS = new ZoneSlot[]{ZoneSlot.WORK};
+    private static final float[][] COLORS = new float[][]{BLUE};
     private static final float THICKNESS = 0.075F;
 
     private WaiterZoneOverlayRenderer() {
@@ -107,7 +109,7 @@ public final class WaiterZoneOverlayRenderer {
                 return COLORS[i];
             }
         }
-        return ORANGE;
+        return BLUE;
     }
 
     /** 选区过程反馈（HeldItemOverlayRenderer.renderSelection :104-125 裁形——cuboid 拖拽/

@@ -337,8 +337,9 @@ public final class OtcFaces {
 
     /**
      * 执照工作区读侧单源（工作区批 C-2——「识别面单源工作区」用户拍板 2026-12-04，计划书
-     * §3 C-2；C-1 写读闭环读面）：侍者执照 PREP 段优先（C-1 写侧强制段=
-     * ZoneSelectionSlotForceMixin 画区屏点哪行都落 PREP——ZoneStorage.get 0.5.5 :15-23
+     * §3 C-2；C-1 写读闭环读面）：侍者执照 WORK 段优先（0.5.5-W1 真 WORK 段批换段，原
+     * PREP 段退役——用户裁「真 WORK 段非改名」；写侧强制段=
+     * ZoneSelectionSlotForceMixin 画区屏点哪行都落 WORK——ZoneStorage.get 0.5.5 :15-23
      * 实证；钉055-WAITER-FIRST 侍者优先臂锚行迁移于此）；无侍者执照=厨师执照 CHEF_INFO
      * 快照读点 ChefScheduler.getPrepZone（C-1 快照腿=ChefLicenseBaubleSnapshotMixin
      * 三段同区引用——厨师族本族读链非借用）；侍者执照在而无区=null 不借厨师执照区
@@ -347,7 +348,7 @@ public final class OtcFaces {
      * 夹卡备货区（经 findBoundWaiter 两步解析——R1-fix T1 1c）。
      *
      * <p>R1-fix T2 中央观测+护栏单点（v5-inject-055c/[3]+[6]——12 消费点共享 null 契约
-     * 的中央观测位：①无区=节流 WARN no-work-zone（分侍者执照在而 PREP 未画/无侍者执照
+     * 的中央观测位：①无区=节流 WARN no-work-zone（分侍者执照在而 WORK 段未画/无侍者执照
      * 且厨师工作区未画两分句——gate return null 形态不动=拍板语义，观测在源头消费点
      * 自然继承）；②超 {@link #WAITER_ZONE_SCAN_BUDGET}=节流 WARN zone-oversize+降级
      * 盒区——结局先定文案后响，降级措辞与实际行为一致（R21/R26 三结局：侍者臂有配
@@ -357,17 +358,17 @@ public final class OtcFaces {
      * 零适配——五任务/Dispose 循环只依赖 Iterable+contains 契约，合成盒区天然满足）。
      * 厨师执照发现路=另一条读链，
      * 单点={@link #chefWorkZone}（R2-fix T-A/[1]——同一观测+护栏契约的厨师线收编，
-     * 读源=getPrepZone 保形=角色闸保持，禁借本方法=侍者执照 PREP 优先会打穿角色边界）。</p>
+     * 读源=getPrepZone 保形=角色闸保持，禁借本方法=侍者执照 WORK 段优先会打穿角色边界）。</p>
      */
     @Nullable
     public static AbstractZone waiterWorkZone(EntityMaid maid) {
         ItemStack waiter = WaiterScheduler.getWaiterLicense(maid);
         AbstractZone zone;
         if (!waiter.isEmpty()) {
-            zone = ZoneStorage.get(waiter, ZoneSlot.PREP);
+            zone = ZoneStorage.get(waiter, ZoneSlot.WORK);
             if (zone == null) {
                 warnWorkZoneThrottled(maid, "no-work-zone",
-                        "侍者执照在而执照工作区（PREP 段）未画——无区不干活（B 类拍板 gate 前置常态观测，手持执照开屏画区一次全店生效）：maid={}",
+                        "侍者执照在而执照工作区（WORK 段）未画——无区不干活（B 类拍板 gate 前置常态观测，手持执照开屏画区一次全店生效；0.5.5-W1 换段后老区 PREP 键失效需重画一次）：maid={}",
                         maid.getUUID());
             }
         } else {
@@ -417,7 +418,7 @@ public final class OtcFaces {
      * 厨师执照工作区读侧单点（R2-fix T-A/[1]——厨师发现路收编中央观测+尺寸护栏；
      * 读源=ChefScheduler.getPrepZone 原样保形=角色闸保持（无厨师执照→null，厨师任务
      * 停摆形态一字未动——B 类拍板「无区不干活」gate 面保持，R1 裁点二同口径）；
-     * 禁借 waiterWorkZone（侍者执照 PREP 优先=仅佩侍者执照女仆会激活厨师行为，
+     * 禁借 waiterWorkZone（侍者执照 WORK 段优先〔0.5.5-W1 换段，原 PREP〕=仅佩侍者执照女仆会激活厨师行为，
      * 角色边界打穿，判书 T-A 否决记录）。降级盒=随女仆当前位置 49×17×49（厨师读链
      * 无配对机锚——waiterPairedMachine 依赖侍者执照绑店 key，厨师女仆恒 null；
      * 随行盒在 60t check 重算节律下自然跟随，覆盖不劣于定机盒的「店在盒心」假设）。

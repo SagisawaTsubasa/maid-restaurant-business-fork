@@ -30,8 +30,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * <ul>
  * <li><b>接口注入</b>：{@code implements IZoneHolder}（合并进宿主接口表——sponge-mixin 标准语义，
  *     仓内先例 DishwasherBlockEntityMixin implements MrbDishwasherExt :43-44）；zoneSlots()=
- *     {STORAGE,PREP} 子集（可行性报告 §4b——fork 消费面=DisposeOrderTask 寻桶 STORAGE+PREP，
- *     WORK 无消费者、AREA=补货单专属语义污染，子集外槽=死按钮/语义冲突不加）。supportsZone
+ *     {WORK} 单段（0.5.5-W1 侍者执照真 WORK 段批——原 {STORAGE,PREP} 子集退役，用户裁
+ *     「非 PREP 改名=真 WORK 段」；fork 消费面=OtcFaces.waiterWorkZone 单源读 WORK 段
+ *     〔写读配对 R18 五面：本集合/ZoneSelectionSlotForceMixin 强制段/waiterWorkZone/
+ *     WaiterLicenseScreenZoneMixin MRB$SLOTS/WaiterZoneOverlayRenderer SLOTS〕，
+ *     AREA=补货单专属语义污染不加，子集外槽=死按钮/语义冲突不加）。supportsZone
  *     不写=IZoneHolder default（0.5.5 IZoneHolder.java:9-11 基于 zoneSlots().contains）自动生效，
  *     选区唯一门 ZoneSelectionHandler.start :28（instanceof IZoneHolder）注入后自动过。</li>
  * <li><b>use HEAD 选区分流</b>：isSelecting 时镜像 ChefLicenseItem.use :44-49 形态（服务端
@@ -56,7 +59,7 @@ public abstract class WaiterLicenseItemZoneMixin implements IZoneHolder {
 
     @Unique
     private static final Set<ZoneSlot> MRB$ZONE_SLOTS =
-            Collections.unmodifiableSet(EnumSet.of(ZoneSlot.STORAGE, ZoneSlot.PREP));
+            Collections.unmodifiableSet(EnumSet.of(ZoneSlot.WORK));
 
     @Override
     @Unique

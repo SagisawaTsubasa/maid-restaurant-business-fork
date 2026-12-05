@@ -24,7 +24,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 写侧强制段后画区恒落 WORK，STORAGE/PREP 物品段恒空）。引用同一性=运行时态（C-1 拍板
  * 语义：快照三段引用同区，执照物品 NBT 不镜像——摘→画→戴回天然刷新，无快照刷新腿；
  * 老档旧执照区不迁移=重画即得，计划书 5b 风险区既认）。侍者无快照腿（WaiterLicenseBauble
- * 不动照 055 册裁——侍者读面=fork OtcFaces.waiterWorkZone 读 PREP 段）。落盘件=常驻件
+ * 不动照 055 册裁——侍者读面=fork OtcFaces.waiterWorkZone 读 WORK 段〔0.5.5-W1 换段原
+ * PREP〕）。落盘件=常驻件
  * （mixins.json mixins 节 14→16 同批；钉P8f2 计件精确集已于 055d 退役=runServer distinct
  * Mixing 门承担）。R7：本包=mixin 配置声明包整包禁区。
  */

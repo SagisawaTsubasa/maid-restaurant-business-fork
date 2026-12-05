@@ -66,7 +66,8 @@ import org.slf4j.LoggerFactory;
  * +自包暂存有效、counter/clip 源与送桶惰性——挂账 WP9 批；055 适配批 A-4 已闭环=licenseZone
  * 换源（侍者执照 zones NBT 优先+厨师执照借用链回退，ZoneStorage.get :15-23 实证）+侍者执照
  * IZoneHolder mixin 注入（WaiterLicenseItemZoneMixin），纯侍者划区/寻桶面闭合；
- * 工作区批 C-2 再换源=OtcFaces.waiterWorkZone 单区单源（侍者执照 PREP 段优先/无侍者执照=
+ * 工作区批 C-2 再换源=OtcFaces.waiterWorkZone 单区单源（侍者执照 WORK 段优先〔0.5.5-W1
+ * 换段原 PREP〕/无侍者执照=
  * 厨师快照读点，跨执照借用回退删——「无回退，没区不干活」B 类拍板+C-1 写读闭环）〕。</p>
  *
  * <p>形态=前置白拿基类 {@link MaidCheckRateTask} 子类（check/start/canStillUse/tick/stop 同构壳
@@ -512,7 +513,7 @@ public class DisposeOrderTask extends MaidCheckRateTask {
         }
         if (OtcFaces.waiterWorkZone(maid) == null) {
             warnThrottled(level, maid, "no-zone",
-                    "该女仆执照工作区未画（侍者执照 PREP 段/厨师执照佩戴快照均无——手持执照开屏画区，画一次全店生效）——送桶腿扫描面为空，放置垃圾桶不生效"
+                    "该女仆执照工作区未画（侍者执照 WORK 段〔0.5.5-W1 换段，原 PREP〕/厨师执照佩戴快照均无——手持执照开屏画区，画一次全店生效）——送桶腿扫描面为空，放置垃圾桶不生效"
                             + "（过期纸落地清出——可捡回/自消+托管退款承接，新鲜纸与桶路径不受影响）：" + src);
             return;
         }

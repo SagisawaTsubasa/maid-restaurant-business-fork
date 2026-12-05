@@ -31,10 +31,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *     :22 实证）——画区屏三行按钮全过闸（supportsZone 对任意行恒真，ChefLicenseScreen ROWS
  *     :42 三行硬编码实证），用户点哪行都强制落 WORK=画一次全店生效；PREP/STORAGE 物品段
  *     保持空（快照腿=CHEF_INFO 三段同区运行时引用，物品 NBT 不镜像）。</li>
- * <li><b>侍者执照→PREP</b>：fork 注入 zoneSlots={STORAGE,PREP} 无 WORK 段
+ * <li><b>侍者执照→WORK</b>（0.5.5-W1 真 WORK 段批——原 PREP 强制段退役，用户裁「真
+ *     WORK 段非改名」）：fork 注入 zoneSlots={WORK} 单段
  *     （{@link WaiterLicenseItemZoneMixin} MRB$ZONE_SLOTS 实证）——fork 侍者屏单行
- *     （WaiterLicenseScreenZoneMixin MRB$SLOTS={PREP}，055d 单区化）supportsZone 恒真，
- *     点行强制 PREP=与读侧 OtcFaces.waiterWorkZone 单源写读闭环。</li>
+ *     （WaiterLicenseScreenZoneMixin MRB$SLOTS={WORK}）supportsZone 恒真，
+ *     点行强制 WORK=与读侧 OtcFaces.waiterWorkZone 单源写读闭环；发布注记=老区
+ *     PREP 键下旧区失效，重画一次。</li>
  * <li><b>非执照类原参直通</b>：补货卡 AREA 段（0.5.5 RestockOrderItem :43 ZONE_SLOTS=
  *     Set.of(AREA) 实证——立项草稿「补货卡非 IZoneHolder 天然排除」误断已纠，显式执照类
  *     判定必须）等其余 IZoneHolder 语义零触碰。</li>
@@ -52,10 +54,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * ——C-0 实证行为类零读取）而新画的区不显示在所点行=覆盖+回显空+残影三重欺骗。
  * {@code mrb$clearStaleSegments} @Inject finish TAIL（宿主已写强制段+ZoneSelection.cancel
  * 已行后）清除非强制段=NBT 真态化，两屏渲染零改动自动显示真态（空行=空；发布注记=执照屏
- * 仅强制段行显示区：厨师=WORK 行/侍者=PREP 行）。语义保持：补货卡 AREA 画区零触碰
+ * 仅强制段行显示区：厨师=WORK 行/侍者=WORK 行〔0.5.5-W1 换段〕）。语义保持：补货卡 AREA 画区零触碰
  * （forced==null 早退=原参直通）；取消画区（cancel 路径不经 finish）旧区原样保留；清除只
  * 发生在「确认落区」用户可观察动作点后。强制段判据抽 {@code mrb$forcedSlot} @Unique 单源
- * 两注入器共用（R18——防第二消费者复制 instanceof 表达式）。mixins.json 计件零
+ * 两注入器共用（R18——防第二消费者复制 instanceof 表达式；0.5.5-W1 起侍者执照强制段也
+ * =WORK）。mixins.json 计件零
  * 变化（同宿主类第二注入器）。画区→段落落卡的端到端行为=runServer apply 日志+真机首画区
  * 验证残余（R21②——mixin 参数改写发生在生产类变换期，selfCheck/runServer 冒烟均不画区，
  * 静态面不可达；055c 台账 [4] 行登记）。</p>
@@ -68,7 +71,8 @@ public class ZoneSelectionSlotForceMixin {
 
     /**
      * 强制段判据单源（R1-fix T3——原 mrb$forceZoneSlot 内联 instanceof 判据抽形，两注入器
-     * 共用 R18）：厨师执照→WORK/侍者执照→PREP/其它（含补货卡 AREA）→null=原参直通。
+     * 共用 R18）：厨师执照→WORK/侍者执照→WORK（0.5.5-W1 真 WORK 段，原 PREP 退役）/
+     * 其它（含补货卡 AREA）→null=原参直通。
      */
     @Unique
     private static ZoneSlot mrb$forcedSlot(ItemStack stack) {
@@ -76,7 +80,7 @@ public class ZoneSelectionSlotForceMixin {
             return ZoneSlot.WORK;
         }
         if (stack.getItem() instanceof WaiterLicenseItem) {
-            return ZoneSlot.PREP;
+            return ZoneSlot.WORK;
         }
         return null;
     }

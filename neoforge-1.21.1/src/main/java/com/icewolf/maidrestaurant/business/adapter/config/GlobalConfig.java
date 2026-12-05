@@ -6,11 +6,12 @@ import net.neoforged.neoforge.common.ModConfigSpec;
  * 全局配置面（V5.0 注入形态——直迁自 V4.1 {@code adapter/config/GlobalConfig}，键集按
  * V5 规格重裁）。
  *
- * <p>键裁定账（V4.1 13 键 → V5+WP10：现役 3 / 退役 10 / 挂账 1，10+3+1=14 自洽——R1[6]/
- * F-8195 两犯同源清偿，2026-11-28 R1-fix；回植键时据账核对键并同步本段）：</p>
+ * <p>键裁定账（V4.1 13 键 → V5+WP10+0.5.5-W2：现役 3 / 退役 10+1 / 挂账 1，11+3+1=15
+ * 自洽——R1[6]/F-8195 两犯同源清偿，2026-11-28 R1-fix；回植键时据账核对键并同步本段）：</p>
  * <ul>
- * <li>现役 3：verboseLog（全链详细日志 verbose 档开关——WP10 日志清单 2026-12-02 用户裁，
- *     默认关；主链恒开 INFO 不依赖本开关）+deliveryFeeFactor（挑纸公式参数——定稿批 §二「deliveryFeeFactor 从
+ * <li>现役 3：logLevel（日志档位枚举 quiet/verbose——0.5.5-W2 正式版批收编原 verboseLog
+ *     布尔键，用户裁「日志等级配置文件可配置：正式版默认安静，开发时可开 verbose」；
+ *     消费面 {@link #verboseLog()} 读形不变=15 调用点零动）+deliveryFeeFactor（挑纸公式参数——定稿批 §二「deliveryFeeFactor 从
  *     GlobalConfig 按次读入传入（禁缓存）」；唯一使用点=OrderScore 配送加权，消费批
  *     WP11〔R1-fix T3/F-9223 接线——ChefTakeOrderTask.scorePaper 按次读〕）+ earningsFlowDetail（收益流水粒度开关——WP3 已回植，见
  *     {@link #EARNINGS_FLOW_DETAIL}，主类 installFlowDetail 接线）。</li>
@@ -57,33 +58,43 @@ public final class GlobalConfig {
             .define("earningsFlowDetail", false);
 
     /**
-     * 全链详细日志 verbose 档开关（WP10 日志清单 2026-12-02 用户裁，默认关）：关=主链
-     * 恒开 INFO 照常（配对/捕获/入队/拒绝臂/PACK/DELIVER/心跳动作+配对对话框通知）；
-     * 开=verbose 档逐拍观测（轮槽探针/定位链逐级/池快照/处置三腿/mixin 注入首拍自证）。
-     * 消费=GlobalConfig.verboseLog() 按次读禁缓存。
+     * 日志档位（0.5.5-W2 正式版批——原 verboseLog 布尔键收编换形，用户裁 2026-12-05
+     * 「日志等级配置文件可配置性：正式版默认安静，开发时可开 verbose」）：
+     * quiet=正式版默认（主链恒开 INFO 照常+观测臂 WARN 保留〔无区不干活/接单暂缓/纸槽/
+     * 复合卡处置族〕，verbose 档逐拍观测全静）；verbose=开发全开（WP10 verbose 档逐拍
+     * 观测照旧；VERBOSE 捕获循环〔捕获入口+同执行位同子〕移 DEBUG 级落 debug.log，
+     * latest.log 不含）。消费=GlobalConfig.verboseLog() 按次读禁缓存。
+     * 枚举常量小写=配置值字面「quiet」/「verbose」（NAME_IGNORECASE 容错大小写——
+     * NeoForge 21.1.251 ModConfigSpec.java:678 默认转换器实证）。
      */
-    public static final ModConfigSpec.BooleanValue VERBOSE_LOG = BUILDER
+    public static final ModConfigSpec.EnumValue<LogLevel> LOG_LEVEL = BUILDER
             .comment(
-                    "Verbose log switch (default off): on = per-tick verbose observations",
-                    "(slot probes, resolve chains, pool snapshots, dispose legs, mixin first-shot).",
-                    "Main-chain INFO lines are always on regardless of this switch.")
-            .define("verboseLog", false);
+                    "Log level (default quiet): quiet = release default, observation WARN arms stay,",
+                    "verbose observations silent. verbose = development, all verbose observations on",
+                    "(VERBOSE capture-cycle lines land in debug.log at DEBUG level).",
+                    "Main-chain INFO lines and observation WARN arms are always on regardless.")
+            .defineEnum("logLevel", LogLevel.quiet);
+
+    /** 日志档位枚举（键面单源=本类 R18；小写常量=配置值字面）。 */
+    public enum LogLevel {
+        quiet, verbose
+    }
 
     private static boolean verboseUnloadWarned = false;
 
     /**
-     * verboseLog 按次读（配置未加载窗【headless 自检/极早 tick】=默认关+一次性 WARN——
-     * 禁抛炸调用链；加载后正常读取。静态可变时间戳=lastRejectionWarnGameTime 同款豁免形
-     * （R14：自限告警闩非状态缓存，陈旧无害）。
+     * verbose 档按次读（logLevel==verbose 判据；配置未加载窗【headless 自检/极早 tick】
+     * =默认 quiet 档+一次性 WARN——禁抛炸调用链；加载后正常读取。静态可变时间戳
+     * =lastRejectionWarnGameTime 同款豁免形（R14：自限告警闩非状态缓存，陈旧无害）。
      */
     public static boolean verboseLog() {
         try {
-            return VERBOSE_LOG.get();
+            return LOG_LEVEL.get() == LogLevel.verbose;
         } catch (Throwable unloaded) {
             if (!verboseUnloadWarned) {
                 verboseUnloadWarned = true;
                 org.slf4j.LoggerFactory.getLogger("mrb/GlobalConfig")
-                        .warn("[mrb] verboseLog 配置未加载（极早调用窗），本会话 verbose 档默认关", unloaded);
+                        .warn("[mrb] logLevel 配置未加载（极早调用窗），本会话按 quiet 档（verbose 观测全静）", unloaded);
             }
             return false;
         }

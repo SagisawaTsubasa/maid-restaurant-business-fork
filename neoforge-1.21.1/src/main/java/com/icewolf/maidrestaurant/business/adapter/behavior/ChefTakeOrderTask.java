@@ -115,6 +115,9 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
     public static final String UID = "MrbTakeOrder";
     private static final Logger LOGGER = LoggerFactory.getLogger("mrb/ChefTakeOrder");
     private static final long WARN_INTERVAL_TICKS = 200L;
+    /** station-absent 键专用重提醒间隔（0.5.5-W3 噪音治理：行为不变=无站不接，纯日志面——
+     * 首次即响+300s 重提醒；alpha 真机 10s 档 229 条→300s 档预估 ~8 条=降 ≥95% 验收锚）。 */
+    private static final long STATION_ABSENT_REMIND_INTERVAL_TICKS = 6000L;
 
     private final float movementSpeed;
     private final double closeEnoughDistSqr;
@@ -590,7 +593,11 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
     private static void warnThrottled(ServerLevel level, EntityMaid maid, String causeKey, String detail) {
         String key = level.dimension().location() + "|behavior|" + UID
                 + "|" + maid.getUUID() + "|" + causeKey;
-        if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
+        // station-absent 单键拉长（0.5.5-W3——其余自愈可见面键保持 200L 短档，键判据字面量
+        // 与 deliveryStationGate 调用点同文件 R18 邻接）
+        long interval = "station-absent".equals(causeKey)
+                ? STATION_ABSENT_REMIND_INTERVAL_TICKS : WARN_INTERVAL_TICKS;
+        if (RuntimeState.get().shouldLog(key, level.getGameTime(), interval)) {
             LOGGER.warn("[mrb] 接单暂缓：{}（可见告警，下窗重试非静默回落）", detail);
         }
     }
