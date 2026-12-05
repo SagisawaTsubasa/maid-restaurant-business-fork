@@ -42,7 +42,7 @@ import org.slf4j.LoggerFactory;
  * 仙女铃铛）；②反射单点=setMachineActive 经 {@link Field} 直写 OTC 打单机 active 私有字段
  * （OrderMachineBlockEntity :73 private boolean active，1.3.6 反编译零公开 setter 实证——
  * 未公开接口集中一处反射探本类单点，失败节流 WARN 禁静默〔0.3.0 静默 catch 家规升级=错误必须响〕）；
- * ③NBT=WorkSchedule 精确 TAG_INT（缺键/错型=缺省 SCHEDULE_ALL+WARN——T4/F-9160 判型家规同构）
+ * ③NBT=WorkSchedule 精确 TAG_INT（缺键=静默缺省 SCHEDULE_ALL〔新板缺键合法，与 readBooleanFlag 缺键同口径〕；错型=WARN+缺省——T4/F-9160 家规同构）
  * +布尔开关族=readBooleanFlag 单源判型（T1/F-9354：缺键静默取字段默认、数值型错型经 getByte
  * 数值族通道正确往返不告警、非数值型错型 WARN+回落字段默认——contains-getBoolean 错型静默
  * 读 0 面消解）；④GUI 供给=getMenuProvider（vanilla MenuProvider，
@@ -73,7 +73,7 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
     public static final String TAG_MACHINE_Z = "BoundMachineZ";
     public static final String TAG_HAS_MACHINE = "HasBoundMachine";
 
-    // 自动化开关组（排班开关组存排班表 BE——wiki 0.5.8；消费面=行为线接线批/编辑视图=呈现批）
+    // 自动化开关组（排班开关组存排班表 BE——wiki 0.5.8；消费面=行为线接线批/编辑视图=ScheduleBoardScreen——WP10 已恢复，经 Menu 读写）
     public static final String TAG_AUTO_ENABLED = "AutoEnabled";
     public static final String TAG_AUTO_DELIVERY = "AutoDelivery";
     public static final String TAG_AUTO_PACKAGING = "AutoPackaging";
@@ -233,7 +233,7 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
         return false;
     }
 
-    // Getters and setters（自动化开关组——编辑视图=呈现批消费）
+    // Getters and setters（自动化开关组——编辑视图=ScheduleBoardScreen，WP10 已恢复经 Menu 读写）
     public boolean isAutoEnabled() { return autoEnabled; }
     public void setAutoEnabled(boolean v) { this.autoEnabled = v; syncToClient(); }
 
@@ -366,7 +366,7 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
         };
     }
 
-    /** 营业时间显示名（翻译键面——消费点=Menu 客户端转 Component.translatable/BE 日志）。 */
+    /** 营业时间显示名（翻译键面——消费点=BE 日志〔setMachineActive INFO 唯一调用〕；Menu.getScheduleName 已删=F-9336，屏经 scheduleNameKey 直取，不经 Menu）。 */
     public String getScheduleName() {
         return scheduleNameKey(this.workSchedule);
     }

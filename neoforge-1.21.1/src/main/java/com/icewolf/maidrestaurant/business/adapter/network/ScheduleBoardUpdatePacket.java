@@ -155,6 +155,10 @@ public class ScheduleBoardUpdatePacket implements CustomPacketPayload {
                         // 越权写=玩家可见提示（复用既有键 message.business.collect.not_owner，不新增键）
                         player.displayClientMessage(Component.translatable(
                                 "message.business.collect.not_owner").withStyle(ChatFormatting.RED), false);
+                    } else if ("machine-unloaded".equals(denyReason) || "machine-missing".equals(denyReason)) {
+                        // F-9362 机未载/缺位两臂=归属不可判定一键双臂（原仅节流 WARN 对玩家静默；owner-null 死臂不可达不加提示；闸语义不变只让拒绝可见）
+                        player.displayClientMessage(Component.translatable(
+                                "message.business.board.machine_unreachable").withStyle(ChatFormatting.RED), false);
                     }
                     return;
                 }

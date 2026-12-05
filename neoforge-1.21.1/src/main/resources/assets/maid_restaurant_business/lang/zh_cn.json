@@ -30,6 +30,7 @@
   "message.business.jiuhu.upgraded": "酒狐速递站升级！当前等级 %1$s 级",
   "message.business.board.bound": "排班表已自动绑定最近的打单机",
   "message.business.board.bind_fail": "绑定失败：扫描范围（水平%1$s格/垂直%2$s格）内无打单机，或附近的打单机已被其他排班表绑定或不属于你（一个打单机只能绑定一个排班表）",
+  "message.business.board.machine_unreachable": "绑定的打单机不可达，设置未生效",
   "message.business.pairing.paired": "[女仆餐厅] 打单机已与餐厅核心配对（左右紧邻），女仆营业模式开启",
   "message.business.pairing.unpaired": "[女仆餐厅] 打单机配对已解除（机器失联/移位/易主），女仆营业模式关闭",
   "message.business.pairing.reassigned": "[女仆餐厅] 打单机配对换边自愈：%1$s → %2$s",

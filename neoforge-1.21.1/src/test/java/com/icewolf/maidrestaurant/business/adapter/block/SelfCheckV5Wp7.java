@@ -27,8 +27,9 @@ import java.util.List;
  * translatable+Component.literal 负臂+lang 双文件键面）；⑦主题 7 裁除面负向钉=
  * LEGACY-NEG（六裁除腿+T5 六串残留零回流）。</p>
  *
- * <p>残余声明（RESIDUALS）：GUI/menu 面+BER 渲染面+network packet=呈现批缓建（block
- * 右键 GUI 腿裁除=shortcut 在码面）；〔判断书-R1 T4 随批订正：WaiterPackTask 塞站腿
+ * <p>残余声明（RESIDUALS）：速递站/挂单夹 GUI 与 BER 渲染面=呈现批缓建（两 Block 无
+ * openMenu 腿在案）；排班表 GUI/menu/network 已由 WP10 主题④恢复（openMenu 腿+Menu/
+ * Screen 在位+network playToServer 注册在役）；〔判断书-R1 T4 随批订正：WaiterPackTask 塞站腿
  * （findNearbyStation 消费点）=真机清偿批 F-9259 ②线已接线且圆心=绑店机位店界语义完整
  * （判断书-R1 T4/[5] 修复），消费面钉=SelfCheckV5Wp6 PIN-DELIVERY-FACE——原「断点后续批」
  * 句自残余清单移除〕；completeDelivery 收益直发面
@@ -37,8 +38,9 @@ import java.util.List;
  * （R19 教训面）；schedule_board 配方已按 2026-12-06 用户裁补回（新建 recipe/
  * schedule_board.json=0.3.12 结构照搬、中心物换 maid_restaurant:cooking_guide——57ce019
  * 旧版中心物 order_menu 前置已退役不可取回，7cd13fd 删除动机保持），非残余勿再重开；
- * 两阈值编辑视图（PrecookTargets 写口）与洗碗下限载体=D 档行为批/呈现批落位（本批排班表
- * BE 已按载体拆分裁除字段）；T1 修复后挂单夹创造破坏=零块本体掉落（内容 onRemove 弹+
+ * 两阈值编辑视图（PrecookTargets 写口）=D 档行为批/呈现批落位（rg 仅 domain/registry
+ * 三文件、无 GUI 消费点）；洗碗下限编辑视图与载体已落（批 A：阈值行在屏、载体=打单机
+ * 附件 ShopRules、写=TYPE_MIN_PLATES）；T1 修复后挂单夹创造破坏=零块本体掉落（内容 onRemove 弹+
  * loot 表生存路径——fork10 形态对齐申报，非缺陷）。</p>
  *
  * <p>红变异逐钉命名（R25 修订版每主题 2-3 枚代表钉，R23 副本制；全谱累积复拍=R23 废止
@@ -91,13 +93,13 @@ public final class SelfCheckV5Wp7 {
         Path resRoot = Path.of(args[1]);
         String buildGradle = Files.readString(Path.of(args[2]));
 
-        RESIDUALS.add("GUI/menu 面+BER 渲染面+network packet=呈现批缓建（block 右键 GUI 腿裁除=shortcut 在码面）");
+        RESIDUALS.add("速递站/挂单夹 GUI 与 BER 渲染面=呈现批缓建（两 Block 无 openMenu 腿在案）；排班表 GUI/menu/network 已由 WP10 主题④恢复（openMenu 腿+Menu/Screen 在位+network playToServer 注册在役）");
         // 判断书-R1 T4 随批订正：原「WaiterPackTask 塞站腿=断点后续批」残留句移除——真机清偿批
         // F-9259 ②线已接线（DELIVER_STATION 腿）+圆心=绑店机位语义完整，消费面钉=Wp6 PIN-DELIVERY-FACE
         RESIDUALS.add("completeDelivery 收益直发面（配送费结算给女仆主人，wiki 0.5.8⑧ 差异面，不经店账本三截断）=规格申报项归主会话裁决");
         RESIDUALS.add("blockstate/model 客户端解析=server-only 门盲区（runServer 不解析资源），真机核=WP8（R19 教训面）");
         RESIDUALS.add("schedule_board 配方已按 2026-12-06 用户裁补回（新建 recipe/schedule_board.json=0.3.12 结构照搬、中心物换 maid_restaurant:cooking_guide——57ce019 旧版中心物 order_menu 前置已退役不可取回，7cd13fd 删除动机保持），非残余勿再重开");
-        RESIDUALS.add("两阈值编辑视图（PrecookTargets 写口）与洗碗下限载体=D 档行为批/呈现批落位（本批排班表 BE 已按载体拆分裁除字段）");
+        RESIDUALS.add("两阈值编辑视图（PrecookTargets 写口）=D 档行为批/呈现批落位（rg 仅 domain/registry 三文件、无 GUI 消费点）；洗碗下限编辑视图与载体已落（批 A：阈值行在屏、载体=打单机附件 ShopRules、写=TYPE_MIN_PLATES）");
         RESIDUALS.add("T1 修复后挂单夹创造破坏=零块本体掉落（内容 onRemove 弹+loot 表生存路径——fork10 形态对齐申报，非缺陷）");
 
         // ---- 主题 1：注册面四管条目（静态注册清单+T7(d) 注册名锚） ----

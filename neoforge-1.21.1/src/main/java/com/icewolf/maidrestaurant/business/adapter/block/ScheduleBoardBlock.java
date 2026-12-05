@@ -38,7 +38,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  *
  * <p>Forge 线 WP7（81f4d14）同源移植换形（NeoForge 1.21.1；本批按 Forge 首审修复后形态
  * 落码，修法单源=综合判断书-WP7-R1-20261130.md）：①1.21.1 use 单口拆分——绑机腿在
- * {@link #useItemOn}/{@link #useWithoutItem} 双口同源（{@link #tryBindServer} 单源，
+ * {@link #useItemOn}/{@link #useWithoutItem} 双口同源（{@link #bindInteraction} 单源，
  * R18 判据/文案单面）；②BaseEntityBlock 1.21.1 需 CODEC+codec()；③<b>T8/F-9165</b>：
  * 绑机消息硬编码中文→lang 化（board.bound/bind_fail 两键——键名全串不入本 javadoc，
  * Component.translatable+ChatFormatting，与 jiuhu 消息形态对齐）；④右键开 GUI 腿=
