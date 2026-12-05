@@ -43,15 +43,22 @@ import net.minecraft.nbt.CompoundTag;
  * 行）+<b>extractFoods 两跳过 WARN 文案锚</b> D3/F-8235；⑦Router PACKED 接线源钉+<b>COMPLETED
  * 托管门序</b> B2/F-8229（completed-gate 行&lt;COMPLETED/EXPIRED 分流行+门内 return 存在=
  * continue-through 变异即红）；⑧注册面（wire v13+三载荷行+主类 addListener+<b>mixins.json Gson
- * 结构钉</b> G2/F-8234：required==true/defaultRequire==1/mixins 精确十六件/client 精确四件（件数以钉 P8f2/P8g 断言为准——T8/F-9249 头注诚实化，旧「八件/两件」为 WP4 时点失真句；055 批 A-4 各增一件=WaiterLicenseItemZoneMixin/WaiterLicenseScreenZoneMixin；工作区批 C-1 再增两件=ZoneSelectionSlotForceMixin/ChefLicenseBaubleSnapshotMixin）
+ * 结构钉</b> G2/F-8234：required==true/defaultRequire==1/client 精确四件（钉P8g——T8/F-9249
+ * 头注诚实化沿革：旧「八件/两件」为 WP4 时点失真句；055 批 A-4 各增一件=WaiterLicenseItemZoneMixin/
+ * WaiterLicenseScreenZoneMixin；工作区批 C-1 再增两件=ZoneSelectionSlotForceMixin/
+ * ChefLicenseBaubleSnapshotMixin）；mixins 件数精确集钉 P8f2 已退役（055d 用户裁砍钉
+ * 2026-12-05——点检查不新增不维护，mixin 完整性改由 runServer distinct Mixing 门承担，
+ * 禁新钉替代）
  * package 现值——「绿而坏」三类变异全红+P8h/P8i 整行锚+S2C 反射桥四参 I1/F-8236+收款补偿
  * uncollectEarnings 行 J2/F-8239）；⑨lang 双文件键面（九键+六新键 G5/I2）+<b>CollectNetwork
  * 中文消息字面量负向禁形</b>；⑩F1 jar 漂移钉（交付 jar 内 OrderMachineScreen.class 常量池
  * 字节含 init/containerTick/OrderMachineScreenHandler——OTC 换版删方法漂移即红）。
  * <b>不可静态钉面</b>（残余，防线=runServer 集成门/真机清单）：mixin 生产形态 apply（common
- * 十六件 apply=ServerStarted 双证据线强制加载保证（件数以钉 P8f2 为准——T8/F-9249 头注诚实化）
- * ——LedgerEventRouter 补货卡接线+画区接线双自检线（RestockOrderProcessor+ZoneSelectionHandler
- * 双 forName 强载——钉055-APPLY-EVIDENCE 码面锚，Wp4）+runServer 16/16 日志面双锚〔
+ * 十七件 apply=ServerStarted 双证据线强制加载保证〔055d +1 ChefCookStepYieldMixin；件数以 runServer distinct Mixing 门为准——钉P8f2 退役〕
+ * ——LedgerEventRouter 补货卡接线+画区接线+厨师完工让位接线三自检线（RestockOrderProcessor
+ * +ZoneSelectionHandler+MaidExecuteCookStepTask 三 forName 强载——补货卡腿钉055-APPLY-EVIDENCE
+ * 码面锚，Wp4；画区/让位两腿=T5/055d 先例锚零随动、宣称面=类加载在位，apply 面由 runServer
+ * Mixing 日志行承担）+runServer 17/17 日志面双锚〔055d 起口径（16/16 史值）——
  * v5-inject-055c R1-fix T5 5a 补画区接线强载线——force 腿（ZoneSelectionSlotForceMixin）
  * apply 自此有 runServer 日志面，「16/16」宣称变真；v5-inject-055 R1-fix「runServer 只证」
  * 旧句与 force=False 证据缺口一并闭合〕；client 节四件专用服不 apply
@@ -72,8 +79,9 @@ import net.minecraft.nbt.CompoundTag;
  * 删门行/P5n=标记写挪出 foodsOk 门（序红）/P5o=删 bell-pack-no-foods WARN；P6m=shrink 挪回
  * emit 前/删盖章行/P6n=emit 回植 level（A4 回退）/P6o=dim_mismatch 或 package_corrupt 挪到
  * settle 后（拒拆臂时序破坏）/P6p=删 C1 铃门（序红）/P6q=删任一 extract-skip WARN 文案；
- * P7m=删 markPacked 接线行/P7n=删 completed-gate 门行或门内 return（序红）；P8m=mixins.json
- * 删新件/WireVersion 改串/P8n=common 移 client（数组精确集红）/P8o=required:false 或
+ * P7m=删 markPacked 接线行/P7n=删 completed-gate 门行或门内 return（序红）；P8m=WireVersion
+ * 改串（mixins.json 删新件变异自 055d 起无静态钉=P8f2 退役残余，防线=runServer distinct
+ * Mixing 门——R21②登记）/P8n=common 移 client（P8g client 四件精确集红）/P8o=required:false 或
  * defaultRequire:0/P8p=删 uncollectEarnings 行或反射退三参；P9m=lang 删键/P9n=回植中文字面量
  * （负向禁形红）；F1m=args[3] 换缺失 jar 或删 OrderMachineScreen.class 条目。负向探针
  * （坏档注入类）零新增——本钉全为正向不变量+源锚，R22 合规（生产 ServerStarted 自检面
@@ -81,7 +89,8 @@ import net.minecraft.nbt.CompoundTag;
  *
  * <p>判断书-R1-fix 钉面增补（2026-12-04 v5-inject-055 修复轮，两钉落 pin055A4ClientFace）：
  * 钉055-A4-MIXIN-FILES（两个新 mixin 类文件存在性钉——M-R1e 副本树删任一类文件而 JSON 条目
- * 保留即红；与 P8f2/P8g JSON 集合钉构成「名字+类文件在位」配对）/钉055-FROMTO-PLUS1
+ * 保留即红；与钉P8g client JSON 集合钉构成「名字+类文件在位」配对——mixins 节集合钉
+ * P8f2 已退役=055d，同型缺口防线=runServer distinct Mixing 门）/钉055-FROMTO-PLUS1
  * （fromTo max 三分量尾随 +1 整行各恰 1——M-R2a 删 z 分量 +1/M-R2b x 分量 +1 改 +2 即红；
  * block 坐标含 max 块 AABB 须到 max+1）。锚现值=修后码面实取（「以实取订正窗口」条款——
  * z 分量行 fork 形态尾=+1);，判断书预标逗号形按实取订正）。宣称面（R21①）=存在性钉+源文本
@@ -655,7 +664,7 @@ public final class SelfCheckV5Wp5 {
 
     // ============ 钉P8：注册面（G2 结构钉+I1 契约）============
 
-    /** P8m 变异：mixins.json 删新件/WireVersion 改串 → 红；P8n=common 移 client；P8o=required:false。 */
+    /** P8m 变异：WireVersion 改串 → 红（mixins.json 删新件变异自 055d 起无静态钉=P8f2 退役残余，防线=runServer distinct Mixing 门）；P8n=common 移 client（P8g 红）；P8o=required:false。 */
     private static void pinRegistration(Path wire, Path collectNet, Path bridge, Path mainCls,
                                         Path mixinsJson, Path screenMixin, Path invoker,
                                         Path collectClient) throws IOException {
@@ -682,21 +691,16 @@ public final class SelfCheckV5Wp5 {
             // G2/F-8234 Gson 结构钉（P8n/P8o 变异=「绿而坏」三类全红——原名字级钉零区分力病灶除根）
             try {
                 JsonObject json = JsonParser.parseString(Files.readString(mixinsJson)).getAsJsonObject();
-                JsonArray mixins = json.getAsJsonArray("mixins");
                 JsonArray client = json.getAsJsonArray("client");
                 check("钉P8f mixins.json 结构失守（required==true+defaultRequire==1+package 现值）",
                         json.get("required").getAsBoolean()
                                 && json.getAsJsonObject("injectors").get("defaultRequire").getAsInt() == 1
                                 && "com.icewolf.maidrestaurant.business.adapter.mixin".equals(
                                         json.get("package").getAsString()));
-                check("钉P8f2 mixins 数组精确集失守（恰十六件——WP6/WP4-prime 机械锚同步+WP10 新增三件：BoardBlockEntityMixin/RestaurantCoreDropMixin/RestockOrderProcessorMixin+WP11 新增一件：OrderMachineFoodListMixin+WP12 新增一件：DishwasherBlockEntityMixin+055 批 A-4 新增一件：WaiterLicenseItemZoneMixin+工作区批 C-1 新增两件：ZoneSelectionSlotForceMixin/ChefLicenseBaubleSnapshotMixin，common 类绿而坏变异即红）",
-                        mixins != null && mixins.size() == 16 && arrayContainsAll(mixins, List.of(
-                                "RestaurantCoreTickMixin", "BlockEntitySetChangedMixin", "SlotItemHandlerGuardMixin",
-                                "BellMenuItemMixin", "TakeoutBagItemMixin", "TakeoutBoxBlockEntityMixin",
-                                "TaskChefMixin", "TaskWaiterMixin",
-                                "BoardBlockEntityMixin", "RestaurantCoreDropMixin", "RestockOrderProcessorMixin",
-                                "OrderMachineFoodListMixin", "DishwasherBlockEntityMixin", "WaiterLicenseItemZoneMixin",
-                                "ZoneSelectionSlotForceMixin", "ChefLicenseBaubleSnapshotMixin")));
+                // 钉P8f2 mixins 数组精确集已退役（055d 用户裁砍钉口径 2026-12-05：点检查
+                // 不新增不维护，禁新钉替代——mixin 完整性由 runServer distinct Mixing 17/17
+                // 门承担；历史账=git 055d 前版本：恰十六件 WP6/WP4-prime/WP10×3/WP11/WP12/
+                // 055 A-4/C-1×2 逐批添注）。055d +1=ChefCookStepYieldMixin（厨师完工让位）。
                 check("钉P8g client 节精确集失守（恰四件——收款栏屏混入+Invoker+WP10 立牌成品渲染屏+055 批 A-4 侍者执照划区屏，专用服免载）",
                         client != null && client.size() == 4 && arrayContainsAll(client, List.of(
                                 "OrderMachineScreenMixin", "ScreenWidgetInvoker", "BoardScreenMixin", "WaiterLicenseScreenZoneMixin")));
@@ -794,8 +798,9 @@ public final class SelfCheckV5Wp5 {
 
     /**
      * 判断书-R1-fix（v5-inject-055 修复轮）两钉：钉055-A4-MIXIN-FILES=两个新 mixin 类文件
-     * 存在性（P8f2/P8g JSON 集合钉只钉名字——类文件被删而 JSON 条目保留的「client 启动才炸」
-     * 缺口由本存在性钉补）；钉055-FROMTO-PLUS1=fromTo max 三分量尾随 +1（[2]——漏迁/改值
+     * 存在性（钉P8g client JSON 集合钉只钉名字——类文件被删而 JSON 条目保留的「client 启动
+     * 才炸」缺口由本存在性钉补；mixins 节集合钉 P8f2 已退役=055d，同型缺口防线=runServer
+     * distinct Mixing 门）；钉055-FROMTO-PLUS1=fromTo max 三分量尾随 +1（[2]——漏迁/改值
      * 任一即红）。变异账面=M-R1e/M-R2a/M-R2b。宣称面（R21①）=存在性钉+源文本在位性钉。
      */
     private static void pin055A4ClientFace(Path srcRoot) throws IOException {

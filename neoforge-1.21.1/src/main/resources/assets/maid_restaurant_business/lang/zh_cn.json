@@ -2,6 +2,7 @@
   "gui.maid_restaurant_business.collect_bar": "收取：可领 %s",
   "subtitle.maid_restaurant_business.closing_bell": "关店铃",
   "gui.maid_restaurant_business.collect_bar_loading": "收取：查询中...",
+  "gui.mrb.zone.workspace": "工作区",
   "message.business.order.placed": "下单成功，共消费 %1$s 元，请等待出餐",
   "message.business.order.not_enough_money": "余额不足，本次需 %1$s 元",
   "message.business.order.machine_full": "打单机订单槽已满",

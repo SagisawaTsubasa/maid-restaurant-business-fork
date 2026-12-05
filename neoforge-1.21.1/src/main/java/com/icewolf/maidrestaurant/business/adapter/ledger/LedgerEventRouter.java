@@ -435,6 +435,7 @@ public final class LedgerEventRouter {
         reportSelfCheck("校对器", LedgerReconciler::selfCheck);
         reportSelfCheck("补货卡接线", LedgerEventRouter::restockMixinEvidence);
         reportSelfCheck("画区接线", LedgerEventRouter::zoneSelectionMixinEvidence);
+        reportSelfCheck("厨师完工让位接线", LedgerEventRouter::cookStepYieldMixinEvidence);
     }
 
     /**
@@ -498,6 +499,32 @@ public final class LedgerEventRouter {
             Class.forName("com.mastermarisa.maid_restaurant.item.ZoneSelectionHandler");
         } catch (Throwable t) {
             violations.add("ZoneSelectionHandler 强制类加载失败：" + t);
+        }
+        return violations;
+    }
+
+    /**
+     * 厨师完工让位接线 apply 证据线（055d 批 A——runServer 17/17 门首跑实证同型缺口：
+     * ChefCookStepYieldMixin 零 Mixing 痕迹〔16/17——宿主 MaidExecuteCookStepTask=女仆
+     * 做菜行为类，idle 服懒加载不类加载→mixin 不 apply，与 055 主册 R1 [1] P2
+     * RestockOrderProcessorMixin 前科同型〕；照 zoneSelectionMixinEvidence 一比一平行
+     * runner——一个 runner 两种职责 FAIL 归因不清=判断书否弃项保持）：ServerStarted 时机
+     * 强制类加载宿主类→mixin apply→「Mixing ChefCookStepYieldMixin into
+     * MaidExecuteCookStepTask」落日志=runServer 门对让位腿从真空变实证。目标类静态初始化=
+     * 私有常量 DEFAULT_INTERVAL 零副作用实证（0.5.5 树 MaidExecuteCookStepTask :27——
+     * 编译期常量无静态块无注册面，与 restockMixinEvidence 对 RestockOrderProcessor
+     * :29-36 / zoneSelectionMixinEvidence 对 ZoneSelectionHandler :20-26 同款论证同形；
+     * 非本仓 mixin 配置包内类引用——:466/:491 注释先例同口径）。加载失败=violation 走
+     * reportSelfCheck FAIL ERROR 行（错误必须响）。残余照旧（真机清单）：stop 被真做菜
+     * 收尾触达的行为面不在本证据线内；钉055-APPLY-EVIDENCE 锚零随动（T5 画区腿同先例——
+     * 本腿宣称面=类加载在位 R21①，apply 面由 runServer distinct Mixing 17/17 日志行承担）。
+     */
+    private static List<String> cookStepYieldMixinEvidence() {
+        List<String> violations = new ArrayList<>();
+        try {
+            Class.forName("com.mastermarisa.maid_restaurant.maid.behavior.chef.MaidExecuteCookStepTask");
+        } catch (Throwable t) {
+            violations.add("MaidExecuteCookStepTask 强制类加载失败：" + t);
         }
         return violations;
     }

@@ -33,10 +33,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * RestaurantKeySelector 换绑店 widget init :43-48/render :54-57/mouseClicked :63-66 现役，
  * 面板 176x190）。注入三面：
  * <ul>
- * <li><b>init TAIL</b>：加 STORAGE/PREP 两行 cuboid/pointset 按钮（照抄 ChefLicenseScreen
- *     init :67-88 IconButton 构造形态——ImageData 厨师执照 cuboid/pointset 纹理复用=通用
- *     图形非厨师执照专属资源）；行位 y=50/68（chef 行距形态，选择器占 topPos+15..29 下方
- *     零重叠）。</li>
+ * <li><b>init TAIL</b>：加单行 cuboid/pointset 按钮（照抄 ChefLicenseScreen init :67-88
+ *     IconButton 构造形态——ImageData 厨师执照 cuboid/pointset 纹理复用=通用图形非厨师
+ *     执照专属资源）；行位 y=50（chef 行距形态，选择器占 topPos+15..29 下方零重叠）。
+ *     055d 单区化：行标签弃前置 {@code slot.labelKey()}（「储存区/备餐区」文案根源）换
+ *     fork 自有键 {@code gui.mrb.zone.workspace}（zh_cn「工作区」/en_us "Workspace"，
+ *     fork lang 两文件补键）。</li>
  * <li><b>render TAIL</b>：槽标签+zone 摘要+按钮帧定位/渲染/tooltip 透传（照抄 ChefLicenseScreen
  *     render :91-141 形态裁形——ZoneStorage.get(stack,slot) stack 通用 :15-23 实证，
  *     ZoneSummary.shortSummary 原生）；leftPos/topPos/license @Shadow（宿主 init :42-43 赋值
@@ -48,8 +50,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * static 实证；SelectZoneMessage 已在前置 NetworkHandler.register 注册 playToServer :47——通道
  * 复用合法零注册工作=可行性 §3c），发后 onClose（ChefLicenseScreen.select :189-192 同形）。
  * 服务端 start 门=instanceof IZoneHolder+supportsZone（ZoneSelectionHandler.start :28）——
- * {@link WaiterLicenseItemZoneMixin} 注入后自动过门，本屏两行=supportsZone 对齐零死按钮
- * （可行性 §4b）。R2：服务端从主手取 stack——手持执照点按（与厨师执照原生一致，屏不复制
+ * {@link WaiterLicenseItemZoneMixin} 注入后自动过门，本屏单行=supportsZone 对齐零死按钮
+ * （可行性 §4b；055d 单区化后点行强制 PREP 语义不变）。R2：服务端从主手取 stack——手持执照点按（与厨师执照原生一致，屏不复制
  * 该提示=原生同缺省）。R5：zone 写回客户端组件同步滞后=前置原生同款瑕疵，对齐不修。
  * R7：本包=mixin 配置声明包整包禁区。
  */
@@ -66,12 +68,16 @@ public abstract class WaiterLicenseScreenZoneMixin extends Screen {
     @Final
     private ItemStack license;
 
+    /** 055d 单区化（用户拍板 2026-12-05）：侍者执照设计上只有一段=工作区——屏控件收敛
+     * 单行 PREP；数据面零改动（PREP 读写闭环原样，ZoneSelectionSlotForceMixin 侍者→PREP
+     * 强制不受影响=supportsZone 集合含 PREP 恒真；旧档 STORAGE 段行不再渲染=NBT 真态化
+     * 既有语义承接）。 */
     @Unique
-    private static final ZoneSlot[] MRB$SLOTS = {ZoneSlot.STORAGE, ZoneSlot.PREP};
+    private static final ZoneSlot[] MRB$SLOTS = {ZoneSlot.PREP};
 
-    /** 行 y（chef 屏 ROWS 形态裁两行；面板 190 高，选择器下方零重叠）。 */
+    /** 行 y（chef 屏 ROWS 形态裁单行；面板 190 高，选择器下方零重叠）。 */
     @Unique
-    private static final int[] MRB$ROW_Y = {50, 68};
+    private static final int[] MRB$ROW_Y = {50};
 
     @Unique
     private static final ImageData MRB$CUBOID_ICON =
@@ -117,7 +123,7 @@ public abstract class WaiterLicenseScreenZoneMixin extends Screen {
         ItemStack license = this.mrb$displayLicense();
         for (int i = 0; i < MRB$SLOTS.length; i++) {
             int y = this.topPos + MRB$ROW_Y[i];
-            Component label = Component.translatable(MRB$SLOTS[i].labelKey());
+            Component label = Component.translatable("gui.mrb.zone.workspace");
             int labelX = this.leftPos + 41 - this.font.width(label) / 2;
             int labelY = y + 8 - 9 / 2;
             graphics.drawString(this.font, label, labelX, labelY, -1, false);

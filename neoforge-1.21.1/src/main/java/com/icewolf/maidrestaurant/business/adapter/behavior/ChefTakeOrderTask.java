@@ -64,7 +64,9 @@ import org.slf4j.LoggerFactory;
  * MachineDiscovery={@link OtcFaces#nearestPairedMachine}（未配对店=纯前置店零动作，
  * 全桥总开关语义）；操作台发现=prepZone 内扫 TakeoutBoxBlockEntity 且纸专槽 0 空位
  * （shortcut: 仅发现 zone 内操作台，zone 外台不发现——施工定⑪ counter→machine→core
- * 定位链直迁未落，<何时升级>=施工定⑪ 落地批）。失败可见=节流 WARN（持纸无台/有单无台/
+ * 定位链直迁未落，<何时升级>=施工定⑪ 落地批）。失败可见=节流 WARN（持纸无台/有单无台
+ * 〔055d P3 分句：zone=null=「执照工作区未画——无区不干活」B 类拍板 gate 口径
+ * no-work-zone 键，有区无空位=「有单可接但 zone 内无空位操作台」counter-missing 键保持〕/
  * 槽 0 被占/背包放不下），禁静默回落。</p>
  *
  * <p>055批B B-1 夹→台搬运腿回植（蓝本=0.3.12.3 tag {@code v2/V2FetchOrderBehavior}
@@ -361,7 +363,18 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
         }
         BlockPos counterPos = findCounter(level, maid);
         if (counterPos == null) {
-            warnThrottled(level, maid, "counter-missing", "有单可接但 zone 内无空位操作台");
+            if (zone == null) {
+                // 055d P3 分句（R26 两死法逐腿对称收口）：counter-missing 原「有单可接但
+                // zone 内无空位操作台」混 zone=null/真无空位两死法——zone=null=执照工作区
+                // 未画（B 类拍板 gate，文案口径与 R3-fix 观测臂 OtcFaces.chefWorkZone 一致；
+                // 判 null 复用本方法 :331 既有 chefWorkZone 局部变量=零新增调用，单源内含
+                // 节流观测不双响）；有区无空位=原文案保持。节流键族形态不变（F-8302
+                // causeKey 稳定字面+detail 动点）。
+                warnThrottled(level, maid, "no-work-zone",
+                        "执照工作区未画——无区不干活（B 类拍板 gate 前置常态观测，手持执照开屏画区一次全店生效）");
+            } else {
+                warnThrottled(level, maid, "counter-missing", "有单可接但 zone 内无空位操作台");
+            }
             return null;
         }
         return bestClip != null ? new Pick(null, -1, counterPos, bestClip)

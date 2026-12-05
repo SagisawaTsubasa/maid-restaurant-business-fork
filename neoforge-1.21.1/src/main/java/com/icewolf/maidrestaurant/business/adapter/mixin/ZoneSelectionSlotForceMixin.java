@@ -32,9 +32,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *     :42 三行硬编码实证），用户点哪行都强制落 WORK=画一次全店生效；PREP/STORAGE 物品段
  *     保持空（快照腿=CHEF_INFO 三段同区运行时引用，物品 NBT 不镜像）。</li>
  * <li><b>侍者执照→PREP</b>：fork 注入 zoneSlots={STORAGE,PREP} 无 WORK 段
- *     （{@link WaiterLicenseItemZoneMixin} MRB$ZONE_SLOTS 实证）——fork 侍者屏两行
- *     （WaiterLicenseScreenZoneMixin MRB$SLOTS）supportsZone 恒真，点哪行强制 PREP=
- *     与读侧 OtcFaces.waiterWorkZone 单源写读闭环。</li>
+ *     （{@link WaiterLicenseItemZoneMixin} MRB$ZONE_SLOTS 实证）——fork 侍者屏单行
+ *     （WaiterLicenseScreenZoneMixin MRB$SLOTS={PREP}，055d 单区化）supportsZone 恒真，
+ *     点行强制 PREP=与读侧 OtcFaces.waiterWorkZone 单源写读闭环。</li>
  * <li><b>非执照类原参直通</b>：补货卡 AREA 段（0.5.5 RestockOrderItem :43 ZONE_SLOTS=
  *     Set.of(AREA) 实证——立项草稿「补货卡非 IZoneHolder 天然排除」误断已纠，显式执照类
  *     判定必须）等其余 IZoneHolder 语义零触碰。</li>
@@ -43,7 +43,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * （作弊面）=闸原样拒——强制不放大权限面。判据=显式执照类 instanceof 双保险（IZoneHolder
  * 泛判会误伤补货卡）。@ModifyArg=本仓首例（计划书 C-1 定稿形态用户拍板——首实例 @Redirect
  * 提案按定稿否弃）；宿主方法 static→handler static（mixin 纪律）。落盘件=常驻件
- * （mixins.json mixins 节+钉P8f2 精确集 14→16 同批）。R7：本包=mixin 配置声明包整包禁区。
+ * （mixins.json mixins 节 14→16 同批；钉P8f2 计件精确集已于 055d 退役=runServer distinct
+ * Mixing 门承担）。R7：本包=mixin 配置声明包整包禁区。
  *
  * <p>R1-fix T3 第二注入器（v5-inject-055c 首审 [7]——C-1 写侧单点强制后 NBT 旧段残影
  * 清除）：宿主 finish 只写 select.target 一段不清理其它段既有 NBT，两执照屏按
@@ -54,7 +55,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 仅强制段行显示区：厨师=WORK 行/侍者=PREP 行）。语义保持：补货卡 AREA 画区零触碰
  * （forced==null 早退=原参直通）；取消画区（cancel 路径不经 finish）旧区原样保留；清除只
  * 发生在「确认落区」用户可观察动作点后。强制段判据抽 {@code mrb$forcedSlot} @Unique 单源
- * 两注入器共用（R18——防第二消费者复制 instanceof 表达式）。mixins.json/钉P8f2 计件零
+ * 两注入器共用（R18——防第二消费者复制 instanceof 表达式）。mixins.json 计件零
  * 变化（同宿主类第二注入器）。画区→段落落卡的端到端行为=runServer apply 日志+真机首画区
  * 验证残余（R21②——mixin 参数改写发生在生产类变换期，selfCheck/runServer 冒烟均不画区，
  * 静态面不可达；055c 台账 [4] 行登记）。</p>

@@ -2,6 +2,7 @@
   "gui.maid_restaurant_business.collect_bar": "Collect: %s",
   "subtitle.maid_restaurant_business.closing_bell": "Closing bell",
   "gui.maid_restaurant_business.collect_bar_loading": "Collect: ...",
+  "gui.mrb.zone.workspace": "Workspace",
   "message.business.order.placed": "Order placed for %1$s coins, please wait",
   "message.business.order.not_enough_money": "Not enough coins, this order costs %1$s",
   "message.business.order.machine_full": "The order machine has no free order slots",
