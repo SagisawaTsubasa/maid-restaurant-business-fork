@@ -268,9 +268,22 @@ public final class OtcPairing {
         }
     }
 
-    /** owner 判据单源（R18）：两侧名字串直比；核心侧 null/空串（无 owner/解析失败）一律 false。 */
-    static boolean ownerMatches(@Nullable String coreOwnerName, @Nullable String machineOwnerName) {
+    /** owner 判据单源（R18）：两侧名字串直比；核心侧 null/空串（无 owner/解析失败）一律 false。
+     * T2/F-9353 放宽 public：C2S 归属闸（排班表绑机/写闸）与本类配对职共用单源（禁复制表达式）。 */
+    public static boolean ownerMatches(@Nullable String coreOwnerName, @Nullable String machineOwnerName) {
         return coreOwnerName != null && !coreOwnerName.isEmpty() && coreOwnerName.equals(machineOwnerName);
+    }
+
+    /**
+     * 店键 uuid 判据单源（T2/F-9351——「是否同一家店」各消费者内联表达式收敛）：按 uuid 身份判，
+     * 不含 name——店改名后核心存量 key 与执照/铃单新 key 名异键同（RestaurantKey 是 record，
+     * equals 含 uuid+name=前置 RestaurantKey.java:15，改名漂移面消解）；任一侧 null/空店一律
+     * false（空店=前置 EMPTY 哨兵 uuid NONE，coreKey 判空与 isEmpty 写法同 OtcFaces:330 口径）。
+     */
+    public static boolean restaurantKeyMatches(@Nullable RestaurantKey coreKey, @Nullable RestaurantKey otherKey) {
+        return coreKey != null && !coreKey.isEmpty()
+                && otherKey != null && !otherKey.isEmpty()
+                && coreKey.uuid().equals(otherKey.uuid());
     }
 
     /** 拒绝原因文案单源（WP9 四分支：店空/owner uuid 缺/名解析失败/直比不等）。 */

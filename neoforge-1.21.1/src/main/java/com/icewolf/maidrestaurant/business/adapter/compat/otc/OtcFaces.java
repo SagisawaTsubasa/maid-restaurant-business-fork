@@ -16,7 +16,6 @@ import com.mastermarisa.maid_restaurant.maid.WaiterScheduler;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.NonNullList;
@@ -327,7 +326,8 @@ public final class OtcFaces {
                 continue;
             }
             RestaurantKey coreKey = core.getRestaurant();
-            if (coreKey == null || coreKey.isEmpty() || !coreKey.uuid().equals(boundKey.uuid())) {
+            // F-9351：店键 uuid 判据单源（原内联 null/isEmpty/uuid 三段式收编 OtcPairing.restaurantKeyMatches）
+            if (!OtcPairing.restaurantKeyMatches(coreKey, boundKey)) {
                 continue; // 非本店（多店相邻防串店判据——F-9221 绑店链语义）
             }
             return machine;
@@ -485,12 +485,12 @@ public final class OtcFaces {
                 || !OtcPairing.isLockedPairing(core, machine.getBlockPos())) {
             return null;
         }
-        UUID shopUuid = core.getRestaurant().uuid();
         BlockPos center = machine.getBlockPos();
         AABB box = new AABB(center).inflate(WAITER_ZONE_RADIUS, WAITER_ZONE_VERTICAL, WAITER_ZONE_RADIUS);
         for (EntityMaid maid : level.getEntitiesOfClass(EntityMaid.class, box, m -> m.isAlive())) {
             RestaurantKey boundKey = WaiterScheduler.getRestaurantKey(maid);
-            if (boundKey == null || !boundKey.uuid().equals(shopUuid)) {
+            // F-9351：店键 uuid 判据单源（原内联 null 判+uuid 直比收编——店改名漂移面消解）
+            if (!OtcPairing.restaurantKeyMatches(core.getRestaurant(), boundKey)) {
                 continue;
             }
             return maid;

@@ -1,6 +1,7 @@
 package com.icewolf.maidrestaurant.business.adapter.block;
 
 import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcPairing;
 import com.icewolf.maidrestaurant.business.adapter.menu.ScheduleBoardMenu;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModBlockEntities;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModMenuTypes;
@@ -166,8 +167,11 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
      * 候选机距本方 ≤SCAN_RANGE_H → 一切可能占用它的排班表距本方 ≤2×SCAN_RANGE_H——
      * chunk 列全高覆盖+按距过滤，收集面完备。唯一调用点=ScheduleBoardBlock 服务端右键臂
      * （useItemOn/useWithoutItem 双口同源），非 ServerLevel 不可达=return false（不另设日志）。
+     * T2/F-9353 候选归属闸（三知情默认 2026-12-06）：机无主放行（收款栏「无主首收领店」同
+     * 口径）、机主=玩家名（ownerMatches 单源 R18）、owner 读到 null 拒绝；不做距离闸、不追溯
+     * 清理修前已被他人板绑走的存量绑定。
      */
-    public boolean tryBindNearestMachine(Level level) {
+    public boolean tryBindNearestMachine(Level level, Player player) {
         if (this.hasBoundMachine) return true;
         if (!(level instanceof ServerLevel serverLevel)) {
             return false;
@@ -184,7 +188,16 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
                 LevelChunk chunk = serverLevel.getChunkSource().getChunkNow(cx, cz);
                 if (chunk == null) continue; // 未加载，跳过（与旧扫描在未加载区取不到 BE 一致）
                 for (BlockEntity be : chunk.getBlockEntities().values()) {
-                    if (be instanceof cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity) { // F-471：instanceof 稳定契约
+                    if (be instanceof cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity machine) { // F-471：instanceof 稳定契约
+                        // T2/F-9353 归属闸：机无主放行/机主=玩家（ownerMatches 单源 R18）/owner
+                        // 读到 null=读取失败拒绝（CollectNetwork 三态同口径）——越权机不入候选
+                        String machineOwnerName = machine.snapshotStats().owner();
+                        if (machineOwnerName == null
+                                || (!machineOwnerName.isEmpty()
+                                    && !OtcPairing.ownerMatches(machineOwnerName,
+                                            player.getGameProfile().getName()))) {
+                            continue;
+                        }
                         BlockPos p = be.getBlockPos();
                         if (Math.abs(p.getX() - this.worldPosition.getX()) > SCAN_RANGE_H
                                 || Math.abs(p.getZ() - this.worldPosition.getZ()) > SCAN_RANGE_H

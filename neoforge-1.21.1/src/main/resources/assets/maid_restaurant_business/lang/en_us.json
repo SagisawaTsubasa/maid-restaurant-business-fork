@@ -28,7 +28,7 @@
   "message.business.jiuhu.max_level": "Sake Fox Station is already at max level (level %1$s)",
   "message.business.jiuhu.upgraded": "Sake Fox Station upgraded! Now level %1$s",
   "message.business.board.bound": "Schedule board auto-bound the nearest order machine",
-  "message.business.board.bind_fail": "Bind failed: no unbound order machine within scan range (horizontal %1$s blocks / vertical %2$s blocks), or nearby machines are already bound by another board (one machine binds one board)",
+  "message.business.board.bind_fail": "Bind failed: no unbound order machine within scan range (horizontal %1$s blocks / vertical %2$s blocks), or nearby machines are already bound by another board or not owned by you (one machine binds one board)",
   "message.business.pairing.paired": "[Maid Restaurant] Order machine paired with the restaurant core (side by side), maid business mode enabled",
   "message.business.pairing.unpaired": "[Maid Restaurant] Order machine pairing released (machine lost/moved/ownership changed), maid business mode disabled",
   "message.business.pairing.reassigned": "[Maid Restaurant] Order machine pairing self-healed: %1$s → %2$s",

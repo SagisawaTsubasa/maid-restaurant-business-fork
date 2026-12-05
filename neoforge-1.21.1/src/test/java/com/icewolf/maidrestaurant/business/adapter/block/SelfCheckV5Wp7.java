@@ -202,7 +202,7 @@ public final class SelfCheckV5Wp7 {
                         && count(translator, "public static boolean isOtcOrderPaper(") == 1
                         && count(clipBlock, "OrderTranslator.isOtcOrderPaper(stack)") == 1);
         check("钉BEH-BIND 排班表绑机链失守（tryBindNearestMachine 调用行/OTC 打单机 instanceof 行/绑定成功 lang 键行（T8 换锚）/绑机写行各恰 1）",
-                count(boardBlock, "board.tryBindNearestMachine(level)") == 1
+                count(boardBlock, "board.tryBindNearestMachine(level, player)") == 1
                         && count(boardBE, "be instanceof cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity") == 1
                         && count(boardBlock, "message.business.board.bound") == 1
                         && count(boardBE, "this.boundMachinePos = machinePos;") == 1);

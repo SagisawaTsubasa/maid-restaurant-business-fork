@@ -144,7 +144,7 @@ public class ScheduleBoardBlock extends BaseEntityBlock {
         ScheduleBoardBlockEntity board = (ScheduleBoardBlockEntity)be;
         // 尝试自动绑定最近的打单机
         if (!board.hasBoundMachine()) {
-            if (board.tryBindNearestMachine(level)) {
+            if (board.tryBindNearestMachine(level, player)) {
                 player.sendSystemMessage(Component.translatable("message.business.board.bound")
                         .withStyle(ChatFormatting.GREEN));
             } else {

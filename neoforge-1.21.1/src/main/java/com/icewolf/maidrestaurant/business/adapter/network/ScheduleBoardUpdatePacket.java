@@ -2,12 +2,15 @@ package com.icewolf.maidrestaurant.business.adapter.network;
 
 import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
 import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntity;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcPairing;
 import com.icewolf.maidrestaurant.business.adapter.menu.ScheduleBoardMenu;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModAttachments;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.icewolf.maidrestaurant.business.domain.ShopRules;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
@@ -23,10 +26,11 @@ import org.slf4j.LoggerFactory;
  * TYPE_MIN_PLATES=7 在役（阈值行已恢复——上句裁除口径为沿革记录））。注册=ScheduleBoardNetwork
  * （playToServer，主线程 enqueueWork 防御深度同 CollectNetwork 口径）。
  *
- * <p>T1a/F-9197 C2S 鉴权腿（0.3.0 原件无网络威胁模型，V5 补齐）：handle 三闸=①菜单闸
+ * <p>T1a/F-9197 C2S 鉴权腿（0.3.0 原件无网络威胁模型，V5 补齐）：handle 四闸=①菜单闸
  * （containerMenu instanceof ScheduleBoardMenu+菜单 pos 与包 pos 绑定——CollectNetwork
  * 菜单闸同族，GUI 隐藏≠入口不存在）→②isLoaded 纯查询闸（F-7977 家族——禁主线程同步
- * 载区块 DoS）→③BE 判型。恶意包/越权写/DoS 动态面实测归 WP8 真机清单。</p>
+ * 载区块 DoS）→③BE 判型→④归属闸（T2/F-9353——归属闸在位：板已绑机则绑定机 owner 判
+ * 越权，归属不可判定拒写+节流 WARN）。DoS 动态面实测归 WP8 真机清单。</p>
  */
 public class ScheduleBoardUpdatePacket implements CustomPacketPayload {
 
@@ -113,6 +117,47 @@ public class ScheduleBoardUpdatePacket implements CustomPacketPayload {
             BlockEntity be = player.level().getBlockEntity(this.pos);
             if (!(be instanceof ScheduleBoardBlockEntity board)) {
                 return;
+            }
+            // T2/F-9353 闸④归属闸（板归属权威=绑定机 owner；三知情默认 2026-12-06：无主机放行
+            // =收款栏「无主首收领店」同口径/不做距离闸/不追溯清理存量抢绑）：板已绑机则机主=玩家
+            // 名才放行（OtcPairing.ownerMatches 单源 R18）；机未载/缺位/owner 读到 null=归属不可
+            // 判定拒写+节流 WARN（禁静默回落）。无绑机板不设闸（0.3.x 无归属面，bind 同口径）。
+            if (board.hasBoundMachine() && board.getBoundMachinePos() != null) {
+                BlockPos machinePos = board.getBoundMachinePos();
+                String denyReason;
+                if (!player.level().isLoaded(machinePos)) {
+                    denyReason = "machine-unloaded";
+                } else if (!(player.level().getBlockEntity(machinePos)
+                        instanceof OrderMachineBlockEntity boundMachine)) {
+                    denyReason = "machine-missing";
+                } else {
+                    String machineOwnerName = boundMachine.snapshotStats().owner();
+                    if (machineOwnerName == null) {
+                        denyReason = "owner-null";
+                    } else if (!machineOwnerName.isEmpty()
+                            && !OtcPairing.ownerMatches(machineOwnerName,
+                                    player.getGameProfile().getName())) {
+                        denyReason = "not-owner";
+                    } else {
+                        denyReason = null;
+                    }
+                }
+                if (denyReason != null) {
+                    String denyKey = player.level().dimension().location()
+                            + "|schedule-board-packet|" + this.pos.asLong() + "|ownership|" + denyReason;
+                    if (RuntimeState.get().shouldLog(denyKey,
+                            player.level().getGameTime(), 1200L)) {
+                        LOGGER.warn("[mrb] 排班表更新包拒绝（归属闸）：board={} machine={} reason={} player={}",
+                                this.pos.toShortString(), machinePos.toShortString(),
+                                denyReason, player.getGameProfile().getName());
+                    }
+                    if ("not-owner".equals(denyReason)) {
+                        // 越权写=玩家可见提示（复用既有键 message.business.collect.not_owner，不新增键）
+                        player.displayClientMessage(Component.translatable(
+                                "message.business.collect.not_owner").withStyle(ChatFormatting.RED), false);
+                    }
+                    return;
+                }
             }
             switch (this.type) {
                 case TYPE_AUTO_ENABLED -> board.setAutoEnabled(this.boolValue);

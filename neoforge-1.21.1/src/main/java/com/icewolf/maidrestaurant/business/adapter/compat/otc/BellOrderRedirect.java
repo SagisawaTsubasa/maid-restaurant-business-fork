@@ -376,14 +376,17 @@ public final class BellOrderRedirect {
             // core 在位且店键匹配=该店确有在册机器位；窗口三配对翻新/机 BE 异常面落
             // BLOCKED 不免单。此计票行禁挪到 matches 判定后——钉P6n 序锚守面）
             RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machinePos);
-            if (core != null && restaurant.equals(core.getRestaurant())) {
+            // F-9351：店键 uuid 判据单源（原 record equals 含 name——店改名后核心存量旧名键与
+            // 执照新名键名异键同=计票漏面消解；uuid 身份判不受改名漂移）
+            if (core != null && OtcPairing.restaurantKeyMatches(core.getRestaurant(), restaurant)) {
                 candidates++;
             }
             if (!(level.getBlockEntity(machinePos) instanceof OrderMachineBlockEntity machine)
                     || !OtcPairing.isLockedPairing(core, machinePos)) {
                 continue; // matches 臂=T-A/F-8314 锁定判据（重锁后旧翼残留条目不再 match——双机 BLOCKED 消解）
             }
-            if (!restaurant.equals(core.getRestaurant())) {
+            // F-9351：店键 uuid 判据单源（同上——record equals 改名漂移面消解，铃单付费改道恢复）
+            if (!OtcPairing.restaurantKeyMatches(core.getRestaurant(), restaurant)) {
                 continue;
             }
             match = machine;

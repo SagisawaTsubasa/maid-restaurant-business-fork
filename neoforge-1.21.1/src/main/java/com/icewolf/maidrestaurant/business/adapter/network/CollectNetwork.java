@@ -81,16 +81,17 @@ public final class CollectNetwork {
             if (ownerName.isEmpty() && !collect) {
                 // 查询臂（开屏自动 query——OrderMachineScreenMixin init 无条件发）对无主机只回
                 // owner=false 不写 owner：认领只放 collect 分支（首「收」领店）——查询副作用
-                // 领店=任意路过玩家开一次 GUI 即占店面领走全部收益
-                respond(player, ledger.availableEarnings(), false, "", 0L);
+                // 领店=任意路过玩家开一次 GUI 即占店面领走全部收益。F-9355：available 传 0
+                // ——无主臂不回真实余额（数据不发=最小修，S2C 四元组格式/WireVersion 不动）
+                respond(player, 0L, false, "", 0L);
                 return;
             }
             if (ownerName.isEmpty()) {
                 machine.setOwnerIfEmpty(player); // 无主：首收领店（内部自带 setChanged——OTC :949 实证）
                 ownerName = player.getGameProfile().getName();
             } else if (!ownerName.equals(player.getGameProfile().getName())) {
-                // 非店主拒（I1/F-8236：键+参数线）
-                respond(player, ledger.availableEarnings(), false,
+                // 非店主拒（I1/F-8236：键+参数线）。F-9355：available 传 0——非店主臂不回真实余额
+                respond(player, 0L, false,
                         "message.business.collect.not_owner", 0L);
                 return;
             }
