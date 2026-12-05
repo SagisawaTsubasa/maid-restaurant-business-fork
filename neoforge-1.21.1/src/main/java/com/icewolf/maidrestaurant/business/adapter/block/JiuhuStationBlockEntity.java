@@ -535,6 +535,13 @@ public class JiuhuStationBlockEntity extends BlockEntity implements Container {
         }
         for (int i = 0; i < itemsList.size() && i < SLOT_COUNT; i++) {
             CompoundTag itemTag = itemsList.getCompound(i);
+            // F-9354：条目级 Slot 精确判型——非数值型错型 getByte 恒返 0=槽 0 翻转覆盖面（袋面
+            // 错位丢失可见），错型条目跳过+WARN；数值型错型（int 等）经 getByte 数值族通道正确
+            // 往返，不告警（订正口径）。load 路径无 gameTime 上下文不节流（既有知情取舍先例）。
+            if (!itemTag.contains("Slot", Tag.TAG_ANY_NUMERIC)) {
+                LOGGER.warn("酒狐速递站: Items 条目 {} Slot 键错型（需数值型），该条目按缺失处理", i);
+                continue;
+            }
             int slot = itemTag.getByte("Slot");
             if (slot >= 0 && slot < SLOT_COUNT) {
                 items[slot] = ItemStack.parseOptional(provider, itemTag);
@@ -587,7 +594,9 @@ public class JiuhuStationBlockEntity extends BlockEntity implements Container {
             ListTag ownerList = tag.getList(TAG_OWNER_UUIDS, Tag.TAG_COMPOUND);
             for (int i = 0; i < ownerList.size(); i++) {
                 CompoundTag ot = ownerList.getCompound(i);
-                int s = ot.getByte("Slot");
+                // F-9354：条目级 Slot 精确判型——非数值型错型 getByte 恒返 0=槽 0 翻转面，置 -1
+                // 落下方既有错型/越界 WARN 臂（归属按缺失处理）；数值型错型正确往返不告警
+                int s = ot.contains("Slot", Tag.TAG_ANY_NUMERIC) ? ot.getByte("Slot") : -1;
                 // F-8288：hasUUID 安全形（原 contains+getUUID——错型条目抛 IAE→loadStatic catch(Throwable)
                 // →BE 丢弃站体瘫痪）。F-8293：错型条目不再静默跳过——ownerUuids=结算消费面
                 //（completeDelivery 读取，owner==null→袋退回臂），归属丢失必须可见。
@@ -596,21 +605,27 @@ public class JiuhuStationBlockEntity extends BlockEntity implements Container {
                 if (s >= 0 && s < SLOT_COUNT && ot.hasUUID("UUID")) {
                     ownerBySlot.put((int) s, ot.getUUID("UUID"));
                 } else {
-                    LOGGER.warn("酒狐速递站: OwnerUUIDs 条目 {} 错型（Slot={} 越界或 UUID 键错型），该槽归属按缺失处理（结算走袋退回臂）", i, s);
+                    LOGGER.warn("酒狐速递站: OwnerUUIDs 条目 {} 错型（Slot={} 越界/错型或 UUID 键错型），该槽归属按缺失处理（结算走袋退回臂）", i, s);
                 }
             }
         } else if (tag.contains(TAG_OWNER_UUIDS)) {
             LOGGER.warn("酒狐速递站: OwnerUUIDs 字段错型（非列表），归属按缺失处理");
         }
-        if (tag.contains(TAG_MAID_UUIDS)) {
+        // F-9354：外层 TAG_LIST 精确判型（照 Items/MachinePositions/OwnerUUIDs 三兄弟键同形——
+        // 0.3.x 抽回件判型族补全），错型 WARN 女仆归属按缺失处理
+        if (tag.contains(TAG_MAID_UUIDS, Tag.TAG_LIST)) {
             ListTag maidList = tag.getList(TAG_MAID_UUIDS, Tag.TAG_COMPOUND);
             for (int i = 0; i < maidList.size(); i++) {
                 CompoundTag mt = maidList.getCompound(i);
-                int s = mt.getByte("Slot");
+                // F-9354：条目级 Slot 精确判型——非数值型错型置 -1 落既有静默跳过臂（本臂条目级
+                // 契约=无告警静默跳过，F-277 无女仆归属合法；数值型错型正确往返不告警）
+                int s = mt.contains("Slot", Tag.TAG_ANY_NUMERIC) ? mt.getByte("Slot") : -1;
                 if (s >= 0 && s < SLOT_COUNT && mt.hasUUID("MaidUUID")) {
                     maidBySlot.put((int) s, mt.getUUID("MaidUUID"));
                 }
             }
+        } else if (tag.contains(TAG_MAID_UUIDS)) {
+            LOGGER.warn("酒狐速递站: MaidUUIDs 字段错型（非列表），女仆归属按缺失处理");
         }
         for (int s = 0; s < SLOT_COUNT; s++) {
             machinePositions[s] = machineBySlot.get(s);

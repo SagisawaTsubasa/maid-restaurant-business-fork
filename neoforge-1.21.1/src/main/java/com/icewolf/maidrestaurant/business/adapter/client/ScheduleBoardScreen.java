@@ -1,5 +1,6 @@
 package com.icewolf.maidrestaurant.business.adapter.client;
 
+import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntity;
 import com.icewolf.maidrestaurant.business.adapter.menu.ScheduleBoardMenu;
 import com.icewolf.maidrestaurant.business.adapter.network.ScheduleBoardUpdatePacket;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -18,14 +19,33 @@ import net.minecraft.world.entity.player.Inventory;
  * 0.3.0 裁形=洗碗阈值区（minPlates 三件：阈值行+加减钮+区域绘制）随两阈值载体裁除
  * （V5 裁定 2026-11-10 R3#10 载体=打单机附件——GUI 呈现归编辑视图批），其余布局/文案
  * 逐行原样。现状订正（判断书-R1 T8/[7]——F-9262/D-2 复活）：阈值行已回 GUI（案 B=值
- * 读写打单机附件 ShopRules，加减钮随行——裁除句为沿革记录）。文案=0.3.0 硬编码中文字面
- * 原样（0.3.0 本面零 lang 键——申报）。
+ * 读写打单机附件 ShopRules，加减钮随行——裁除句为沿革记录）。文案=lang 化（T1/F-9336——
+ * 0.3.0 硬编码中文字面退役，gui.maid_restaurant_business.schedule_board.* 键面，zh 逐字
+ * 沿用原字面/en 同步；时段映射收 BE scheduleNameKey 单源，纯符号字面〔加减钮/数值显示〕
+ * 不 lang 化）。
  */
 public class ScheduleBoardScreen extends AbstractContainerScreen<ScheduleBoardMenu> {
     private static final int GUI_WIDTH = 220;
     private static final int GUI_HEIGHT = 210;
     private static final ResourceLocation BG_TEXTURE = ResourceLocation.fromNamespaceAndPath(
             "maid_restaurant_business", "textures/gui/schedule_board_bg.png");
+
+    // ===== F-9336 GUI 文案翻译键（zh/en 双文件对称；标题/时段四态键单源在 BE）=====
+    private static final String KEY_SECTION_MASTER = "gui.maid_restaurant_business.schedule_board.section.master";
+    private static final String KEY_SECTION_FUNCTIONS = "gui.maid_restaurant_business.schedule_board.section.functions";
+    private static final String KEY_SCHEDULE_LABEL = "gui.maid_restaurant_business.schedule_board.schedule.label";
+    private static final String KEY_TOGGLE_MASTER = "gui.maid_restaurant_business.schedule_board.toggle.master";
+    private static final String KEY_TOGGLE_ACCEPT = "gui.maid_restaurant_business.schedule_board.toggle.accept";
+    private static final String KEY_TOGGLE_DELIVERY = "gui.maid_restaurant_business.schedule_board.toggle.delivery";
+    private static final String KEY_TOGGLE_PACKAGING = "gui.maid_restaurant_business.schedule_board.toggle.packaging";
+    private static final String KEY_TOGGLE_COOKING = "gui.maid_restaurant_business.schedule_board.toggle.cooking";
+    private static final String KEY_TOGGLE_PRE_COOKING = "gui.maid_restaurant_business.schedule_board.toggle.pre_cooking";
+    private static final String KEY_TOGGLE_COLLECT = "gui.maid_restaurant_business.schedule_board.toggle.collect";
+    private static final String KEY_TOGGLE_WASH = "gui.maid_restaurant_business.schedule_board.toggle.wash";
+    private static final String KEY_TOGGLE_BELL = "gui.maid_restaurant_business.schedule_board.toggle.bell";
+    private static final String KEY_STATE_ON = "gui.maid_restaurant_business.schedule_board.state.on";
+    private static final String KEY_STATE_OFF = "gui.maid_restaurant_business.schedule_board.state.off";
+    private static final String KEY_WASH_FLOOR = "gui.maid_restaurant_business.schedule_board.wash.floor";
 
     private static void send(ScheduleBoardMenu menu, int type, boolean value) {
         net.neoforged.neoforge.network.PacketDistributor.sendToServer(
@@ -43,6 +63,16 @@ public class ScheduleBoardScreen extends AbstractContainerScreen<ScheduleBoardMe
         this.imageHeight = GUI_HEIGHT;
     }
 
+    /** 开/关状态文案（§a/§c 色码随 lang 值承载）。 */
+    private Component onOff(boolean on) {
+        return Component.translatable(on ? KEY_STATE_ON : KEY_STATE_OFF);
+    }
+
+    /** 时段四态文案（BE 档位→翻译键单源）。 */
+    private Component scheduleName(int schedule) {
+        return Component.translatable(ScheduleBoardBlockEntity.scheduleNameKey(schedule));
+    }
+
     @Override
     protected void init() {
         super.init();
@@ -56,63 +86,63 @@ public class ScheduleBoardScreen extends AbstractContainerScreen<ScheduleBoardMe
 
         // ========== 总控设置区域 ==========
         // 营业时间按钮（点击循环切换白天/黑天/全天/歇业）——0.3.0 原样
-        addRenderableWidget(Button.builder(Component.literal("§e营业时间: " + menu.getScheduleName()), btn -> {
+        addRenderableWidget(Button.builder(Component.translatable(KEY_SCHEDULE_LABEL, scheduleName(menu.getWorkSchedule())), btn -> {
             int newVal = (menu.getWorkSchedule() + 1) % 4;
             send(menu, ScheduleBoardUpdatePacket.TYPE_WORK_SCHEDULE, newVal);
-            btn.setMessage(Component.literal("§e营业时间: " + getScheduleName(newVal)));
+            btn.setMessage(Component.translatable(KEY_SCHEDULE_LABEL, scheduleName(newVal)));
         }).bounds(centerX, y + 28, 150, btnHeight).build());
 
         // 总自动化开关——0.3.0 原样
-        addRenderableWidget(Button.builder(Component.literal(getToggleText(menu.isAutoEnabled())), btn -> {
+        addRenderableWidget(Button.builder(Component.translatable(KEY_TOGGLE_MASTER, onOff(menu.isAutoEnabled())), btn -> {
             boolean newVal = !menu.isAutoEnabled();
             send(menu, ScheduleBoardUpdatePacket.TYPE_AUTO_ENABLED, newVal);
-            btn.setMessage(Component.literal(getToggleText(newVal)));
+            btn.setMessage(Component.translatable(KEY_TOGGLE_MASTER, onOff(newVal)));
         }).bounds(centerX, y + 28 + rowGap, 150, btnHeight).build());
 
         // 自动接单开关（默认关闭）——0.3.0 原样
-        addRenderableWidget(Button.builder(Component.literal("§b自动接单: " + getOnOff(menu.isAutoAccept())), btn -> {
+        addRenderableWidget(Button.builder(Component.translatable(KEY_TOGGLE_ACCEPT, onOff(menu.isAutoAccept())), btn -> {
             boolean newVal = !menu.isAutoAccept();
             send(menu, ScheduleBoardUpdatePacket.TYPE_AUTO_ACCEPT, newVal);
-            btn.setMessage(Component.literal("§b自动接单: " + getOnOff(newVal)));
+            btn.setMessage(Component.translatable(KEY_TOGGLE_ACCEPT, onOff(newVal)));
         }).bounds(centerX, y + 28 + rowGap * 2, 150, btnHeight).build());
 
         // ========== 功能开关区域 ==========
         int funcStartY = y + 28 + rowGap * 3 + 8;
 
-        addRenderableWidget(Button.builder(Component.literal("配送: " + getOnOff(menu.isAutoDelivery())), btn -> {
+        addRenderableWidget(Button.builder(Component.translatable(KEY_TOGGLE_DELIVERY, onOff(menu.isAutoDelivery())), btn -> {
             boolean newVal = !menu.isAutoDelivery();
             send(menu, ScheduleBoardUpdatePacket.TYPE_AUTO_DELIVERY, newVal);
-            btn.setMessage(Component.literal("配送: " + getOnOff(newVal)));
+            btn.setMessage(Component.translatable(KEY_TOGGLE_DELIVERY, onOff(newVal)));
         }).bounds(leftX, funcStartY, 85, btnHeight).build());
 
-        addRenderableWidget(Button.builder(Component.literal("装盘: " + getOnOff(menu.isAutoPackaging())), btn -> {
+        addRenderableWidget(Button.builder(Component.translatable(KEY_TOGGLE_PACKAGING, onOff(menu.isAutoPackaging())), btn -> {
             boolean newVal = !menu.isAutoPackaging();
             send(menu, ScheduleBoardUpdatePacket.TYPE_AUTO_PACKAGING, newVal);
-            btn.setMessage(Component.literal("装盘: " + getOnOff(newVal)));
+            btn.setMessage(Component.translatable(KEY_TOGGLE_PACKAGING, onOff(newVal)));
         }).bounds(rightX, funcStartY, 85, btnHeight).build());
 
-        addRenderableWidget(Button.builder(Component.literal("烹饪: " + getOnOff(menu.isAutoCooking())), btn -> {
+        addRenderableWidget(Button.builder(Component.translatable(KEY_TOGGLE_COOKING, onOff(menu.isAutoCooking())), btn -> {
             boolean newVal = !menu.isAutoCooking();
             send(menu, ScheduleBoardUpdatePacket.TYPE_AUTO_COOKING, newVal);
-            btn.setMessage(Component.literal("烹饪: " + getOnOff(newVal)));
+            btn.setMessage(Component.translatable(KEY_TOGGLE_COOKING, onOff(newVal)));
         }).bounds(leftX, funcStartY + rowGap, 85, btnHeight).build());
 
-        addRenderableWidget(Button.builder(Component.literal("预烹饪: " + getOnOff(menu.isAutoPreCooking())), btn -> {
+        addRenderableWidget(Button.builder(Component.translatable(KEY_TOGGLE_PRE_COOKING, onOff(menu.isAutoPreCooking())), btn -> {
             boolean newVal = !menu.isAutoPreCooking();
             send(menu, ScheduleBoardUpdatePacket.TYPE_AUTO_PRE_COOKING, newVal);
-            btn.setMessage(Component.literal("预烹饪: " + getOnOff(newVal)));
+            btn.setMessage(Component.translatable(KEY_TOGGLE_PRE_COOKING, onOff(newVal)));
         }).bounds(rightX, funcStartY + rowGap, 85, btnHeight).build());
 
-        addRenderableWidget(Button.builder(Component.literal("收盘: " + getOnOff(menu.isAutoCollect())), btn -> {
+        addRenderableWidget(Button.builder(Component.translatable(KEY_TOGGLE_COLLECT, onOff(menu.isAutoCollect())), btn -> {
             boolean newVal = !menu.isAutoCollect();
             send(menu, ScheduleBoardUpdatePacket.TYPE_AUTO_COLLECT, newVal);
-            btn.setMessage(Component.literal("收盘: " + getOnOff(newVal)));
+            btn.setMessage(Component.translatable(KEY_TOGGLE_COLLECT, onOff(newVal)));
         }).bounds(leftX, funcStartY + rowGap * 2, 85, btnHeight).build());
 
-        addRenderableWidget(Button.builder(Component.literal("洗碗: " + getOnOff(menu.isAutoWash())), btn -> {
+        addRenderableWidget(Button.builder(Component.translatable(KEY_TOGGLE_WASH, onOff(menu.isAutoWash())), btn -> {
             boolean newVal = !menu.isAutoWash();
             send(menu, ScheduleBoardUpdatePacket.TYPE_AUTO_WASH, newVal);
-            btn.setMessage(Component.literal("洗碗: " + getOnOff(newVal)));
+            btn.setMessage(Component.translatable(KEY_TOGGLE_WASH, onOff(newVal)));
         }).bounds(rightX, funcStartY + rowGap * 2, 85, btnHeight).build());
 
         // ========== 底部区域（0.3.0 铃声开关行——阈值区裁除后铃声行原位保留） ==========
@@ -120,10 +150,10 @@ public class ScheduleBoardScreen extends AbstractContainerScreen<ScheduleBoardMe
         int bellBtnY = bellAreaY + 14;
         int smallBtnHeight = 16;
 
-        addRenderableWidget(Button.builder(Component.literal("§e铃声 " + getOnOff(menu.isBellEnabled())), btn -> {
+        addRenderableWidget(Button.builder(Component.translatable(KEY_TOGGLE_BELL, onOff(menu.isBellEnabled())), btn -> {
             boolean newVal = !menu.isBellEnabled();
             send(menu, ScheduleBoardUpdatePacket.TYPE_BELL_ENABLED, newVal);
-            btn.setMessage(Component.literal("§e铃声 " + getOnOff(newVal)));
+            btn.setMessage(Component.translatable(KEY_TOGGLE_BELL, onOff(newVal)));
         }).bounds(leftX, bellBtnY, 52, smallBtnHeight).build());
 
         // ========== 洗碗下限阈值行（F-9262 案 B 编辑视图——0.3.0 阈值行随铃声行同带复刻，
@@ -141,24 +171,6 @@ public class ScheduleBoardScreen extends AbstractContainerScreen<ScheduleBoardMe
                     menu.getMinPlatesToWash() + 1);
             send(menu, ScheduleBoardUpdatePacket.TYPE_MIN_PLATES, newVal);
         }).bounds(x + 122, bellBtnY, 18, smallBtnHeight).build());
-    }
-
-    private String getToggleText(boolean enabled) {
-        return enabled ? "总开关: 开" : "总开关: 关";
-    }
-
-    private String getOnOff(boolean on) {
-        return on ? "§a开" : "§c关";
-    }
-
-    private String getScheduleName(int schedule) {
-        return switch (schedule) {
-            case 0 -> "白天";
-            case 1 -> "黑天";
-            case 2 -> "全天";
-            case 3 -> "歇业";
-            default -> "全天";
-        };
     }
 
     @Override
@@ -180,14 +192,14 @@ public class ScheduleBoardScreen extends AbstractContainerScreen<ScheduleBoardMe
         graphics.blit(BG_TEXTURE, x, y, GUI_WIDTH, GUI_HEIGHT, 0, 0, 256, 256, 256, 256);
 
         // 标题文字
-        graphics.drawCenteredString(this.font, Component.literal("§6§l✦ 排班表 ✦"), x + GUI_WIDTH / 2, y + 8, 0xFF4A2C0A);
+        graphics.drawCenteredString(this.font, Component.translatable(ScheduleBoardBlockEntity.KEY_GUI_TITLE), x + GUI_WIDTH / 2, y + 8, 0xFF4A2C0A);
 
         // ========== 总控设置区域 ==========
-        graphics.drawCenteredString(this.font, Component.literal("§7§o── 总控设置 ──"), x + GUI_WIDTH / 2, y + 20, 0xFF6B4423);
+        graphics.drawCenteredString(this.font, Component.translatable(KEY_SECTION_MASTER), x + GUI_WIDTH / 2, y + 20, 0xFF6B4423);
 
         // ========== 功能开关区域 ==========
         int funcStartY = y + 28 + rowGap * 3 + 8;
-        graphics.drawCenteredString(this.font, Component.literal("§7§o── 功能开关 ──"), x + GUI_WIDTH / 2, funcStartY - 10, 0xFF6B4423);
+        graphics.drawCenteredString(this.font, Component.translatable(KEY_SECTION_FUNCTIONS), x + GUI_WIDTH / 2, funcStartY - 10, 0xFF6B4423);
 
         // ========== 底部区域（0.3.0 阈值区底色带原样保留——铃声+阈值行承载面） ==========
         int bellAreaY = funcStartY + rowGap * 3 + 6;
@@ -200,7 +212,7 @@ public class ScheduleBoardScreen extends AbstractContainerScreen<ScheduleBoardMe
         int bellBtnY = bellAreaY + 14;
         graphics.drawString(this.font, Component.literal("§b" + this.menu.getMinPlatesToWash()),
                 x + 101, bellBtnY + 4, 0xFF4A2C0A, false);
-        graphics.drawString(this.font, Component.literal("§7洗碗下限"),
+        graphics.drawString(this.font, Component.translatable(KEY_WASH_FLOOR),
                 x + 142, bellBtnY + 4, 0xFF4A2C0A, false);
     }
 

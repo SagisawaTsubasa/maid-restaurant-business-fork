@@ -42,7 +42,9 @@ import org.slf4j.LoggerFactory;
  * （OrderMachineBlockEntity :73 private boolean active，1.3.6 反编译零公开 setter 实证——
  * 未公开接口集中一处反射探本类单点，失败节流 WARN 禁静默〔0.3.0 静默 catch 家规升级=错误必须响〕）；
  * ③NBT=WorkSchedule 精确 TAG_INT（缺键/错型=缺省 SCHEDULE_ALL+WARN——T4/F-9160 判型家规同构）
- * +BellEnabled（contains-getBoolean 缺省 true）；④GUI 供给=getMenuProvider（vanilla MenuProvider，
+ * +布尔开关族=readBooleanFlag 单源判型（T1/F-9354：缺键静默取字段默认、数值型错型经 getByte
+ * 数值族通道正确往返不告警、非数值型错型 WARN+回落字段默认——contains-getBoolean 错型静默
+ * 读 0 面消解）；④GUI 供给=getMenuProvider（vanilla MenuProvider，
  * adapter 不 import 门面屏幕类=处置账 #4 形态，Menu 落 adapter/menu 同层）。</p>
  *
  * <p>0.3.0 裁形（V5 语义裁除面不回）：①激活缓存与激活通知两腿（V4.1-WP7 裁除的两类——
@@ -330,15 +332,29 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
     public boolean isBellEnabled() { return bellEnabled; }
     public void setBellEnabled(boolean v) { this.bellEnabled = v; syncToClient(); }
 
-    /** 获取营业时间显示名称（0.3.0 原样——GUI 直显中文）。 */
-    public String getScheduleName() {
-        return switch (this.workSchedule) {
-            case SCHEDULE_DAY -> "白天";
-            case SCHEDULE_NIGHT -> "黑天";
-            case SCHEDULE_ALL -> "全天";
-            case SCHEDULE_CLOSED -> "歇业";
-            default -> "全天";
+    // ===== F-9336 时段文案 lang 化（0.3.0 字面副本 BE/屏×2 收敛「档位→翻译键」单源——屏与 BE 日志各取所需）=====
+    /** 排班表 GUI 标题翻译键（屏顶绘制+BE getDisplayName 同源）。 */
+    public static final String KEY_GUI_TITLE = "gui.maid_restaurant_business.schedule_board.title";
+    /** 时段四态翻译键（zh 文案=0.3.0 字面逐字沿用的 lang 承载）。 */
+    public static final String KEY_SCHEDULE_DAY = "gui.maid_restaurant_business.schedule_board.schedule.day";
+    public static final String KEY_SCHEDULE_NIGHT = "gui.maid_restaurant_business.schedule_board.schedule.night";
+    public static final String KEY_SCHEDULE_ALL = "gui.maid_restaurant_business.schedule_board.schedule.all";
+    public static final String KEY_SCHEDULE_CLOSED = "gui.maid_restaurant_business.schedule_board.schedule.closed";
+
+    /** 档位→翻译键单源（0.3.0 字面映射的 lang 形；BE 日志打印键面=专用服无 lang 上下文的标准形态）。 */
+    public static String scheduleNameKey(int schedule) {
+        return switch (schedule) {
+            case SCHEDULE_DAY -> KEY_SCHEDULE_DAY;
+            case SCHEDULE_NIGHT -> KEY_SCHEDULE_NIGHT;
+            case SCHEDULE_ALL -> KEY_SCHEDULE_ALL;
+            case SCHEDULE_CLOSED -> KEY_SCHEDULE_CLOSED;
+            default -> KEY_SCHEDULE_ALL;
         };
+    }
+
+    /** 营业时间显示名（翻译键面——消费点=Menu 客户端转 Component.translatable/BE 日志）。 */
+    public String getScheduleName() {
+        return scheduleNameKey(this.workSchedule);
     }
 
     /** 检查当前是否在工作时间内（0.3.0 原样）。 */
@@ -587,7 +603,7 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
         return new MenuProvider() {
             @Override
             public Component getDisplayName() {
-                return Component.literal("排班表");
+                return Component.translatable(KEY_GUI_TITLE); // F-9336：0.3.0 硬编码中文 lang 化
             }
 
             @Override
@@ -597,10 +613,29 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
         };
     }
 
+    /**
+     * 布尔开关族读侧单源判型（T1/F-9354——0.3.0 抽回件 contains-getBoolean 错型静默读 0 面
+     * 消解）：缺键=静默取字段默认（新板缺键合法，与 WorkSchedule 缺键同口径）；数值型错型
+     * （short/int/long/float/double）经 getByte 数值族通道正确往返，不告警（订正口径——翻转面
+     * =非数值型）；非数值型错型（String/List/Compound）WARN+回落字段默认。load 路径无
+     * gameTime 上下文不节流（JiuhuStationBlockEntity load 段既有知情取舍先例同形）。
+     */
+    private boolean readBooleanFlag(CompoundTag tag, String key, boolean defaultValue) {
+        if (!tag.contains(key)) {
+            return defaultValue;
+        }
+        if (!tag.contains(key, Tag.TAG_ANY_NUMERIC)) {
+            LOGGER.warn("[mrb] 排班表布尔键错型（需 TAG_BYTE/数值型），按字段默认回落：key={} raw={} pos={}",
+                    key, tag.get(key), this.worldPosition);
+            return defaultValue;
+        }
+        return tag.getByte(key) != 0;
+    }
+
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider provider) {
         super.loadAdditional(tag, provider);
-        this.hasBoundMachine = tag.getBoolean(TAG_HAS_MACHINE);
+        this.hasBoundMachine = readBooleanFlag(tag, TAG_HAS_MACHINE, false);
         if (this.hasBoundMachine) {
             // T4/F-9160：绑机坐标 TAG_INT 三连精确判型——缺一/错型→WARN+按未绑定处理
             // （原 new BlockPos(getInt×3) 缺省 (0,0,0) 空绑定面消解）
@@ -616,14 +651,14 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
         } else {
             this.boundMachinePos = null;
         }
-        this.autoEnabled = tag.contains(TAG_AUTO_ENABLED) ? tag.getBoolean(TAG_AUTO_ENABLED) : true;
-        this.autoDelivery = tag.contains(TAG_AUTO_DELIVERY) ? tag.getBoolean(TAG_AUTO_DELIVERY) : true;
-        this.autoPackaging = tag.contains(TAG_AUTO_PACKAGING) ? tag.getBoolean(TAG_AUTO_PACKAGING) : true;
-        this.autoCooking = tag.contains(TAG_AUTO_COOKING) ? tag.getBoolean(TAG_AUTO_COOKING) : true;
-        this.autoPreCooking = tag.contains(TAG_AUTO_PRE_COOKING) ? tag.getBoolean(TAG_AUTO_PRE_COOKING) : true;
-        this.autoCollect = tag.contains(TAG_AUTO_COLLECT) ? tag.getBoolean(TAG_AUTO_COLLECT) : true;
-        this.autoWash = tag.contains(TAG_AUTO_WASH) ? tag.getBoolean(TAG_AUTO_WASH) : true;
-        this.autoAccept = tag.contains(TAG_AUTO_ACCEPT) ? tag.getBoolean(TAG_AUTO_ACCEPT) : false;
+        this.autoEnabled = readBooleanFlag(tag, TAG_AUTO_ENABLED, true);
+        this.autoDelivery = readBooleanFlag(tag, TAG_AUTO_DELIVERY, true);
+        this.autoPackaging = readBooleanFlag(tag, TAG_AUTO_PACKAGING, true);
+        this.autoCooking = readBooleanFlag(tag, TAG_AUTO_COOKING, true);
+        this.autoPreCooking = readBooleanFlag(tag, TAG_AUTO_PRE_COOKING, true);
+        this.autoCollect = readBooleanFlag(tag, TAG_AUTO_COLLECT, true);
+        this.autoWash = readBooleanFlag(tag, TAG_AUTO_WASH, true);
+        this.autoAccept = readBooleanFlag(tag, TAG_AUTO_ACCEPT, false);
         // WP10 时段排班抽回面 NBT（WorkSchedule 精确 TAG_INT 判型——T4/F-9160 家规同构）
         if (tag.contains(TAG_WORK_SCHEDULE, Tag.TAG_INT)) {
             this.workSchedule = Math.max(0, Math.min(3, tag.getInt(TAG_WORK_SCHEDULE)));
@@ -633,7 +668,7 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
             }
             this.workSchedule = SCHEDULE_ALL;
         }
-        this.bellEnabled = tag.contains(TAG_BELL_ENABLED) ? tag.getBoolean(TAG_BELL_ENABLED) : true;
+        this.bellEnabled = readBooleanFlag(tag, TAG_BELL_ENABLED, true);
     }
 
     @Override

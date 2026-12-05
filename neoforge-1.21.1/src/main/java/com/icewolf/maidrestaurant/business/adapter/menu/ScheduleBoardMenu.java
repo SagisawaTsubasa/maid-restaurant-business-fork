@@ -117,7 +117,8 @@ public class ScheduleBoardMenu extends AbstractContainerMenu {
     public int getWorkSchedule() { return blockEntity != null ? blockEntity.getWorkSchedule() : 2; }
     public boolean isBellEnabled() { return blockEntity != null && blockEntity.isBellEnabled(); }
     public boolean isAutoAccept() { return blockEntity != null && blockEntity.isAutoAccept(); }
-    public String getScheduleName() { return blockEntity != null ? blockEntity.getScheduleName() : "全天"; }
+    // F-9336：getScheduleName 删除——原「全天」缺省字面与其唯一消费点（屏 :59/:62）随 lang 化
+    // 退役，时段映射单源=ScheduleBoardBlockEntity.scheduleNameKey（屏直呼）
 
     /** 洗碗下限阈值读（F-9262 GUI 行显示面——DataSlot 同步缓存/服务端附件现值，见构造器）。 */
     public int getMinPlatesToWash() { return this.minPlatesSynced; }
