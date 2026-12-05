@@ -398,7 +398,7 @@ public final class OtcFaces {
             if (waiter.isEmpty()) {
                 // 厨师 fallback 臂（R3-fix/[1] 主修）：无侍者执照=绑店 key 恒缺——
                 // waiterPairedMachine 结构性恒 null（宿主 WaiterScheduler:22-30 实证）非瞬态，
-                // 降级出口=随行盒（chefWorkZone:419 同语义同文案——R26 厨师线两入口对称收口）
+                // 降级出口=随行盒（chefWorkZone 同语义同文案——R26 厨师线两入口对称收口）
                 warnWorkZoneThrottled(maid, "zone-oversize",
                         "厨师工作区体积 {} 超发现域扫描预算 {}——降级随行盒区（画一次全店生效在超大区收缩为女仆当前位置盒内生效，tick 保护知情取舍）：maid={}",
                         zone.size(), WAITER_ZONE_SCAN_BUDGET, maid.getUUID());
