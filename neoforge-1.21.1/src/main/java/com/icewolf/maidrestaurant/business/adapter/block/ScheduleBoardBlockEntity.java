@@ -275,14 +275,15 @@ public class ScheduleBoardBlockEntity extends BlockEntity {
     public static final int SCHED_AUTO_ACCEPT = 7;
 
     /**
-     * 机位锚找绑定该机的排班表（0.3.x 一机一板；chunk 单遍扫 F-9162 同款——等价前提=
-     * 绑定只经 tryBindNearestMachine 发生→匹配板距机 ≤SCAN_RANGE_H/V，±2×SCAN_RANGE
-     * chunk 收集面完备；forge 逐字保形）。
+     * 机位锚找绑定该机的排班表（0.3.x 一机一板；chunk 单遍扫 F-9162 同款——不变量=
+     * 绑定只经 tryBindNearestMachine 发生（bindMachine 唯一调用点）→被绑机距其板不超过
+     * SCAN_RANGE_H/V，reach=SCAN_RANGE_H chunk 收集面完备（T6(i)/F-9332 收域——原
+     * ±2×SCAN_RANGE 过保守面消解；forge 逐字保形注记=0.3.x 直迁沿革）。
      */
     @Nullable
     public static ScheduleBoardBlockEntity getNearbyScheduleBoard(ServerLevel level, BlockPos machinePos) {
         if (level == null || machinePos == null) return null;
-        int reach = 2 * SCAN_RANGE_H;
+        int reach = SCAN_RANGE_H; // T6(i)/F-9332：绑定不变量（被绑机距板 ≤SCAN_RANGE_H/V）收域——原 2× 过保守
         int minCX = (machinePos.getX() - reach) >> 4;
         int maxCX = (machinePos.getX() + reach) >> 4;
         int minCZ = (machinePos.getZ() - reach) >> 4;
