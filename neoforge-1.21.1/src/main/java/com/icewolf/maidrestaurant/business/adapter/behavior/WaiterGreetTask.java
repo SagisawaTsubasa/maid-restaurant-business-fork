@@ -20,6 +20,7 @@ import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.behavior.BlockPosTracker;
 import net.minecraft.world.entity.ai.behavior.PositionTracker;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
@@ -56,7 +57,8 @@ import org.slf4j.LoggerFactory;
  * =D-4 接线（台满/缺台回落 {@link #findClip} 空夹——wiki :559 三去向补全，⑯挂账清偿）。</p>
  *
  * <p>锁键=TARGET_POS VALUE_ABSENT（Neo 1.21.1 家规——上游行为全家同键=同优先级互斥
- * 显式第二道闸）；五覆写 catch(Throwable)+logGuard 护栏（Neo T1/R3fix 纪律）；
+ * 显式第二道闸；T3/F-9340 start 持锁写 TARGET_POS、stop 释放，宣称与码面归一）；
+ * 五覆写 catch(Throwable)+logGuard 护栏（Neo T1/R3fix 纪律）；
  * warnThrottled F-8302 键文分离；verbose 开关=GlobalConfig.verboseLog()。实例无状态
  * （跨女仆共享安全）。走位中客移动/消失=stop 到点臂原地重发现（空=静默终结，常态
  * 竞态——另一女仆先接/客过期 despawn，checkWalkInDespawn 12000t 既有面兜底）；持纸态
@@ -142,6 +144,8 @@ public class WaiterGreetTask extends MaidCheckRateTask {
                 BlockPos counter = findCounter(level, maid);
                 BlockPos target = counter != null ? counter : findClip(level, maid);
                 if (target != null) {
+                    maid.getBrain().setMemory(ModEntities.TARGET_POS.get(),
+                            new BlockPosTracker(target)); // T3/F-9340 持锁（即时动作臂先持锁再动作）
                     if (isCloseEnough(maid, target)) {
                         if (counter != null) {
                             placeCarriedPaper(level, maid, counter);
@@ -159,6 +163,8 @@ public class WaiterGreetTask extends MaidCheckRateTask {
             LivingEntity customer = findCustomer(level, maid, machine);
             if (customer != null) {
                 BlockPos target = customer.blockPosition();
+                maid.getBrain().setMemory(ModEntities.TARGET_POS.get(),
+                        new BlockPosTracker(target)); // T3/F-9340 持锁（即时动作臂先持锁再动作）
                 if (isCloseEnough(maid, target)) {
                     greetNow(level, maid, customer);
                 } else {
@@ -201,7 +207,7 @@ public class WaiterGreetTask extends MaidCheckRateTask {
      * 记忆键配对面（三点=F-9137 锁锚分离纪律，WaiterPlateTask 同构）：写=start 走位三写
      * +tick setIfAbsent vanilla 键；读=canStillUse/walkTargetOf/stop 到点臂；清=stop 双清
      * （vanilla 键+自定义锚键——锚键宿主无任何清理方且 ExpirableValue 永不过期，不双清=
-     * 同一 Brain 生命周期内锁恒闭）；锁=入口 VALUE_ABSENT（TARGET_POS）。
+     * 同一 Brain 生命周期内锁恒闭）；锁=入口 VALUE_ABSENT（TARGET_POS——T3/F-9340 start 持、stop 释）。
      */
     @Override
     protected void stop(ServerLevel level, EntityMaid maid, long gameTime) {
@@ -233,6 +239,7 @@ public class WaiterGreetTask extends MaidCheckRateTask {
         }
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
+        maid.getBrain().eraseMemory(ModEntities.TARGET_POS.get()); // T3/F-9340 持锁释放（start 写 TARGET_POS→stop 释）
         maid.setDeltaMovement(Vec3.ZERO);
     }
 

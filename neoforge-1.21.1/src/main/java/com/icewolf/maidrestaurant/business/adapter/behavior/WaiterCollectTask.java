@@ -19,12 +19,15 @@ import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.ai.behavior.BlockPosTracker;
 import net.minecraft.world.entity.ai.behavior.PositionTracker;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,7 +58,8 @@ import org.slf4j.LoggerFactory;
  * 零动作自愈，WaiterRestockTask arrive 内容闸 F-9231 同族）。早取 penalty（triggerEarly
  * TakePenalty :151-153）不触发=结构性豁免（只收吃毕脏盘态，动画态不选）。</p>
  *
- * <p>形态=WaiterPlateTask 同模板：锁键=TARGET_POS VALUE_ABSENT（Neo 1.21.1 家规）；
+ * <p>形态=WaiterPlateTask 同模板：锁键=TARGET_POS VALUE_ABSENT（Neo 1.21.1 家规——
+ * T3/F-9340 start 持锁写 TARGET_POS、stop 与 WALK_TARGET 双清并列释放）；
  * 五覆写 catch(Throwable)+logGuard 护栏；排班闸=SCHED_AUTO_COLLECT「收盘」（数据面
  * WP10 已恢复默认开——本批落行为消费点；machine null=跳闸同 WaiterPlateTask 口径）；
  * 入口前置=F-9221 绑店链 gate（无执照/未绑店/店未配对机→收盘不启动——T6/F-9247
@@ -128,6 +132,9 @@ public class WaiterCollectTask extends MaidCheckRateTask {
             if (target == null) {
                 return;
             }
+            // T3/F-9340 持锁：fork 行为入口写 TARGET_POS（查锁不持锁修法——即时动作臂先持锁
+            // 再动作=同拍互斥完整；stop 尾与 WALK_TARGET 双清并列释放）
+            maid.getBrain().setMemory(ModEntities.TARGET_POS.get(), new BlockPosTracker(target));
             if (isCloseEnough(maid, target)) {
                 collectNow(level, maid, target);
             } else {
@@ -168,7 +175,7 @@ public class WaiterCollectTask extends MaidCheckRateTask {
     /**
      * 记忆键配对面（三点=F-9137 锁锚分离纪律，WaiterPlateTask 同构）：写=start 走位三写
      * +tick setIfAbsent vanilla 键；读=canStillUse/walkTargetOf/stop 到点臂；清=stop 双清
-     * （vanilla 键+自定义锚键）；锁=入口 VALUE_ABSENT（TARGET_POS）。
+     * （vanilla 键+自定义锚键）；锁=入口 VALUE_ABSENT（TARGET_POS——T3/F-9340 start 持、stop 释）。
      */
     @Override
     protected void stop(ServerLevel level, EntityMaid maid, long gameTime) {
@@ -183,6 +190,7 @@ public class WaiterCollectTask extends MaidCheckRateTask {
         }
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
+        maid.getBrain().eraseMemory(ModEntities.TARGET_POS.get()); // T3/F-9340 持锁释放（start 写 TARGET_POS→stop 释）
         maid.setDeltaMovement(Vec3.ZERO);
     }
 
@@ -243,49 +251,89 @@ public class WaiterCollectTask extends MaidCheckRateTask {
     }
 
     /**
-     * 脏盘发现：绑店配对机为中心 25×±9 圆判据体扫（D-1 升圈——OTC 盘位生成全域，见常量
-     * 注；圆判据先于方块读=T3/F-9250 性能腿保形；BlockPos.betweenClosed 产出可复用
-     * MutableBlockPos——best 必 immutable()）；可收判据=
-     * {@link #isCollectibleDirtyPlate} 谓词单源（幽灵盘不选=复选环发现面断根）；
-     * 归属判据=盘位最近配对机==锚机（D-1——多店紧邻防互收，参照 forge :274-278 形态；
-     * 归属域=COLLECT_RADIUS+COLLECT_VERTICAL 双轴派生（判断书-R2 T2→R1-fix T3 升级：
-     * 四参签名锁定，漏轴=编译错，禁复制字面量 R18）；候选集=脏盘稀有面，逐候选反查
-     * 成本可接受）；machine 形参=check/start 闸同源传递（F-9221 绑店链单次解析复用）。
+     * 脏盘发现（T6(ii)/F-9344 扫描域收口：可收脏盘恒有方块实体——{@link
+     * #isCollectibleDirtyPlate} 谓词自身要求 BE 在位——逐格 51×19×51 体扫改「圆柱相交
+     * 已载 chunk 的 BE 表扫」，照 {@link JiuhuStationBlockEntity#findNearbyStation} 先例
+     * 形态：getChunkNow 不强制加载，未载 chunk 与逐格 isLoaded=false 落选等价；单次从
+     * 约 3.7 万格降到几十个 BE）。判据链保形：instanceof FoodPlateBlockEntity 预滤
+     * →既有圆判据（dx²+dz²≤COLLECT_SCAN_RADIUS²）+垂直界（|dy|≤COLLECT_SCAN_VERTICAL）
+     * →{@link #isCollectibleDirtyPlate} 谓词单源（幽灵盘不选=复选环发现面断根）
+     * →归属判据两行原样（钉T1-ATTRIB-CALLSITE 锚）→女仆距最近取其一；非 ServerLevel
+     * 分支保留逐格回落（判断书 T6(ii) 照 findNearbyStation:733-746 先例——现签名恒
+     * ServerLevel，本分支=防御回落）。machine 形参=check/start 闸同源传递（F-9221
+     * 绑店链单次解析复用）。
      */
     @Nullable
     private BlockPos findDirtyPlate(ServerLevel level, EntityMaid maid,
             OrderMachineBlockEntity machine) {
         BlockPos center = machine.getBlockPos();
+        if (level instanceof ServerLevel serverLevel) {
+            BlockPos best = null;
+            int minCX = (center.getX() - COLLECT_SCAN_RADIUS) >> 4;
+            int maxCX = (center.getX() + COLLECT_SCAN_RADIUS) >> 4;
+            int minCZ = (center.getZ() - COLLECT_SCAN_RADIUS) >> 4;
+            int maxCZ = (center.getZ() + COLLECT_SCAN_RADIUS) >> 4;
+            for (int cx = minCX; cx <= maxCX; cx++) {
+                for (int cz = minCZ; cz <= maxCZ; cz++) {
+                    LevelChunk chunk = serverLevel.getChunkSource().getChunkNow(cx, cz);
+                    if (chunk == null) {
+                        continue; // 未载区块跳过（与逐格扫 isLoaded=false 落选等价）
+                    }
+                    for (BlockEntity be : chunk.getBlockEntities().values()) {
+                        if (!(be instanceof FoodPlateBlockEntity)) {
+                            continue; // 可收脏盘恒为盘位 BE（谓词五判据的 BE 面预滤）
+                        }
+                        best = acceptCollectCandidate(level, maid, center, be.getBlockPos(), best);
+                    }
+                }
+            }
+            return best;
+        }
+        // 非 ServerLevel 逐格回落（判断书 T6(ii) 保留分支——照 findNearbyStation 客户端
+        // 兜底形态；圆/垂直判据在候选腿单源内复用）
         BlockPos best = null;
-        double bestDist = Double.MAX_VALUE;
         for (BlockPos pos : BlockPos.betweenClosed(
                 center.offset(-COLLECT_SCAN_RADIUS, -COLLECT_SCAN_VERTICAL, -COLLECT_SCAN_RADIUS),
                 center.offset(COLLECT_SCAN_RADIUS, COLLECT_SCAN_VERTICAL, COLLECT_SCAN_RADIUS))) {
-            int dx = pos.getX() - center.getX();
-            int dz = pos.getZ() - center.getZ();
-            if (dx * dx + dz * dz > COLLECT_SCAN_RADIUS * COLLECT_SCAN_RADIUS) {
-                continue; // 圆判据（T3/F-9250 性能腿——省角区方块读）
-            }
             if (!level.isLoaded(pos)) {
                 continue;
             }
-            if (!isCollectibleDirtyPlate(level, pos)) {
-                continue; // T3/F-9250 谓词收口——幽灵盘不选，复选环发现面断根
-            }
-            // D-1 归属判据：盘位归属=距其最近配对机==锚机（多店紧邻防抢邻店盘；域=发现盒
-            // 双轴派生——R1-fix T3 四参签名锁定，zone 圆柱默认重载（24/8——D-13 拍板）仅其余四消费者用）
-            OrderMachineBlockEntity nearest = OtcFaces.nearestPairedMachine(level, pos,
-                    (double) COLLECT_SCAN_RADIUS * COLLECT_SCAN_RADIUS, COLLECT_SCAN_VERTICAL);
-            if (nearest == null || !nearest.getBlockPos().equals(center)) {
-                continue;
-            }
-            double d = maid.blockPosition().distSqr(pos);
-            if (d < bestDist) {
-                bestDist = d;
-                best = pos.immutable();
-            }
+            best = acceptCollectCandidate(level, maid, center, pos, best);
         }
         return best;
+    }
+
+    /**
+     * 收盘候选判据腿（T6(ii)/F-9344——chunk BE 表扫与逐格回落两形态共用单源 R18：
+     * 圆判据+垂直界+{@link #isCollectibleDirtyPlate} 谓词+归属判据两行（钉
+     * T1-ATTRIB-CALLSITE 锚原样）+女仆距最近取其一；严格更近才替换=原 bestDist 语义）。
+     */
+    @Nullable
+    private BlockPos acceptCollectCandidate(ServerLevel level, EntityMaid maid, BlockPos center,
+            BlockPos pos, @Nullable BlockPos best) {
+        int dx = pos.getX() - center.getX();
+        int dz = pos.getZ() - center.getZ();
+        if (dx * dx + dz * dz > COLLECT_SCAN_RADIUS * COLLECT_SCAN_RADIUS) {
+            return best; // 圆判据（T3/F-9250 性能腿——省角区谓词读）
+        }
+        if (Math.abs(pos.getY() - center.getY()) > COLLECT_SCAN_VERTICAL) {
+            return best; // 垂直界（±9——发现盒垂直轴，D-1 同源）
+        }
+        if (!isCollectibleDirtyPlate(level, pos)) {
+            return best; // T3/F-9250 谓词收口——幽灵盘不选，复选环发现面断根
+        }
+        // D-1 归属判据：盘位归属=距其最近配对机==锚机（多店紧邻防抢邻店盘；域=发现盒
+        // 双轴派生——R1-fix T3 四参签名锁定，zone 圆柱默认重载（24/8——D-13 拍板）仅其余四消费者用）
+        OrderMachineBlockEntity nearest = OtcFaces.nearestPairedMachine(level, pos,
+                (double) COLLECT_SCAN_RADIUS * COLLECT_SCAN_RADIUS, COLLECT_SCAN_VERTICAL);
+        if (nearest == null || !nearest.getBlockPos().equals(center)) {
+            return best;
+        }
+        if (best != null
+                && maid.blockPosition().distSqr(best) <= maid.blockPosition().distSqr(pos)) {
+            return best; // 取最近（严格更近才替换）
+        }
+        return pos.immutable(); // BE 表键/zone 迭代位可为复用实例——best 必 immutable
     }
 
     @Nullable

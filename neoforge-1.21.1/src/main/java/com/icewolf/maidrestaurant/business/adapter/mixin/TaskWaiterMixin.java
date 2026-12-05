@@ -30,7 +30,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * IExtraMaidBrain 只能挂 memory 挂不了行为=注行为唯一缝）。宿主=前置 TaskWaiter
  * .createBrainTasks（0.5.2 反编译 :43-45——返回 Lists.newArrayList 可变 List，RETURN 臂
  * 追加零破坏；同优先级 5 与前置取菜/送菜并行，实跑竞争由 entryCondition
- * TARGET_POS VALUE_ABSENT 互斥闸+行为时长轮转承载）。
+ * TARGET_POS VALUE_ABSENT 互斥闸+行为时长轮转承载——T3/F-9340 fork 差事 start 持锁写
+ * TARGET_POS、stop 释放，宣称与码面归一）。
  *
  * <p>护栏（T3/F-8243 同族）：注入体 try/catch(Throwable)——降级=不追加（fork 差事缺席，
  * 前置原生链保活）+guardLog 节流 ERROR（F-7974：宿主 createBrainTasks 可达女仆脑装配链，

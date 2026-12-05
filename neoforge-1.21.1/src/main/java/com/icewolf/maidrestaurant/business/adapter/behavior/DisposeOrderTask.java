@@ -20,6 +20,7 @@ import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.ai.behavior.BlockPosTracker;
 import net.minecraft.world.entity.ai.behavior.PositionTracker;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
@@ -82,7 +83,8 @@ import org.slf4j.LoggerFactory;
  * <p>Neo 1.21.1 API 适配（0.5.2-1.21.1 javap 归档 WP4-prime/javap/mr052-neo.txt+vanilla 1.21.1
  * decompile）：锁键=上游行为全家同款 {@code ModEntities.TARGET_POS} VALUE_ABSENT（Forge 设计
  * 锁 WALK_TARGET 系其线 ChefTakeOrderTask 同键口径；0.5.2-1.21.1 上游 chef/waiter 六行为与
- * WaiterPackTask 全部锁 TARGET_POS——同键=同优先级互斥的显式第二道闸，本线同键即此）；走位
+ * WaiterPackTask 全部锁 TARGET_POS——同键=同优先级互斥的显式第二道闸，本线同键即此
+ * （T3/F-9340 start 持锁写 TARGET_POS、stop 释放——宣称与码面归一））；走位
  * 写读=MemoryUtil.setWalkAndLookTargetMemories（vanilla WALK_TARGET+ModEntities.WALK_TARGET
  * 双写，0.5.2 反编译 MemoryUtil:14-17）/setIfAbsent（:34）；读回=ModEntities.WALK_TARGET
  * 记忆 PositionTracker.currentBlockPosition（vanilla 1.21.1 PositionTracker.java 实证）；
@@ -135,6 +137,9 @@ public class DisposeOrderTask extends MaidCheckRateTask {
             if (leg == null) {
                 return;
             }
+            // T3/F-9340 持锁：fork 行为入口写 TARGET_POS（即时动作臂先持锁再动作；stop 尾
+            // 与 WALK_TARGET 双清并列释放）
+            maid.getBrain().setMemory(ModEntities.TARGET_POS.get(), new BlockPosTracker(leg.pos()));
             if (isCloseEnough(maid, leg.pos())) {
                 act(level, maid, leg);
             } else {
@@ -176,7 +181,7 @@ public class DisposeOrderTask extends MaidCheckRateTask {
      * 记忆键配对面（三点=F-9137 锁锚分离纪律）：写=start 走位三写（vanilla WALK_TARGET+
      * 自定义锚键——MemoryUtil.setWalkAndLookTargetMemories 双写）；读=canStillUse/walkTargetOf/
      * stop 到点臂；清=stop 双清（vanilla 键+自定义锚键）；锁=入口 VALUE_ABSENT（TARGET_POS——
-     * 上游行为全家同键=同优先级互斥的显式第二道闸，Neo 1.21.1 口径）。
+     * 上游行为全家同键=同优先级互斥的显式第二道闸，Neo 1.21.1 口径；T3/F-9340 start 持、stop 释）。
      */
     @Override
     protected void stop(ServerLevel level, EntityMaid maid, long gameTime) {
@@ -193,6 +198,7 @@ public class DisposeOrderTask extends MaidCheckRateTask {
         }
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
+        maid.getBrain().eraseMemory(ModEntities.TARGET_POS.get()); // T3/F-9340 持锁释放（start 写 TARGET_POS→stop 释）
         maid.setDeltaMovement(Vec3.ZERO);
     }
 

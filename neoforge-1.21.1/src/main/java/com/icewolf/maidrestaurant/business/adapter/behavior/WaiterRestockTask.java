@@ -22,6 +22,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.ai.behavior.BlockPosTracker;
 import net.minecraft.world.entity.ai.behavior.PositionTracker;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
@@ -74,7 +75,8 @@ import org.slf4j.LoggerFactory;
  * 单源（OtcStorage 注册面，黑名单/能力掩码由注册面统一把关）。</p>
  *
  * <p>Neo 形态适配（forge 实形态差五笔，逐笔申报在 plan.reason）：①锁键=TARGET_POS
- * VALUE_ABSENT（Neo 1.21.1 家规）；②五覆写 catch(Throwable)+logGuard 护栏（Neo T1/R3fix
+ * VALUE_ABSENT（Neo 1.21.1 家规——T3/F-9340 start 持锁写 TARGET_POS、stop 释放）；
+ * ②五覆写 catch(Throwable)+logGuard 护栏（Neo T1/R3fix
  * 纪律）；③warnThrottled F-8302 键文分离；④{@code new ResourceLocation(..)}→
  * {@code ResourceLocation.fromNamespaceAndPath(..)}（1.21.1 构造器私有化）；⑤锁键外
  * 行为面（两遍法/守恒补偿/双区扫描/需量口径）与 forge 逐字同形。</p>
@@ -145,6 +147,9 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             if (target == null) {
                 return;
             }
+            // T3/F-9340 持锁：fork 行为入口写 TARGET_POS（即时动作臂先持锁再动作；stop 尾
+            // 与 WALK_TARGET 双清并列释放）
+            maid.getBrain().setMemory(ModEntities.TARGET_POS.get(), new BlockPosTracker(target));
             if (isCloseEnough(maid, target)) {
                 arrive(level, maid, target);
             } else {
@@ -218,7 +223,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
      * 记忆键配对面（三点=F-9137 锁锚分离纪律，DisposeOrderTask 同构）：写=start 走位三写+
      * tick setIfAbsent vanilla 键；读=canStillUse/walkTargetOf/stop 到点臂（自定义锚键）；
      * 清=stop 双清（vanilla 键+自定义锚键）；锁=入口 VALUE_ABSENT（TARGET_POS——上游行为
-     * 全家同键=同优先级互斥的显式第二道闸，Neo 1.21.1 口径）。
+     * 全家同键=同优先级互斥的显式第二道闸，Neo 1.21.1 口径；T3/F-9340 start 持、stop 释）。
      */
     @Override
     protected void stop(ServerLevel level, EntityMaid maid, long gameTime) {
@@ -232,6 +237,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         }
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
+        maid.getBrain().eraseMemory(ModEntities.TARGET_POS.get()); // T3/F-9340 持锁释放（start 写 TARGET_POS→stop 释）
         maid.setDeltaMovement(Vec3.ZERO);
     }
 

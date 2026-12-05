@@ -29,6 +29,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.ai.behavior.BlockPosTracker;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
 import net.minecraft.world.entity.ai.memory.WalkTarget;
@@ -174,6 +175,9 @@ public class WaiterPackTask extends MaidCheckRateTask {
     protected void start(ServerLevel level, EntityMaid maid, long gameTime) {
         try {
             if (targetPos != null) {
+                // T3/F-9340 持锁：fork 行为入口写 TARGET_POS（查锁不持锁修法——probe 定齐后
+                // start 消费即持锁；stop 尾与 WALK_TARGET 双清并列释放）
+                maid.getBrain().setMemory(ModEntities.TARGET_POS.get(), new BlockPosTracker(targetPos));
                 MemoryUtil.setWalkAndLookTargetMemories(maid, targetPos, targetPos, MOVEMENT_SPEED, 0);
             }
         } catch (Throwable t) {
@@ -239,6 +243,7 @@ public class WaiterPackTask extends MaidCheckRateTask {
         // T6/[3]：ModEntities.WALK_TARGET 成对清（start 三键写→stop 双键清——DisposeOrderTask
         // stop 同文唯一合规先例；LOOK_TARGET=vanilla 瞬态，vanilla 行为链自管不清同口径）
         maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
+        maid.getBrain().eraseMemory(ModEntities.TARGET_POS.get()); // T3/F-9340 持锁释放（start 写 TARGET_POS→stop 释）
         maid.setDeltaMovement(Vec3.ZERO);
     }
 

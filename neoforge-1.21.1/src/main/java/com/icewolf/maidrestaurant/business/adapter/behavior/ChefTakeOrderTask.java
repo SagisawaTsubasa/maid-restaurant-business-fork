@@ -31,6 +31,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.ai.behavior.BlockPosTracker;
 import net.minecraft.world.entity.ai.behavior.PositionTracker;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
@@ -106,7 +107,8 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Neo 形态适配（forge 实形态差三笔，逐笔申报在 plan.reason）：①锁键=TARGET_POS
  * VALUE_ABSENT（forge 锁 WALK_TARGET 系其线口径；Neo 1.21.1 上游 chef/waiter 全家同键
- * TARGET_POS=同优先级互斥显式第二道闸，DisposeOrderTask 家规先例）；②五覆写
+ * TARGET_POS=同优先级互斥显式第二道闸，DisposeOrderTask 家规先例——T3/F-9340 start 持、
+ * stop 释）；②五覆写
  * catch(Throwable)+logGuard 护栏（Neo 行为类 T1/R3fix 纪律——forge 无护栏）；③warnThrottled
  * F-8302 键文分离（causeKey 稳定字面+detail 动点文案）。其余逻辑与 forge 逐字同形。</p>
  */
@@ -170,6 +172,9 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
                 // shortcut: 不可达臂（check 同 tick 保证非 null，验真[1] javap Behavior.tryStart 链），<何时升级>=宿主 Behavior 时序契约变化或 check/start 拆 tick
                 return;
             }
+            // T3/F-9340 持锁：fork 行为入口写 TARGET_POS（查锁不持锁修法——先持锁再走
+            // 取纸盖章/落台动作，同拍互斥完整；stop 尾与 WALK_TARGET 双清并列释放）
+            maid.getBrain().setMemory(ModEntities.TARGET_POS.get(), new BlockPosTracker(counterPos));
             if (!OrderTranslator.carryingOrderPaper(maid)) {
                 Pick pick = pickTarget(level, maid);
                 if (pick == null) {
@@ -253,7 +258,7 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
      * tick setIfAbsent vanilla 键；读=canStillUse/walkTargetOf/stop 到点臂（自定义锚键）；
      * 清=stop 双清（vanilla 键+自定义锚键——锚键宿主无任何清理方且 ExpirableValue 永不过期，
      * 不双清=同一 Brain 生命周期内锁恒闭三行为只跑一次）；锁=入口 VALUE_ABSENT（TARGET_POS——
-     * 上游行为全家同键=同优先级互斥的显式第二道闸，Neo 1.21.1 口径）。
+     * 上游行为全家同键=同优先级互斥的显式第二道闸，Neo 1.21.1 口径；T3/F-9340 start 持、stop 释）。
      */
     @Override
     protected void stop(ServerLevel level, EntityMaid maid, long gameTime) {
@@ -273,6 +278,7 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
         }
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
+        maid.getBrain().eraseMemory(ModEntities.TARGET_POS.get()); // T3/F-9340 持锁释放（start 写 TARGET_POS→stop 释）
         maid.setDeltaMovement(Vec3.ZERO);
     }
 

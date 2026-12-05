@@ -22,6 +22,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.ai.behavior.BlockPosTracker;
 import net.minecraft.world.entity.ai.behavior.PositionTracker;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
@@ -80,8 +81,9 @@ import org.slf4j.LoggerFactory;
  * F-9149 补偿/T9 compensated 判读语义在 Restock 侧 static 逐行保形承载，键族 taskUid
  * 参数化仍归本类 UID）。锁键=TARGET_POS VALUE_ABSENT（Neo 1.21.1 家规）；五覆写
  * catch(Throwable)+logGuard 护栏；warnThrottled F-8302 键文分离。驻留相与脑优先级：
- * TARGET_POS 空闸下上游同键行为可 start（vanilla 同 bucket 互斥 stop 本行为）——让位序=
- * vanilla 行为系统天然语义（判断书定），让位后相位机下拍重启自愈（机 ready 臂②重新命中）。
+ * T3/F-9340 后 fork 差事 start 持锁写 TARGET_POS、stop 释放——运行窗同键行为（上游走位
+ * 与兄弟差事）被入口 VALUE_ABSENT 闸挡住（原「空闸下可被 start」互斥窗闭合，宣称与码面
+ * 归一），锁随 stop 释放后相位机下拍重启自愈（机 ready 臂②重新命中）。
  * 多女仆并发投同一机=后到者 canInsertDirtyPlates false（state!=0）零动作自愈——BE 状态机
  * 天然互斥，零 fork 侧锁需求。</p>
  */
@@ -151,6 +153,9 @@ public class WaiterWashTask extends MaidCheckRateTask {
             if (target == null) {
                 return;
             }
+            // T3/F-9340 持锁：fork 行为入口写 TARGET_POS（即时动作臂先持锁再动作；stop 尾
+            // 与 WALK_TARGET 双清并列释放）
+            maid.getBrain().setMemory(ModEntities.TARGET_POS.get(), new BlockPosTracker(target));
             // 阶段锚写入（F-9266——走位移动超时 200t 与驻留等待超时 1200t 共用起点；
             // per-maid persistentData 载体见类注）
             maid.getPersistentData().putLong(MRB_WASH_PHASE_SINCE, gameTime);
@@ -339,7 +344,7 @@ public class WaiterWashTask extends MaidCheckRateTask {
     /**
      * 记忆键配对面（三点=F-9137 锁锚分离纪律，WaiterPlateTask 同构）：写=start 走位三写
      * +tick setIfAbsent vanilla 键；读=canStillUse/walkTargetOf/stop 到点臂；清=stop 双清
-     * （vanilla 键+自定义锚键）；锁=入口 VALUE_ABSENT（TARGET_POS）。
+     * （vanilla 键+自定义锚键）；锁=入口 VALUE_ABSENT（TARGET_POS——T3/F-9340 start 持、stop 释）。
      */
     /**
      * 记忆键配对面（三点=F-9137 锁锚分离纪律，WaiterPlateTask 同构）：写=start 走位三写
@@ -371,6 +376,7 @@ public class WaiterWashTask extends MaidCheckRateTask {
         maid.getPersistentData().remove(MRB_WASH_PHASE_SINCE); // 阶段锚与注销成对清（F-9266 配对纪律）
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
+        maid.getBrain().eraseMemory(ModEntities.TARGET_POS.get()); // T3/F-9340 持锁释放（start 写 TARGET_POS→stop 释）
         maid.setDeltaMovement(Vec3.ZERO);
     }
 

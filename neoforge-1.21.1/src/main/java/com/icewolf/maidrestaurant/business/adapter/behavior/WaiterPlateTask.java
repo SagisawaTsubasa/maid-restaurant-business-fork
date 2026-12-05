@@ -17,6 +17,7 @@ import com.mastermarisa.maid_restaurant.utils.PosUtil;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.ai.behavior.BlockPosTracker;
 import net.minecraft.world.entity.ai.behavior.PositionTracker;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
@@ -42,7 +43,8 @@ import org.slf4j.LoggerFactory;
  * NO_ORDER=本拍无事属常态，不 WARN。实例无状态（跨女仆共享安全）。</p>
  *
  * <p>Neo 形态适配（forge 实形态差四笔，逐笔申报在 plan.reason）：①锁键=TARGET_POS
- * VALUE_ABSENT（Neo 1.21.1 家规——上游 chef/waiter 全家同键=同优先级互斥显式第二道闸）；
+ * VALUE_ABSENT（Neo 1.21.1 家规——上游 chef/waiter 全家同键=同优先级互斥显式第二道闸；
+ * T3/F-9340 start 持锁写 TARGET_POS、stop 释放）；
  * ②五覆写 catch(Throwable)+logGuard 护栏（Neo 行为类 T1/R3fix 纪律）；③warnThrottled
  * F-8302 键文分离；④verbose 开关=GlobalConfig.verboseLog()（forge VERBOSE_LOG ConfigValue
  * 面的 Neo 家规形态）。probe 节流行（60t/dimension|behavior|UID|probe|pos 键族）与 forge
@@ -106,6 +108,9 @@ public class WaiterPlateTask extends MaidCheckRateTask {
             if (counterPos == null) {
                 return;
             }
+            // T3/F-9340 持锁：fork 行为入口写 TARGET_POS（即时动作臂先持锁再动作；stop 尾
+            // 与 WALK_TARGET 双清并列释放）
+            maid.getBrain().setMemory(ModEntities.TARGET_POS.get(), new BlockPosTracker(counterPos));
             if (isCloseEnough(maid, counterPos)) {
                 plateNow(level, maid, counterPos);
             } else {
@@ -148,7 +153,7 @@ public class WaiterPlateTask extends MaidCheckRateTask {
      * tick setIfAbsent vanilla 键；读=canStillUse/walkTargetOf/stop 到点臂（自定义锚键）；
      * 清=stop 双清（vanilla 键+自定义锚键——锚键宿主无任何清理方且 ExpirableValue 永不过期，
      * 不双清=同一 Brain 生命周期内锁恒闭）；锁=入口 VALUE_ABSENT（TARGET_POS——上游行为
-     * 全家同键=同优先级互斥的显式第二道闸，Neo 1.21.1 口径）。
+     * 全家同键=同优先级互斥的显式第二道闸，Neo 1.21.1 口径；T3/F-9340 start 持、stop 释）。
      */
     @Override
     protected void stop(ServerLevel level, EntityMaid maid, long gameTime) {
@@ -163,6 +168,7 @@ public class WaiterPlateTask extends MaidCheckRateTask {
         }
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
+        maid.getBrain().eraseMemory(ModEntities.TARGET_POS.get()); // T3/F-9340 持锁释放（start 写 TARGET_POS→stop 释）
         maid.setDeltaMovement(Vec3.ZERO);
     }
 

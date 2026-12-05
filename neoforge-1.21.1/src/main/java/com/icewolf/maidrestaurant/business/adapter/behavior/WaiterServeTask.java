@@ -21,6 +21,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.behavior.BlockPosTracker;
 import net.minecraft.world.entity.ai.behavior.PositionTracker;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
@@ -58,7 +59,8 @@ import org.slf4j.LoggerFactory;
  * ScheduleBoardBlockEntity:247-250 接线表实证）+D-5 显式配对门（机缺位→false——
  * WaiterWashTask :98-102 同款供链传导防御面）。</p>
  *
- * <p>锁键=TARGET_POS VALUE_ABSENT（Neo 1.21.1 家规）；五覆写 catch(Throwable)+logGuard
+ * <p>锁键=TARGET_POS VALUE_ABSENT（Neo 1.21.1 家规——T3/F-9340 start 持锁写 TARGET_POS、
+ * stop 释放）；五覆写 catch(Throwable)+logGuard
  * 护栏；warnThrottled F-8302 键文分离；实例无状态（跨女仆共享安全）。多侍者并发取同台
  * =到点 getPlateStack 竞态零盘 WARN 节流自愈（serve-plate-gone 观测面——取零必响家族
  * 口径；T-D3 后他侍者先取=台在盘位空分支承载〔R2[5] 宣称面补达〕）。发现域=执照工作区
@@ -115,6 +117,9 @@ public class WaiterServeTask extends MaidCheckRateTask {
             if (target == null) {
                 return;
             }
+            // T3/F-9340 持锁：fork 行为入口写 TARGET_POS（即时动作臂先持锁再动作；stop 尾
+            // 与 WALK_TARGET 双清并列释放）
+            maid.getBrain().setMemory(ModEntities.TARGET_POS.get(), new BlockPosTracker(target));
             if (isCloseEnough(maid, target)) {
                 arrive(level, maid, target);
             } else {
@@ -248,7 +253,7 @@ public class WaiterServeTask extends MaidCheckRateTask {
     /**
      * 记忆键配对面（三点=F-9137 锁锚分离纪律，WaiterGreetTask 同构）：写=start 走位三写
      * +tick setIfAbsent vanilla 键；读=canStillUse/walkTargetOf/stop 到点臂；清=stop 双清；
-     * 锁=入口 VALUE_ABSENT（TARGET_POS）。
+     * 锁=入口 VALUE_ABSENT（TARGET_POS——T3/F-9340 start 持、stop 释）。
      */
     @Override
     protected void stop(ServerLevel level, EntityMaid maid, long gameTime) {
@@ -262,6 +267,7 @@ public class WaiterServeTask extends MaidCheckRateTask {
         }
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
+        maid.getBrain().eraseMemory(ModEntities.TARGET_POS.get()); // T3/F-9340 持锁释放（start 写 TARGET_POS→stop 释）
         maid.setDeltaMovement(Vec3.ZERO);
     }
 

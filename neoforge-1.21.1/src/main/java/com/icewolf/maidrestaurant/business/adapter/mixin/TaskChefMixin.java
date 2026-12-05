@@ -24,7 +24,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * ——详见 DisposeOrderTask 类注〕；
  * 设计源=Forge b8d45ee TaskChefMixin 直迁，壳=Neo 线 TaskWaiterMixin 同构）。宿主=前置
  * {@code TaskChef#createBrainTasks}（0.5.2-1.21.1 反编译 :46-55——返回 Lists.newArrayList
- * 可变 List，RETURN 臂追加零破坏；前置四行为全优先级 5，追加行为同优先级=同键互斥单活）。
+ * 可变 List，RETURN 臂追加零破坏；前置四行为全优先级 5，追加行为同优先级=同键互斥单活
+ * ——互斥承载=TARGET_POS 持锁，T3/F-9340 fork 差事 start 持、stop 释）。
  * 追加={@link ChefTakeOrderTask}+{@link DisposeOrderTask}（60,0.4F,2.5）——参数对齐前置
  * MaidGatherMaterialTask (60,0.4F,2.5) 同款（TaskChef 反编译 :49）；接单=WP11 主题①回植
  * （forge 同族直迁，用户玩法拍板「女仆接单」，挑纸语义逐字保形——Neo 形态适配三笔申报见
