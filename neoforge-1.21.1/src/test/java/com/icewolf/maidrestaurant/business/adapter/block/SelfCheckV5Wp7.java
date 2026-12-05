@@ -34,8 +34,9 @@ import java.util.List;
  * 句自残余清单移除〕；completeDelivery 收益直发面
  * （配送费结算给女仆主人，wiki 0.5.8⑧ 差异面，不经店账本三截断）=规格申报项归主会话；
  * blockstate/model 客户端解析=server-only 门盲区（runServer 不解析资源），真机核=WP8
- * （R19 教训面）；schedule_board 死配方已删（7cd13fd——M 键 order_menu=前置 0.5.2 已
- * 退役、数据包加载 ERROR 噪音源；恢复=git 57ce019 树内取回），非残余勿再重开；
+ * （R19 教训面）；schedule_board 配方已按 2026-12-06 用户裁补回（新建 recipe/
+ * schedule_board.json=0.3.12 结构照搬、中心物换 maid_restaurant:cooking_guide——57ce019
+ * 旧版中心物 order_menu 前置已退役不可取回，7cd13fd 删除动机保持），非残余勿再重开；
  * 两阈值编辑视图（PrecookTargets 写口）与洗碗下限载体=D 档行为批/呈现批落位（本批排班表
  * BE 已按载体拆分裁除字段）；T1 修复后挂单夹创造破坏=零块本体掉落（内容 onRemove 弹+
  * loot 表生存路径——fork10 形态对齐申报，非缺陷）。</p>
@@ -95,7 +96,7 @@ public final class SelfCheckV5Wp7 {
         // F-9259 ②线已接线（DELIVER_STATION 腿）+圆心=绑店机位语义完整，消费面钉=Wp6 PIN-DELIVERY-FACE
         RESIDUALS.add("completeDelivery 收益直发面（配送费结算给女仆主人，wiki 0.5.8⑧ 差异面，不经店账本三截断）=规格申报项归主会话裁决");
         RESIDUALS.add("blockstate/model 客户端解析=server-only 门盲区（runServer 不解析资源），真机核=WP8（R19 教训面）");
-        RESIDUALS.add("schedule_board 死配方已删（7cd13fd——M 键 order_menu=前置 0.5.2 已退役、数据包加载 ERROR 噪音源；恢复=git 57ce019 树内取回），非残余勿再重开");
+        RESIDUALS.add("schedule_board 配方已按 2026-12-06 用户裁补回（新建 recipe/schedule_board.json=0.3.12 结构照搬、中心物换 maid_restaurant:cooking_guide——57ce019 旧版中心物 order_menu 前置已退役不可取回，7cd13fd 删除动机保持），非残余勿再重开");
         RESIDUALS.add("两阈值编辑视图（PrecookTargets 写口）与洗碗下限载体=D 档行为批/呈现批落位（本批排班表 BE 已按载体拆分裁除字段）");
         RESIDUALS.add("T1 修复后挂单夹创造破坏=零块本体掉落（内容 onRemove 弹+loot 表生存路径——fork10 形态对齐申报，非缺陷）");
 
