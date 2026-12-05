@@ -1,4 +1,4 @@
-package com.icewolf.maidrestaurant.business.presentation;
+package com.icewolf.maidrestaurant.business.adapter.client;
 
 import com.icewolf.maidrestaurant.business.network.CollectActionC2S;
 import com.icewolf.maidrestaurant.business.network.CollectQueryC2S;
@@ -7,7 +7,9 @@ import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
- * 收款栏 client 面（WP5 A 路线呈现层——V4.1 CollectBarClient 直迁）：OTC 打单机 GUI 收款
+ * 收款栏 client 面（WP5 A 路线呈现层——V4.1 CollectBarClient 直迁；F-9333 迁
+ * presentation→adapter/client——adapter→presentation 全树唯一反向边消解，落位=本包
+ * ScheduleBoardClient/WaiterZoneOverlayRenderer 同包先例）：OTC 打单机 GUI 收款
  * 栏的客户端状态与发送口。只读领域状态（S2C 同步的可领余额——pending query 生命周期键控：
  * init 重置置 loading，切店不显上一店余额）+转递玩家命令（C2S 查询/收款），不产生业务
  * 决策（分层：呈现→契约[network 中立包]/领域）。client-only（CollectBarBridge 反射触达

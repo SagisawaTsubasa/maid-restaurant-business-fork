@@ -34,7 +34,7 @@ import net.minecraft.nbt.CompoundTag;
  * （三 @WrapOperation 计数+<b>三锚抑制存在与识别序</b> B1/F-8229：trySubmitDelivery 注解行
  * 计数=2〔Wrap+Inject〕/锚二锚三注解行=1/suppress helper isActivePackage 门行&lt;命中行=
  * 「无条件 cancel」禁形；锚二显式 PASS）+铃单拆包双入口+<b>护栏 catch 计数与保币臂序</b>
- * E1/F-8232（Bag catch=3/Box≥1/Bell≥1/Screen≥2；wrap helper catch 内 original.call）；⑤袋增补
+ * E1/F-8232（Bag catch=6〔F-9361 按钉P4i 现值恰 6 改述〕/Box≥1/Bell≥1/Screen≥2；wrap helper catch 内 original.call）；⑤袋增补
  * 源钉（isActivePackage 门→foodsOk 判型门→标记写序断言 D1/F-8231——「标记无条件写」变异即红；
  * bell-pack-no-foods WARN 观测腿）；⑥铃单改道源钉（产单直调+两处订正+机字段盖章+escrowOrder
  * 扣款+<b>拆包八点序</b>：isActivePackage→canUnpack→machineDimOf→dim_mismatch→package_corrupt
@@ -50,7 +50,7 @@ import net.minecraft.nbt.CompoundTag;
  * 2026-12-05——点检查不新增不维护，mixin 完整性改由 runServer distinct Mixing 门承担，
  * 禁新钉替代）
  * package 现值——「绿而坏」三类变异全红+P8h/P8i 整行锚+S2C 反射桥四参 I1/F-8236+收款补偿
- * uncollectEarnings 行 J2/F-8239）；⑨lang 双文件键面（九键+六新键 G5/I2）+<b>CollectNetwork
+ * uncollectEarnings 行 J2/F-8239）；⑨lang 双文件键面（钉P9 现值 16 键——F-9361 改述 G5/I2）+<b>CollectNetwork
  * 中文消息字面量负向禁形</b>；⑩F1 jar 漂移钉（交付 jar 内 OrderMachineScreen.class 常量池
  * 字节含 init/containerTick/OrderMachineScreenHandler——OTC 换版删方法漂移即红）。
  * <b>不可静态钉面</b>（残余，防线=runServer 集成门/真机清单）：mixin 生产形态 apply（common
@@ -122,7 +122,7 @@ public final class SelfCheckV5Wp5 {
         Path collectNet = srcRoot.resolve("com/icewolf/maidrestaurant/business/adapter/network/CollectNetwork.java");
         Path bridge = srcRoot.resolve("com/icewolf/maidrestaurant/business/adapter/network/CollectBarBridge.java");
         Path mainCls = srcRoot.resolve("com/icewolf/maidrestaurant/business/MaidRestaurantBusiness.java");
-        Path collectClient = srcRoot.resolve("com/icewolf/maidrestaurant/business/presentation/CollectBarClient.java");
+        Path collectClient = srcRoot.resolve("com/icewolf/maidrestaurant/business/adapter/client/CollectBarClient.java");
 
         pinF9090Behavior(earning, payment);
         pinActiveGate(payment);
@@ -680,7 +680,7 @@ public final class SelfCheckV5Wp5 {
                         && fileContains(collectNet, "ledger.uncollectEarnings(amount - given)")
                         && fileContains(collectNet, "machine.setChanged()"));
         check("钉P8d S2C 反射桥缺失（专用服不触 client 类——I1 四参签名）",
-                fileContains(bridge, "com.icewolf.maidrestaurant.business.presentation.CollectBarClient")
+                fileContains(bridge, "com.icewolf.maidrestaurant.business.adapter.client.CollectBarClient")
                         && fileContains(bridge, "FMLEnvironment.dist.isClient()")
                         && fileContains(bridge, "handleState\", long.class, boolean.class, String.class, long.class)"));
         check("钉P8e 主类网络接线缺失（RegisterPayloadHandlersEvent addListener）",

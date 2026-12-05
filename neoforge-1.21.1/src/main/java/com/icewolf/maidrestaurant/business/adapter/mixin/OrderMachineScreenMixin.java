@@ -1,7 +1,7 @@
 package com.icewolf.maidrestaurant.business.adapter.mixin;
 
 import cn.breezeth.ordertocook.screen.OrderMachineScreen;
-import com.icewolf.maidrestaurant.business.presentation.CollectBarClient;
+import com.icewolf.maidrestaurant.business.adapter.client.CollectBarClient;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * mixin 树「OrderMachineScreen 打单机界面画收款栏」存活 3 之一）：OTC OrderMachineScreen
  * init TAIL 侧栏追加收款按钮（布局复刻 OTC init 同式常量：upgrade/toggle/rank/rename 侧栏
  * 纵序；oc$ 公开访问器取 GUI 基准——OTC 1.3.6 :232-247 四访问器 public 实证），containerTick
- * 刷标签。逻辑全在 presentation.CollectBarClient（本类=注入壳，无业务）。
+ * 刷标签。逻辑全在 adapter.client.CollectBarClient（F-9333 迁移；本类=注入壳，无业务）。
  * fallback=存钱罐不触发（A 路线已定⑪）。
  *
  * <p>护栏（E2/F-8232）：两回调 try/catch(Throwable)+客户端侧节流（RuntimeState 为服务端
