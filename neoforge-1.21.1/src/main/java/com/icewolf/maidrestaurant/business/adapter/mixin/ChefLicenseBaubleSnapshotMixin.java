@@ -1,14 +1,19 @@
 package com.icewolf.maidrestaurant.business.adapter.mixin;
 
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
+import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.data.task_data.ChefInformation;
 import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
 import com.mastermarisa.maid_restaurant.data.zone.ZoneSlot;
 import com.mastermarisa.maid_restaurant.data.zone.ZoneStorage;
 import com.mastermarisa.maid_restaurant.init.ModTaskDataKeys;
 import com.mastermarisa.maid_restaurant.item.bauble.ChefLicenseBauble;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -27,18 +32,35 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 不动照 055 册裁——侍者读面=fork OtcFaces.waiterWorkZone 读 WORK 段〔0.5.5-W1 换段原
  * PREP〕）。落盘件=常驻件
  * （mixins.json mixins 节 14→16 同批；钉P8f2 计件精确集已于 055d 退役=runServer distinct
- * Mixing 门承担）。R7：本包=mixin 配置声明包整包禁区。
+ * Mixing 门承担）。
+ * <p>护栏（T7/F-9356——本仓 mixin catch(Throwable) 家族 35/35 收口）：回调体全包裹，降级=
+ * 跳过快照（宿主 onPutOn :12-18 已落三段原值=行为回到 fork 介入前）；catch 走
+ * RuntimeState.shouldLog 1200t 节流 ERROR（键带维度，钟=maid.level() ServerLevel 判形
+ * OtcFaces:460-463 同款），非静默。R7：本包=mixin 配置声明包整包禁区。
  */
 @Mixin(ChefLicenseBauble.class)
 public class ChefLicenseBaubleSnapshotMixin {
 
+    @Unique
+    private static final Logger MRB$LOGGER = LoggerFactory.getLogger("mrb/ChefLicenseBaubleSnapshot");
+
     @Inject(method = "onPutOn(Lcom/github/tartaricacid/touhoulittlemaid/entity/passive/EntityMaid;Lnet/minecraft/world/item/ItemStack;)V",
             at = @At("TAIL"))
     private void mrb$snapshotWorkZoneToAllSlots(EntityMaid maid, ItemStack baubleItem, CallbackInfo ci) {
-        AbstractZone work = ZoneStorage.get(baubleItem, ZoneSlot.WORK);
-        if (work == null) {
-            return; // 前置已 setData(ChefInformation(W,S,P)) 同值——无区快照三段全空=同语义幂等
+        try {
+            AbstractZone work = ZoneStorage.get(baubleItem, ZoneSlot.WORK);
+            if (work == null) {
+                return; // 前置已 setData(ChefInformation(W,S,P)) 同值——无区快照三段全空=同语义幂等
+            }
+            maid.setData(ModTaskDataKeys.CHEF_INFO, new ChefInformation(work, work, work));
+        } catch (Throwable t) {
+            // 护栏（T7/F-9356 本仓 mixin catch 家族）：退化=跳过快照（宿主 onPutOn 已落三段原值）；
+            // 节流 ERROR 非静默（键带维度，钟=maid.level() ServerLevel 判形——OtcFaces:460-463 同款）
+            String key = maid.level().dimension().location() + "|mixin|chef-license-snapshot|guard";
+            if (RuntimeState.get().shouldLog(key,
+                    maid.level() instanceof ServerLevel sl ? sl.getGameTime() : 0L, 1200L)) {
+                MRB$LOGGER.error("[mrb] 厨师执照工作区快照异常拦截（退化=跳过快照，宿主三段原值生效）", t);
+            }
         }
-        maid.setData(ModTaskDataKeys.CHEF_INFO, new ChefInformation(work, work, work));
     }
 }

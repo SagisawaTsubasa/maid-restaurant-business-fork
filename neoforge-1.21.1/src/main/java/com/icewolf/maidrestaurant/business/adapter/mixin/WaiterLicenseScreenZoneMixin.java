@@ -18,6 +18,8 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -53,6 +55,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * {@link WaiterLicenseItemZoneMixin} 注入后自动过门，本屏单行=supportsZone 对齐零死按钮
  * （可行性 §4b；0.5.5-W1 换段后点行强制 WORK 语义）。R2：服务端从主手取 stack——手持执照点按（与厨师执照原生一致，屏不复制
  * 该提示=原生同缺省）。R5：zone 写回客户端组件同步滞后=前置原生同款瑕疵，对齐不修。
+ * <p>护栏（T7/F-9356——本仓 mixin catch(Throwable) 家族 35/35 收口）：三回调体全包裹，
+ * 降级=init 不建行/render 不画该行/click 不消费（cir 不动落回宿主选择器链）；client 无
+ * RuntimeState=节流门用实例字段 mrb$lastGuardLogAt（屏实例每次开屏新建，逐帧渲染只跑
+ * 在本实例上；1s 间隔 slf4j ERROR——OrderMachineScreenMixin 同族形态），非静默。
  * R7：本包=mixin 配置声明包整包禁区。
  */
 @Mixin(com.mastermarisa.maid_restaurant.client.gui.screen.WaiterLicenseScreen.class)
@@ -98,57 +104,92 @@ public abstract class WaiterLicenseScreenZoneMixin extends Screen {
     @Unique
     private final List<IconButton> mrb$buttons = new ArrayList<>();
 
+    @Unique
+    private static final Logger MRB$LOGGER = LoggerFactory.getLogger("mrb/WaiterLicenseScreenZone");
+
+    /** 护栏节流门（T7/F-9356——client 无 RuntimeState；屏实例一次开屏一个=实例字段够用，
+     * 逐帧渲染只跑在本实例上；随屏实例回收，无注销面）。 */
+    @Unique
+    private long mrb$lastGuardLogAt = 0L;
+
     protected WaiterLicenseScreenZoneMixin() {
         super(Component.empty());
     }
 
     @Inject(method = "init()V", at = @At("TAIL"))
     private void mrb$addZoneRows(CallbackInfo ci) {
-        this.mrb$buttons.clear();
-        for (ZoneSlot slot : MRB$SLOTS) {
-            this.mrb$buttons.add(new IconButton(new Rectangle(0, 0, 16, 16),
-                    MRB$CUBOID_ICON, MRB$CUBOID_ICON_HOVERED,
-                    Component.translatable("gui.maid_restaurant.zone.select_cuboid"),
-                    () -> this.mrb$select(slot, SelectZoneMessage.Action.CUBOID)));
-            this.mrb$buttons.add(new IconButton(new Rectangle(0, 0, 16, 16),
-                    MRB$POINTSET_ICON, MRB$POINTSET_ICON_HOVERED,
-                    Component.translatable("gui.maid_restaurant.zone.select_pointset"),
-                    () -> this.mrb$select(slot, SelectZoneMessage.Action.POINTSET)));
+        try {
+            this.mrb$buttons.clear();
+            for (ZoneSlot slot : MRB$SLOTS) {
+                this.mrb$buttons.add(new IconButton(new Rectangle(0, 0, 16, 16),
+                        MRB$CUBOID_ICON, MRB$CUBOID_ICON_HOVERED,
+                        Component.translatable("gui.maid_restaurant.zone.select_cuboid"),
+                        () -> this.mrb$select(slot, SelectZoneMessage.Action.CUBOID)));
+                this.mrb$buttons.add(new IconButton(new Rectangle(0, 0, 16, 16),
+                        MRB$POINTSET_ICON, MRB$POINTSET_ICON_HOVERED,
+                        Component.translatable("gui.maid_restaurant.zone.select_pointset"),
+                        () -> this.mrb$select(slot, SelectZoneMessage.Action.POINTSET)));
+            }
+        } catch (Throwable t) {
+            // 护栏（T7/F-9356 本仓 mixin catch 家族）：降级=不建行（开屏一次事件级；cir 不动=宿主链零触碰）
+            this.mrb$throttledGuardError("add-zone-rows", t);
         }
     }
 
     @Inject(method = "render(Lnet/minecraft/client/gui/GuiGraphics;IIF)V", at = @At("TAIL"))
     private void mrb$renderZoneRows(GuiGraphics graphics, int mouseX, int mouseY,
             float partialTick, CallbackInfo ci) {
-        ItemStack license = this.mrb$displayLicense();
-        for (int i = 0; i < MRB$SLOTS.length; i++) {
-            int y = this.topPos + MRB$ROW_Y[i];
-            Component label = Component.translatable("gui.mrb.zone.workspace");
-            int labelX = this.leftPos + 41 - this.font.width(label) / 2;
-            int labelY = y + 8 - 9 / 2;
-            graphics.drawString(this.font, label, labelX, labelY, -1, false);
-            AbstractZone zone = ZoneStorage.get(license, MRB$SLOTS[i]);
-            if (zone != null) {
-                Component value = ZoneSummary.shortSummary(zone).copy();
-                labelX = this.leftPos + 96 - this.font.width(value) / 2;
-                labelY = y + 9 - 9 / 2;
-                graphics.drawString(this.font, value, labelX, labelY, -3418113, false);
+        try {
+            ItemStack license = this.mrb$displayLicense();
+            for (int i = 0; i < MRB$SLOTS.length; i++) {
+                int y = this.topPos + MRB$ROW_Y[i];
+                Component label = Component.translatable("gui.mrb.zone.workspace");
+                int labelX = this.leftPos + 41 - this.font.width(label) / 2;
+                int labelY = y + 8 - 9 / 2;
+                graphics.drawString(this.font, label, labelX, labelY, -1, false);
+                AbstractZone zone = ZoneStorage.get(license, MRB$SLOTS[i]);
+                if (zone != null) {
+                    Component value = ZoneSummary.shortSummary(zone).copy();
+                    labelX = this.leftPos + 96 - this.font.width(value) / 2;
+                    labelY = y + 9 - 9 / 2;
+                    graphics.drawString(this.font, value, labelX, labelY, -3418113, false);
+                }
+                this.mrb$buttons.get(i * 2).frame.setLocation(this.leftPos + 134, y);
+                this.mrb$buttons.get(i * 2 + 1).frame.setLocation(this.leftPos + 152, y);
             }
-            this.mrb$buttons.get(i * 2).frame.setLocation(this.leftPos + 134, y);
-            this.mrb$buttons.get(i * 2 + 1).frame.setLocation(this.leftPos + 152, y);
+            this.mrb$buttons.forEach(button -> button.render(graphics, mouseX, mouseY));
+            this.mrb$buttons.forEach(button -> button.tryRenderTooltip(graphics, mouseX, mouseY));
+        } catch (Throwable t) {
+            // 护栏（T7/F-9356 本仓 mixin catch 家族）：降级=本帧不画该行（ZoneStorage.get 坏执照
+            // NBT 可抛——P2 定级链）；逐帧回调=节流 ERROR 防刷屏
+            this.mrb$throttledGuardError("render-zone-rows", t);
         }
-        this.mrb$buttons.forEach(button -> button.render(graphics, mouseX, mouseY));
-        this.mrb$buttons.forEach(button -> button.tryRenderTooltip(graphics, mouseX, mouseY));
     }
 
     @Inject(method = "mouseClicked(DDI)Z", at = @At("HEAD"), cancellable = true)
     private void mrb$clickZoneButtons(double mouseX, double mouseY, int button,
             CallbackInfoReturnable<Boolean> cir) {
-        for (IconButton iconButton : this.mrb$buttons) {
-            if (iconButton.onMouseClicked(mouseX, mouseY, button)) {
-                cir.setReturnValue(true);
-                return;
+        try {
+            for (IconButton iconButton : this.mrb$buttons) {
+                if (iconButton.onMouseClicked(mouseX, mouseY, button)) {
+                    cir.setReturnValue(true);
+                    return;
+                }
             }
+        } catch (Throwable t) {
+            // 护栏（T7/F-9356 本仓 mixin catch 家族）：降级=不消费（cir 不动——落回宿主选择器/super 链）
+            this.mrb$throttledGuardError("click-zone-buttons", t);
+        }
+    }
+
+    /** 护栏节流 ERROR（1s 间隔——client 无 RuntimeState，OrderMachineScreenMixin 同族形态）。 */
+    @Unique
+    private void mrb$throttledGuardError(String cbName, Throwable t) {
+        long now = System.currentTimeMillis();
+        if (now - this.mrb$lastGuardLogAt >= 1000L) {
+            this.mrb$lastGuardLogAt = now;
+            MRB$LOGGER.error("[mrb] 侍者执照屏划区行异常拦截（1s 节流——降级动作已随 catch 臂）：callback={}",
+                    cbName, t);
         }
     }
 

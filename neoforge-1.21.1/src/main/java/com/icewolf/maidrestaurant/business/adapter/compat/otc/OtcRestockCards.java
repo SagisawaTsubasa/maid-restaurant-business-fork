@@ -49,11 +49,13 @@ import org.slf4j.LoggerFactory;
  * 汇总)，同文件 :39-92 实证）。ForkOrderPaper/ForkOrderProcessor 入队段随本类落位退役
  * （捕获/托管/心跳对账锚换补货卡+OTC 单号；配送/资金/对账三段 fork 件不动）。
  *
- * <p><b>派生单号（多菜拆卡）</b>：单菜单=一卡，子单号=OTC 原单号直派生
+ * <p><b>派生单号（单菜一卡/多菜复合卡）</b>：单菜单=一卡，子单号=OTC 原单号直派生
  * （{@link OrderPaperPort#requestSource}——「dd%06d」串非 UUID，nameUUIDFromBytes 确定性
- * 派生，OtcRuntimeIdState 实证）；多菜单=N 卡，每菜子单号=requestSource(orderId+"#"
- * +dishId)——RestockOrderProcessor.inflight 按 orderId 汇总（:165-193 实证），同单多菜
- * 共号会让 deficit 跨菜互扣（deficit=target−current−inflight :65），故逐菜独立子号。子号
+ * 派生，OtcRuntimeIdState 实证）；多菜单=一张复合卡（D18——格 0..N-1 菜指南子条目一卡
+ * 承载，F-9263 复合卡族），逐菜子单号=requestSource(orderId+"#"+dishId) 展开臂派生
+ * （processCompositeCard :340 deriveChildId(parent,true,dishId)）——RestockOrderProcessor
+ * .inflight 按 orderId 汇总（:165-193 实证），同单多菜共号会让 deficit 跨菜互扣
+ * （deficit=target−current−inflight :65），故逐菜独立子号。子号
  * 确定性派生=「OTC 单号→N 子单」归属映射零新表（卡面 {@link #TAG_PARENT} 自带父单号，
  * 撤卡/对账按父单号扫核心槽即得 N 子单，R14 无新可变集合）。托管/退款/对账仍锚 OTC
  * 原单号（Router/托管台账接口零变化）。</p>

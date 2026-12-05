@@ -1,5 +1,6 @@
 package com.icewolf.maidrestaurant.business.adapter.mixin;
 
+import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.data.zone.ZoneSelection;
 import com.mastermarisa.maid_restaurant.data.zone.ZoneSlot;
 import com.mastermarisa.maid_restaurant.item.IZoneHolder;
@@ -15,6 +16,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -37,14 +40,21 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  *     AREA=补货单专属语义污染不加，子集外槽=死按钮/语义冲突不加）。supportsZone
  *     不写=IZoneHolder default（0.5.5 IZoneHolder.java:9-11 基于 zoneSlots().contains）自动生效，
  *     选区唯一门 ZoneSelectionHandler.start :28（instanceof IZoneHolder）注入后自动过。</li>
- * <li><b>use HEAD 选区分流</b>：isSelecting 时镜像 ChefLicenseItem.use :44-49 形态（服务端
- *     onUseAir(stack,player)+sidedSuccess——0.5.5 ChefLicenseItem.java:44-49 实证签名）；为假
- *     不 cancel，宿主原「开 WaiterLicenseScreen」行为原样保留（不破坏原行为=可行性 §2c）。</li>
+ * <li><b>use HEAD 选区分流</b>：主手门+isSelecting 时镜像 ChefLicenseItem.use :42-49 形态
+ *     （含主手门——T7/F-9357：宿主 use :24-25 主手门在 HEAD 截胡前不可达，副手须本臂先行
+ *     放行回宿主返 fail；服务端 onUseAir(stack,player)+sidedSuccess——0.5.5
+ *     ChefLicenseItem.java:42-49 实证签名）；非主手/为假不 cancel，宿主原「开
+ *     WaiterLicenseScreen」行为原样保留（不破坏原行为=可行性 §2c）。</li>
  * <li><b>onItemUseFirst 新增 override</b>：宿主无此方法（Item 虚方法）——mixin 类声明同签名
  *     public 方法合并为宿主新 override（可行性 §2c/§3a 标准手法），委托
  *     {@link ZoneSelectionHandler#onUseBlock}（本体按 main-hand+isSelecting+side 自守卫 :34-79）。
  *     无 @Unique：宿主未来原生加同名方法时 defaultRequire=1 硬报错（可发现性优先=可行性 R6）。</li>
  * </ul>
+ *
+ * <p>护栏（T7/F-9356——本仓 mixin catch(Throwable) 家族 35/35 收口）：注入回调体全包裹，
+ * 降级=cir 不动放行宿主 use（副手/非选区语义零改）；服务端 catch 走 RuntimeState.shouldLog
+ * 1200t 节流 ERROR（键带维度），客户端事件级直接 ERROR 非静默。onItemUseFirst 降级=PASS
+ * （宿主无 useOn——vanilla Item.useOn 本就 PASS）。</p>
  * shortcut: isFoil 选区发光未注入（宿主无 isFoil 方法可挂注入点；合并式新增无法干净委托
  * Item.isFoil 原语义，视觉反馈非功能面——升级宿主原生实现 isFoil 或有真机反馈需求时补）,
  * A-4 审查/真机清单反馈时升级
@@ -56,6 +66,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(WaiterLicenseItem.class)
 public abstract class WaiterLicenseItemZoneMixin implements IZoneHolder {
+
+    @Unique
+    private static final Logger MRB$LOGGER = LoggerFactory.getLogger("mrb/WaiterLicenseItemZoneMixin");
 
     @Unique
     private static final Set<ZoneSlot> MRB$ZONE_SLOTS =
@@ -74,12 +87,26 @@ public abstract class WaiterLicenseItemZoneMixin implements IZoneHolder {
     @Inject(method = "use", at = @At("HEAD"), cancellable = true)
     private void mrb$zoneSelectUse(Level level, Player player, InteractionHand hand,
             CallbackInfoReturnable<InteractionResultHolder<ItemStack>> cir) {
-        ItemStack stack = player.getItemInHand(hand);
-        if (ZoneSelection.isSelecting(stack)) {
-            if (!level.isClientSide()) {
-                ZoneSelectionHandler.onUseAir(stack, player);
+        if (hand != InteractionHand.MAIN_HAND) {
+            return; // T7/F-9357 主手门：副手落回宿主 use（宿主 :24-25 返 fail——门序=ChefLicenseItem.use :42-44）
+        }
+        try {
+            ItemStack stack = player.getItemInHand(hand);
+            if (ZoneSelection.isSelecting(stack)) {
+                if (!level.isClientSide()) {
+                    ZoneSelectionHandler.onUseAir(stack, player);
+                }
+                cir.setReturnValue(InteractionResultHolder.sidedSuccess(stack, level.isClientSide()));
             }
-            cir.setReturnValue(InteractionResultHolder.sidedSuccess(stack, level.isClientSide()));
+        } catch (Throwable t) {
+            // 护栏（T7/F-9356 本仓 mixin catch 家族）：退化=cir 不动放行宿主 use（原开屏行为）；错误必须响
+            if (level.isClientSide()) {
+                MRB$LOGGER.error("[mrb] 侍者执照选区分流异常拦截（客户端事件级——退化=放行宿主开屏）", t);
+            } else if (RuntimeState.get().shouldLog(
+                    level.dimension().location() + "|mixin|waiter-license-zone-use|guard",
+                    level.getGameTime(), 1200L)) {
+                MRB$LOGGER.error("[mrb] 侍者执照选区分流异常拦截（退化=放行宿主开屏）", t);
+            }
         }
     }
 
@@ -88,6 +115,19 @@ public abstract class WaiterLicenseItemZoneMixin implements IZoneHolder {
      * （主手/选区态/侧自守卫；shift 取消、超距 320 格拒、点集 toggle 语义全原生承载）。
      */
     public InteractionResult onItemUseFirst(ItemStack stack, UseOnContext context) {
-        return ZoneSelectionHandler.onUseBlock(stack, context);
+        try {
+            return ZoneSelectionHandler.onUseBlock(stack, context);
+        } catch (Throwable t) {
+            // 护栏（T7/F-9356 本仓 mixin catch 家族）：降级=PASS（宿主无 useOn——vanilla Item.useOn 本就 PASS）；错误必须响
+            Level lv = context.getLevel();
+            if (lv.isClientSide()) {
+                MRB$LOGGER.error("[mrb] 侍者执照选区选点异常拦截（客户端事件级——退化=PASS）", t);
+            } else if (RuntimeState.get().shouldLog(
+                    lv.dimension().location() + "|mixin|waiter-license-zone-block|guard",
+                    lv.getGameTime(), 1200L)) {
+                MRB$LOGGER.error("[mrb] 侍者执照选区选点异常拦截（退化=PASS）", t);
+            }
+            return InteractionResult.PASS;
+        }
     }
 }

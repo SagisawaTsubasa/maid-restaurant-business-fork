@@ -9,8 +9,6 @@ import com.mastermarisa.maid_restaurant.init.ModTaskDataKeys;
 import com.mastermarisa.maid_restaurant.maid.behavior.chef.MaidExecuteCookStepTask;
 import com.mastermarisa.maid_restaurant.utils.MemoryUtil;
 import com.mastermarisa.maid_restaurant.utils.PosUtil;
-import java.util.ArrayList;
-import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -100,7 +98,10 @@ public abstract class ChefCookStepYieldMixin {
     private static BlockPos mrb$findYieldPos(ServerLevel level, EntityMaid maid, BlockPos workPos) {
         AbstractZone zone = OtcFaces.chefWorkZone(maid);
         if (zone != null) {
-            List<BlockPos> candidates = new ArrayList<>();
+            // 蓄水池抽样（F-9358）：单次遍历 seen++/nextInt(seen)==0 替换——均匀分布与全量收集后
+            // nextInt(size) 取一同分布，省候选列表（遍历与 isSafePos 查询次数不变）
+            BlockPos picked = null;
+            int seen = 0;
             for (BlockPos pos : zone) {
                 BlockPos p = pos.immutable();
                 int dx = p.getX() - workPos.getX();
@@ -111,10 +112,13 @@ public abstract class ChefCookStepYieldMixin {
                 if (!level.isLoaded(p) || !PosUtil.isSafePos(level, p)) {
                     continue;
                 }
-                candidates.add(p);
+                seen++;
+                if (maid.getRandom().nextInt(seen) == 0) {
+                    picked = p;
+                }
             }
-            if (!candidates.isEmpty()) {
-                return candidates.get(maid.getRandom().nextInt(candidates.size()));
+            if (picked != null) {
+                return picked;
             }
         }
         for (Direction dir : Direction.Plane.HORIZONTAL) {
