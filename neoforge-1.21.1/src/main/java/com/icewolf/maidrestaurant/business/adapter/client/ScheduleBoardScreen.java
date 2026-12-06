@@ -47,6 +47,8 @@ public class ScheduleBoardScreen extends AbstractContainerScreen<ScheduleBoardMe
     private static final String KEY_STATE_ON = "gui.maid_restaurant_business.schedule_board.state.on";
     private static final String KEY_STATE_OFF = "gui.maid_restaurant_business.schedule_board.state.off";
     private static final String KEY_WASH_FLOOR = "gui.maid_restaurant_business.schedule_board.wash.floor";
+    /** 备菜阈值标签（V5.0 备菜阈值批——D-新⑤ 控件带标签，样式同洗碗阈值）。 */
+    private static final String KEY_STOCK_THRESHOLD = "gui.maid_restaurant_business.schedule_board.stock.threshold";
 
     // ===== F-9362 标签回读载体：10 钮存字段（回读必需引用载体——children() 按消息匹配=脆断；
     // 洗碗加减钮不在此列：数值显示走 DataSlot 逐帧读，无标签面不动）=====
@@ -135,14 +137,15 @@ public class ScheduleBoardScreen extends AbstractContainerScreen<ScheduleBoardMe
             send(menu, ScheduleBoardUpdatePacket.TYPE_AUTO_COOKING, newVal);
         }).bounds(leftX, funcStartY + rowGap, 85, btnHeight).build());
 
-        preCookingButton = addRenderableWidget(Button.builder(Component.translatable(KEY_TOGGLE_PRE_COOKING, onOff(menu.isAutoPreCooking())), btn -> {
-            boolean newVal = !menu.isAutoPreCooking();
-            send(menu, ScheduleBoardUpdatePacket.TYPE_AUTO_PRE_COOKING, newVal);
-        }).bounds(rightX, funcStartY + rowGap, 85, btnHeight).build());
-
+        // D-新①（V5.0 备菜阈值批）：功能行2 右列=收盘、行3 左列=备菜（原两钮位互换）
         collectButton = addRenderableWidget(Button.builder(Component.translatable(KEY_TOGGLE_COLLECT, onOff(menu.isAutoCollect())), btn -> {
             boolean newVal = !menu.isAutoCollect();
             send(menu, ScheduleBoardUpdatePacket.TYPE_AUTO_COLLECT, newVal);
+        }).bounds(rightX, funcStartY + rowGap, 85, btnHeight).build());
+
+        preCookingButton = addRenderableWidget(Button.builder(Component.translatable(KEY_TOGGLE_PRE_COOKING, onOff(menu.isAutoPreCooking())), btn -> {
+            boolean newVal = !menu.isAutoPreCooking();
+            send(menu, ScheduleBoardUpdatePacket.TYPE_AUTO_PRE_COOKING, newVal);
         }).bounds(leftX, funcStartY + rowGap * 2, 85, btnHeight).build());
 
         washButton = addRenderableWidget(Button.builder(Component.translatable(KEY_TOGGLE_WASH, onOff(menu.isAutoWash())), btn -> {
@@ -150,41 +153,61 @@ public class ScheduleBoardScreen extends AbstractContainerScreen<ScheduleBoardMe
             send(menu, ScheduleBoardUpdatePacket.TYPE_AUTO_WASH, newVal);
         }).bounds(rightX, funcStartY + rowGap * 2, 85, btnHeight).build());
 
-        // ========== 底部区域（0.3.0 铃声开关行——阈值区裁除后铃声行原位保留） ==========
+        // ========== 底部带（V5.0 备菜阈值批 D-新③ 重排——左→右：备菜数量设定→铃声钮
+        // 〔宽 52→40 右移〕→洗碗阈值；两阈值组标签在加减控件上方居中〔D-新④〕）==========
         int bellAreaY = funcStartY + rowGap * 3 + 6;
         int bellBtnY = bellAreaY + 14;
         int smallBtnHeight = 16;
 
+        // 备菜数量设定组（最左：-/+ 钮 x+16/x+58，数字与标签居中 x+46——D-新⑤⑥ 全局统一
+        // 阈值，值载体=打单机附件 ShopRules.stockThreshold，写=TYPE_STOCK_THRESHOLD 包）
+        // 减号（界=ShopRules 值域单源，禁复制字面量）
+        addRenderableWidget(Button.builder(Component.literal("§c-"), btn -> {
+            int newVal = Math.max(com.icewolf.maidrestaurant.business.domain.ShopRules.STOCK_THRESHOLD_FLOOR,
+                    menu.getStockThreshold() - 1);
+            send(menu, ScheduleBoardUpdatePacket.TYPE_STOCK_THRESHOLD, newVal);
+        }).bounds(x + 16, bellBtnY, 18, smallBtnHeight).build());
+        // 加号
+        addRenderableWidget(Button.builder(Component.literal("§a+"), btn -> {
+            int newVal = Math.min(com.icewolf.maidrestaurant.business.domain.ShopRules.STOCK_THRESHOLD_CEIL,
+                    menu.getStockThreshold() + 1);
+            send(menu, ScheduleBoardUpdatePacket.TYPE_STOCK_THRESHOLD, newVal);
+        }).bounds(x + 58, bellBtnY, 18, smallBtnHeight).build());
+
         bellButton = addRenderableWidget(Button.builder(Component.translatable(KEY_TOGGLE_BELL, onOff(menu.isBellEnabled())), btn -> {
             boolean newVal = !menu.isBellEnabled();
             send(menu, ScheduleBoardUpdatePacket.TYPE_BELL_ENABLED, newVal);
-        }).bounds(leftX, bellBtnY, 52, smallBtnHeight).build());
+        }).bounds(x + 90, bellBtnY, 40, smallBtnHeight).build());
 
-        // ========== 洗碗下限阈值行（F-9262 案 B 编辑视图——0.3.0 阈值行随铃声行同带复刻，
-        // 值载体=打单机附件 ShopRules〔用户拍 2026-12-03〕；读=DataSlot 同步，写=包面）==========
+        // ========== 洗碗阈值行（F-9262 案 B 编辑视图——值载体=打单机附件 ShopRules；
+        // 读=DataSlot 同步，写=包面；D-新④ 标签移加减控件上方居中，组右移至带右段）==========
         // 阈值减号（界=ShopRules 值域单源，禁复制字面量）
         addRenderableWidget(Button.builder(Component.literal("§c-"), btn -> {
             int newVal = Math.max(com.icewolf.maidrestaurant.business.domain.ShopRules.MIN_PLATES_FLOOR,
                     menu.getMinPlatesToWash() - 1);
             send(menu, ScheduleBoardUpdatePacket.TYPE_MIN_PLATES, newVal);
-        }).bounds(x + 80, bellBtnY, 18, smallBtnHeight).build());
+        }).bounds(x + 144, bellBtnY, 18, smallBtnHeight).build());
 
         // 阈值加号
         addRenderableWidget(Button.builder(Component.literal("§a+"), btn -> {
             int newVal = Math.min(com.icewolf.maidrestaurant.business.domain.ShopRules.MIN_PLATES_CEIL,
                     menu.getMinPlatesToWash() + 1);
             send(menu, ScheduleBoardUpdatePacket.TYPE_MIN_PLATES, newVal);
-        }).bounds(x + 122, bellBtnY, 18, smallBtnHeight).build());
+        }).bounds(x + 186, bellBtnY, 18, smallBtnHeight).build());
     }
 
     /**
      * F-9362：逐拍回读重设标签（真值链=服务端 BE syncToClient→客户端 BE→Menu getter→本处
      * 重设；初始化=init 首刷+resize 重挂，使用=render 前逐拍刷新；文案单源=KEY_*+onOff()+
      * scheduleName() 禁复制字面）。点击回调零乐观写：写成功=标签随 BE 同步翻新（最坏 ≤2 拍
-     * 滞后，无正确性风险）；写被归属闸拒=客户端 BE 保持旧值→标签保持旧值=真值（拒绝另有
-     * 服务端节流 WARN+两不可判定臂红字提示，见 ScheduleBoardUpdatePacket）。模式先例=
-     * OrderMachineScreenMixin mrb$refreshCollectBar（containerTick 刷标签=本仓已验形态）。
-     */
+ * 滞后，无正确性风险）；写被归属闸拒=客户端 BE 保持旧值→标签保持旧值=真值（拒绝另有
+ * 服务端节流 WARN+两不可判定臂红字提示，见 ScheduleBoardUpdatePacket）。模式先例=
+ * OrderMachineScreenMixin mrb$refreshCollectBar（containerTick 刷标签=本仓已验形态）。
+ *
+ * <p>V5.0 备菜阈值批（2026-12-06）：功能行2/3 收盘↔备菜位互换（D-新①）+底部带重排=
+ * 备菜阈值组（新增，值载体 ShopRules.stockThreshold）→铃声钮（52→40 宽右移）→洗碗
+ * 阈值组（标签移加减控件上方居中、数字按宽度居中——D-新③④⑤）。</p>
+ */
     @Override
     protected void containerTick() {
         scheduleButton.setMessage(Component.translatable(KEY_SCHEDULE_LABEL, scheduleName(menu.getWorkSchedule())));
@@ -233,13 +256,17 @@ public class ScheduleBoardScreen extends AbstractContainerScreen<ScheduleBoardMe
         graphics.fill(x + 12, bellAreaY, x + GUI_WIDTH - 12, bellAreaY + 1, 0x808B6914);
         graphics.fill(x + 12, bellAreaY + 35, x + GUI_WIDTH - 12, bellAreaY + 36, 0x808B6914);
 
-        // 洗碗下限阈值显示（F-9262——值=DataSlot 同步缓存逐帧读，按钮标签自更新；
-        // bellBtnY 与 init 同式推算）
+        // 两阈值组标签与数字显示（V5.0 备菜阈值批 D-新④——标签在加减控件上方居中，数字
+        // 按宽度居中于 -/+ 之间；bellBtnY 与 init 同式推算；值=DataSlot 同步缓存逐帧读）
         int bellBtnY = bellAreaY + 14;
-        graphics.drawString(this.font, Component.literal("§b" + this.menu.getMinPlatesToWash()),
-                x + 101, bellBtnY + 4, 0xFF4A2C0A, false);
-        graphics.drawString(this.font, Component.translatable(KEY_WASH_FLOOR),
-                x + 142, bellBtnY + 4, 0xFF4A2C0A, false);
+        graphics.drawCenteredString(this.font, Component.translatable(KEY_STOCK_THRESHOLD),
+                x + 46, bellAreaY + 4, 0xFF4A2C0A);
+        graphics.drawCenteredString(this.font, Component.translatable(KEY_WASH_FLOOR),
+                x + 174, bellAreaY + 4, 0xFF4A2C0A);
+        graphics.drawCenteredString(this.font, Component.literal("§b" + this.menu.getStockThreshold()),
+                x + 46, bellBtnY + 4, 0xFF4A2C0A);
+        graphics.drawCenteredString(this.font, Component.literal("§b" + this.menu.getMinPlatesToWash()),
+                x + 174, bellBtnY + 4, 0xFF4A2C0A);
     }
 
     @Override

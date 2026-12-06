@@ -7,6 +7,7 @@ import com.icewolf.maidrestaurant.business.adapter.menu.ScheduleBoardMenu;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModAttachments;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.icewolf.maidrestaurant.business.domain.ShopRules;
+import java.util.function.Predicate;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -67,6 +68,8 @@ public class ScheduleBoardUpdatePacket implements CustomPacketPayload {
     public static final int TYPE_WORK_SCHEDULE = 8;
     public static final int TYPE_BELL_ENABLED = 9;
     public static final int TYPE_AUTO_ACCEPT = 10;
+    /** 备菜阈值写（V5.0 备菜阈值批 S3——D-新⑥ 照 TYPE_MIN_PLATES 案 B 载体同构）。 */
+    public static final int TYPE_STOCK_THRESHOLD = 11;
 
     private final BlockPos pos;
     private final int type;
@@ -176,27 +179,12 @@ public class ScheduleBoardUpdatePacket implements CustomPacketPayload {
                 case TYPE_AUTO_ACCEPT -> board.setAutoAccept(this.boolValue);
                 // F-9262/D-2（案 B）：阈值载体=打单机附件 ShopRules——排班表 GUI 行经本包
                 // 读写绑定机附件值（排班表=编辑视图，消费链 WaiterWashTask 读同一附件值）。
-                // 写口值域闸在 ShopRules.setMinPlatesToWash（域外拒写 WARN）；附件变更后
-                // machine.setChanged() 标脏（BE 附件持久化纪律）。
-                case TYPE_MIN_PLATES -> {
-                    if (board.hasBoundMachine() && board.getBoundMachinePos() != null
-                            && player.level().isLoaded(board.getBoundMachinePos())
-                            && player.level().getBlockEntity(board.getBoundMachinePos())
-                                    instanceof OrderMachineBlockEntity machine) {
-                        if (machine.getData(ModAttachments.SHOP_RULES)
-                                .setMinPlatesToWash(this.intValue)) {
-                            machine.setChanged();
-                        }
-                    } else {
-                        String noMachineKey = player.level().dimension().location()
-                                + "|schedule-board-packet|" + this.pos.asLong() + "|min-plates-no-machine";
-                        if (RuntimeState.get().shouldLog(noMachineKey,
-                                player.level().getGameTime(), 1200L)) {
-                            LOGGER.warn("[mrb] 阈值写跳过（排班表无绑定机或机缺位）：board={} v={}",
-                                    this.pos.toShortString(), this.intValue);
-                        }
-                    }
-                }
+                // 写通道单源=writeShopRule（V5.0 备菜阈值批 R18 收口：两阈值 case 同构面
+                // 禁复制；写口值域闸在 ShopRules.set* 域外拒写 WARN；变更后 setChanged）。
+                case TYPE_MIN_PLATES -> writeShopRule(player, board, "min-plates-no-machine",
+                        rules -> rules.setMinPlatesToWash(this.intValue), this.intValue);
+                case TYPE_STOCK_THRESHOLD -> writeShopRule(player, board, "stock-threshold-no-machine",
+                        rules -> rules.setStockThreshold(this.intValue), this.intValue);
                 default -> {
                     // 未知型=静默丢包面（旧客户端发新版未知型防御——禁越权写 BE）
                 }
@@ -207,6 +195,42 @@ public class ScheduleBoardUpdatePacket implements CustomPacketPayload {
                 LOGGER.error("[mrb] 排班表更新包处理异常（本包跳过，不穿网络链）：pos={}",
                         this.pos.toShortString(), t);
             }
+        }
+    }
+
+    /**
+     * 阈值写通道单源（TYPE_MIN_PLATES/TYPE_STOCK_THRESHOLD 两 case 同构面 R18 收口）：
+     * 绑定机 ShopRules 附件写口（值域闸在 ShopRules.set*——域外拒写 WARN；拒写返回
+     * false 不标脏）；写成功后 machine.setChanged() 标脏（BE 附件持久化纪律）；无机臂
+     * 节流 WARN 键按 cause 参数分面（同族两键互不吞节流窗）+玩家红字提示（055h R1-fix
+     * F-9386+F-9366 清偿——F-9362 归属闸拒绝臂先例同型「拒绝必须玩家可见」；未绑定=
+     * machine_unbound 新键、写腿时不可达=复用 machine_unreachable，R26 文案按消费点
+     * 分句；红字不回滚 GUI 数字——DataSlot 显示旧值=真值）。
+     */
+    private static void writeShopRule(ServerPlayer player, ScheduleBoardBlockEntity board,
+                                      String warnCause, Predicate<ShopRules> writer, int value) {
+        if (board.hasBoundMachine() && board.getBoundMachinePos() != null
+                && player.level().isLoaded(board.getBoundMachinePos())
+                && player.level().getBlockEntity(board.getBoundMachinePos())
+                        instanceof OrderMachineBlockEntity machine) {
+            if (writer.test(machine.getData(ModAttachments.SHOP_RULES))) {
+                machine.setChanged();
+            }
+        } else {
+            String noMachineKey = player.level().dimension().location()
+                    + "|schedule-board-packet|" + board.getBlockPos().asLong() + "|" + warnCause;
+            if (RuntimeState.get().shouldLog(noMachineKey,
+                    player.level().getGameTime(), 1200L)) {
+                LOGGER.warn("[mrb] 阈值写跳过（排班表无绑定机或机缺位）：board={} cause={} v={}",
+                        board.getBlockPos().toShortString(), warnCause, value);
+            }
+            // F-9386+F-9366 清偿：无机臂玩家知情（F-9362 先例同型红字；未绑定/写腿不可达
+            // 分键——R26 文案按消费点分句）
+            player.displayClientMessage(Component.translatable(
+                    board.hasBoundMachine() && board.getBoundMachinePos() != null
+                            ? "message.business.board.machine_unreachable"
+                            : "message.business.board.machine_unbound")
+                    .withStyle(ChatFormatting.RED), false);
         }
     }
 

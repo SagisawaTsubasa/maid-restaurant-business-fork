@@ -30,7 +30,9 @@ public final class PrecookTargets implements INBTSerializable<CompoundTag> {
     /** N 上界（0.3 PreCookUnits int(0-16) 同口径——载体映射表）。 */
     public static final int MAX_N = 16;
 
-    /** 每菜 N 表（菜注册键→目标份数；LinkedHashMap 保序=序列化确定序）。 */
+    /** 每菜 N 表（菜注册键→目标份数；插入序仅内存态保持，序列化经 CompoundTag=HashMap
+     * 语义、重载后枚举序=哈希序≠配置序但同键集稳定——消费面只依赖确定性序〔F-9387〕；
+     * 值面退役：仅键存在性被消费，0=禁用护栏见 OtcRestockCards 产单循环〔F-9388〕）。 */
     private final Map<String, Integer> targets = new LinkedHashMap<>();
 
     /** 读面：目标份数（缺项=0=不预制）。 */
@@ -54,7 +56,7 @@ public final class PrecookTargets implements INBTSerializable<CompoundTag> {
         return true;
     }
 
-    /** 条目迭代（圈末巡检消费——读面；保序快照拷贝）。 */
+    /** 条目迭代（圈末巡检消费——读面；快照拷贝（内存插入序；重载后=哈希序，见字段注））。 */
     public List<Map.Entry<String, Integer>> entries() {
         return new ArrayList<>(targets.entrySet());
     }

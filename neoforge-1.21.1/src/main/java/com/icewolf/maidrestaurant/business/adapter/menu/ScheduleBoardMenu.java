@@ -38,6 +38,12 @@ public class ScheduleBoardMenu extends AbstractContainerMenu {
      */
     private int minPlatesSynced;
 
+    /**
+     * 备菜阈值菜单同步缓存（V5.0 备菜阈值批 S3——D-新⑥ 照洗碗 DataSlot 载体同构；
+     * 零业务写义务：写面=TYPE_STOCK_THRESHOLD 包）。
+     */
+    private int stockThresholdSynced;
+
     /** 双端统一构造：服务端=MenuProvider.createMenu 传位；客户端=MenuType factory 解 buf 传位。 */
     public ScheduleBoardMenu(int id, Inventory inventory, BlockPos blockPos) {
         super(ModMenuTypes.SCHEDULE_BOARD.get(), id);
@@ -62,26 +68,63 @@ public class ScheduleBoardMenu extends AbstractContainerMenu {
                 minPlatesSynced = value;
             }
         });
+        // 备菜阈值 DataSlot（V5.0 备菜阈值批 S3——D-新⑥ 照洗碗载体同构）
+        this.addDataSlot(new DataSlot() {
+            @Override
+            public int get() {
+                if (ScheduleBoardMenu.this.blockEntity != null
+                        && ScheduleBoardMenu.this.blockEntity.getLevel() != null
+                        && !ScheduleBoardMenu.this.blockEntity.getLevel().isClientSide) {
+                    return readMachineStockThreshold();
+                }
+                return stockThresholdSynced;
+            }
+
+            @Override
+            public void set(int value) {
+                stockThresholdSynced = value;
+            }
+        });
     }
 
     /**
      * 服务端附件现值读（F-9262/D-2）：绑定机附件 ShopRules.minPlatesToWash；无绑定机/
      * 机缺位/未载=缺省 {@link ShopRules#DEFAULT_MIN_PLATES_TO_WASH}（与 WaiterWashTask
-     * 消费面无板缺省同口径——D-2 forge minPlatesToWashOf 形态）。
+     * 消费面无板缺省同口径——D-2 forge minPlatesToWashOf 形态）。绑机解析链单源=
+     * {@link #boundShopRules()}（R18：两阈值同构读面禁判据链复制）。
      */
     private int readMachineMinPlates() {
+        ShopRules rules = boundShopRules();
+        return rules != null ? rules.minPlatesToWash() : ShopRules.DEFAULT_MIN_PLATES_TO_WASH;
+    }
+
+    /**
+     * 服务端备菜阈值现值读（V5.0 备菜阈值批 S3——D-新⑥ 照 readMachineMinPlates 同构；
+     * 缺省臂={@link ShopRules#DEFAULT_STOCK_THRESHOLD}）。
+     */
+    private int readMachineStockThreshold() {
+        ShopRules rules = boundShopRules();
+        return rules != null ? rules.stockThreshold() : ShopRules.DEFAULT_STOCK_THRESHOLD;
+    }
+
+    /**
+     * 绑定机 ShopRules 附件解析单源（无绑定机/机缺位/未载/判型不符=null——两阈值读面
+     * 共用此判据链，缺省臂由调用方按各自默认值承接）。
+     */
+    @Nullable
+    private ShopRules boundShopRules() {
         ScheduleBoardBlockEntity board = ScheduleBoardMenu.this.blockEntity;
         if (board == null || !board.hasBoundMachine() || board.getBoundMachinePos() == null
                 || board.getLevel() == null) {
-            return ShopRules.DEFAULT_MIN_PLATES_TO_WASH;
+            return null;
         }
         if (!board.getLevel().isLoaded(board.getBoundMachinePos())) {
-            return ShopRules.DEFAULT_MIN_PLATES_TO_WASH;
+            return null;
         }
         return board.getLevel().getBlockEntity(board.getBoundMachinePos())
                 instanceof OrderMachineBlockEntity machine
-                ? machine.getData(ModAttachments.SHOP_RULES).minPlatesToWash()
-                : ShopRules.DEFAULT_MIN_PLATES_TO_WASH;
+                ? machine.getData(ModAttachments.SHOP_RULES)
+                : null;
     }
 
     public BlockPos getBlockPos() {
@@ -122,4 +165,7 @@ public class ScheduleBoardMenu extends AbstractContainerMenu {
 
     /** 洗碗下限阈值读（F-9262 GUI 行显示面——DataSlot 同步缓存/服务端附件现值，见构造器）。 */
     public int getMinPlatesToWash() { return this.minPlatesSynced; }
+
+    /** 备菜阈值读（V5.0 备菜阈值批 GUI 行显示面——DataSlot 同构，见构造器）。 */
+    public int getStockThreshold() { return this.stockThresholdSynced; }
 }

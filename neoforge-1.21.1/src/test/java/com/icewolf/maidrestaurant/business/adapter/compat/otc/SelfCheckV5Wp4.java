@@ -538,14 +538,17 @@ public final class SelfCheckV5Wp4 {
         check("钉CARD-EXEC-TAGLONG exec 判型精度失守（T7/F-8248 家规——精确 TAG_LONG 在+ANY_NUMERIC 回退形禁）",
                 hasExactLine(cards, "return ItemData.peek(stack).contains(TAG_EXEC, CompoundTag.TAG_LONG);")
                         && countCodeOccurrences(cards, "contains(TAG_EXEC, CompoundTag.TAG_ANY_NUMERIC)") == 0);
-        check("钉CARD-PRECOOK 产单构造臂缺失（圈末缺口快照卡）",
-                hasExactLine(cards, "ItemStack card = buildPrecookCard(UUID.randomUUID(), guide, fridgePosLongs,"));
-        check("钉CARD-GAP 缺口算式接线缺失（端口单点未接——预制巡检产单腿；R1-fix T2/T3 机械重锚：①盘点臂判据改 stock>=N 后 ①gap 行退役，重锚至②产单腿同型行，钉语义「端口单点已接」不变）",
-                hasExactLine(cards, "Map<String, Integer> gaps = OrderPaperPort.gap(Map.of(target.getKey(), target.getValue()),"));
-        check("钉CARD-INSERT-YIELD OTC 卡让位臂缺失（垫底语义兑现——无空槽让位预制卡原位插入+滞留 WARN 臂）",
+        check("钉CARD-PRECOOK 产单构造臂缺失（圈末缺口快照卡——count 实参=全局阈值相邻对锚定，改值/换源/拆行即红 R25）",
+                hasExactLine(cards, "ItemStack card = buildPrecookCard(UUID.randomUUID(), guide, fridgePosLongs,")
+                        && countCodeOccurrences(cards, "buildPrecookCard(UUID.randomUUID(), guide, fridgePosLongs,") == 1
+                        && hasAdjacentPair(cards, "ItemStack card = buildPrecookCard(UUID.randomUUID(), guide, fridgePosLongs,", "threshold);"));
+        check("钉CARD-GAP 缺口算式接线缺失（端口单点已接——预制巡检产单腿；R1-fix T2/T3+V5.0 备菜阈值批两代机械重锚：demand 面由逐菜值改全局阈值 threshold〔D-新⑤⑦〕，钉语义「端口单点已接」不变）+阈值来源行单源锚（F-9384：:642 换字面量/它源即红）",
+                hasExactLine(cards, "Map<String, Integer> gaps = OrderPaperPort.gap(Map.of(target.getKey(), threshold),")
+                        && hasExactLine(cards, "int threshold = machine.getData(ModAttachments.SHOP_RULES).stockThreshold();"));
+        check("钉CARD-INSERT-YIELD OTC 卡让位臂缺失（垫底语义兑现——无空槽让位预制卡原位插入+未入核 WARN 臂；055h R1-fix 文案属实化 F-9383-2.3 随新文案机械重锚）",
                 countLines(cards, "if (KIND_OTC.equals(kindOf(card))) {") == 1
                         && countLines(cards, "LOGGER.info(\"[mrb] OTC 捕获卡让位预制卡入核心槽 {}：parent={} 让位子单={}\",") == 1
-                        && countLines(cards, "\"核心槽满补货卡滞留（OTC 捕获卡优先占用语义）：parent={}\", parentOf(card));") == 1);
+                        && countLines(cards, "\"核心槽满补货卡未入核（卡对象本圈丢弃非滞留；OTC=纸在下圈重投、预制=targets 在下圈重建自愈）：parent={}\", parentOf(card));") == 1);
         check("钉CARD-核销双 cancel 行缺失（履约完成撤卡在途；cancelBoth 单源双腿——R1-fix T2/F-9211 机械重锚：池键=request.id 恒 miss 重设计为按 source 扫池收集真实池键，锚换两池获取行 count==1 each，钉语义「cancelBoth 单源双腿」不变）",
                 countLines(cards, "RequestPool<CookingRequest> cooking = CookingRequestBus.getInstance(level).pool(restaurantUuid);") == 1
                         && countLines(cards, "RequestPool<ServingRequest> serving = ServingRequestBus.getInstance(level).pool(restaurantUuid);") == 1);
