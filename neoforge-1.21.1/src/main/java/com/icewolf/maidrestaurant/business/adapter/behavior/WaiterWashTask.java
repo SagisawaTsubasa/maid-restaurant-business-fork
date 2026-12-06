@@ -7,6 +7,7 @@ import com.google.common.collect.ImmutableMap;
 import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntity;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.DishwashingBridge;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.MrbDishwasherExt;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.MrbTaskClaimBridge;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModAttachments;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
@@ -152,6 +153,8 @@ public class WaiterWashTask extends MaidCheckRateTask {
             return true;
         } catch (Throwable t) {
             resetProbeState();
+            // M2 认领释放（check 内发现面认领后异常退出防滞留锁——TTL/总龄兜底前的主动面）
+            MrbTaskClaimBridge.releaseAll(maid.getUUID());
             logGuard(level, "check", t);
             return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
         }
@@ -390,6 +393,9 @@ public class WaiterWashTask extends MaidCheckRateTask {
             logGuard(level, "stop", t);
         }
         this.probeTarget = null; // T5/F-9342 瞬态复位（stop 尾，照 Pack:235-252）
+        // M2 认领全清（stop 全出口释放单点——终结两相到点臂在前已完成动作；releaseAll
+        // 按认领者删，TARGET_POS 锁互斥保证同女仆 stop 时名下认领均属本行为链，无误删面）
+        MrbTaskClaimBridge.releaseAll(maid.getUUID());
         // stop 清锚=终结清（投料续不清——投料续锚随驻留自然终结/takeAndReport 清，时序区分见 T-D4）
         maid.getPersistentData().remove(MRB_WASH_PHASE_SINCE); // 阶段锚与注销成对清（F-9266 配对纪律）
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
@@ -492,6 +498,9 @@ public class WaiterWashTask extends MaidCheckRateTask {
      * {@link OtcFaces#waiterWorkZone} 单源迭代——绑店机门保留店身份；zone 迭代 immutable
      * 命中即用；F-9221 单源替换 prepZone+storageZone 双区扫先例，C-3 再单区化
      * ——绑店机缺位=返 null gate 前置常态零 WARN；执照工作区未画=返 null 同形态）。
+     * M2 认领互斥（V5.0 认领互斥批）：他人有效认领机即跳过（谓词先行契约）、选定即认领
+     * 与返回绑定（幂等续认领——resolveTarget 多次调用自然续期）；域=DOMAIN_WASH、
+     * 键=机位 posLong；释放=check catch+stop 尾 releaseAll（桥类注释放契约）。
      */
     @Nullable
     private BlockPos findWasher(ServerLevel level, EntityMaid maid,
@@ -516,11 +525,21 @@ public class WaiterWashTask extends MaidCheckRateTask {
             if (!hit) {
                 continue;
             }
+            // M2 认领互斥：他人有效认领机即跳过（谓词先行——best 竞争仅收无主/自己认领机）
+            if (MrbTaskClaimBridge.claimedByOtherMaid(MrbTaskClaimBridge.DOMAIN_WASH,
+                    String.valueOf(pos.asLong()), maid.getUUID(), level.getGameTime())) {
+                continue;
+            }
             double d = maid.blockPosition().distSqr(pos);
             if (d < bestDist) {
                 bestDist = d;
                 best = pos;
             }
+        }
+        if (best != null) {
+            // M2 选定即认领（与返回绑定；幂等续认领——TTL 1600t 覆盖驻留等待 1200t+移动 200t 全链）
+            MrbTaskClaimBridge.claim(MrbTaskClaimBridge.DOMAIN_WASH,
+                    String.valueOf(best.asLong()), maid.getUUID(), level.getGameTime());
         }
         return best;
     }
