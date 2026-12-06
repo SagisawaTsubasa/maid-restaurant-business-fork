@@ -3,6 +3,8 @@ package com.icewolf.maidrestaurant.business.adapter.compat.otc;
 import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
 import cn.breezeth.ordertocook.block.entity.RefrigeratorBlockEntity;
 import cn.breezeth.ordertocook.core.ModConstants;
+import cn.breezeth.ordertocook.core.OrderNpcManager;
+import cn.breezeth.ordertocook.core.OrderNpcRegistry;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity;
@@ -85,6 +87,44 @@ public final class OtcFaces {
     private static volatile Field fridgeLower;
 
     private OtcFaces() {
+    }
+
+    /**
+     * OTC 顾客实体身份 tag 字面（1.3.6 OrderNpcManager TAG_NPC 私有 :61 无公开常量——
+     * tagNpc :1123 addTag("otc_npc") 写入点实证；GreetBridge TAG_WALKIN_INTERACTED 同款
+     * 字面收口先例。DeliveryBridge :62 同字面死常量（零消费点）不在本判据配对面）。 */
+    public static final String OTC_TAG_NPC = "otc_npc";
+
+    /**
+     * OTC 顾客实体判据单源（本批 顾客差事排除——R18；消费点=TaskWaiterMixin/TaskChefMixin
+     * 两挂载面追加段，禁复制判据表达式）。背景：OTC TLM 兼容模式顾客 NPC=真 EntityMaid
+     * 实例（TouhouLittleMaidCustomerCompat.createMaid :36-70 EntityType.create 实证），
+     * 与真女仆同类同外观——挂载面 mixin 收到时无法靠类型区分，须按 OTC 顾客身份标记判定。
+     *
+     * <p>判据四源（1.3.6 反编译实证，覆盖三类顾客×两窗口）：①{@link OrderNpcRegistry#isNpc}
+     * 在册查询——spawnPreparedNpc 每顾客生成栈内即登记（OrderNpcManager.java:1318/:1337
+     * 坐席/站立两分支各自 register，CustomerEntity/车万女仆全覆盖）；②-④持久 tag 兜底
+     * （跨重启窗：registry=内存表重启清空，持久顾客靠 OTC 自身恢复扫描回填
+     * 〔checkOrderNpcDespawn :139-144/WalkInNpcManager.checkDespawn :79-80〕，回填前的
+     * 脑重建窗靠 tag 判）：otc_walkin（TAG_WALKIN public :83；WalkInNpcManager.spawn :44
+     * 生成即带）／otc_chair_customer（TAG_CHAIR_CUSTOMER public :80；spawnPreparedNpc
+     * :1282 坐席顾客生成即带）／{@link #OTC_TAG_NPC}（tagNpc :1123 订单生成流写入
+     * 〔createNpc :352→tagNpc :357 同栈〕，完成时 clearCompletionTags :1177 摘除）。
+     * 计划书原判据族实证否定记录：otc_chair_seat 族=SeatEntity/ArmorStand 座位实体专属
+     * （OrderNpcManager :1282/:14180 实读），顾客本体恒不带；otc_touhou_spawn_seated=生成
+     * 动画瞬态 tag（tickPendingTouhouSpawns :583 12 拍后 clearTouhouSpawnTags 清除）——
+     * 两族均不可作持久判据，按计划书兜底条款走 Registry+持久 tag 双面。</p>
+     *
+     * <p>真女仆零误伤论证：OTC 全部登记/写 tag 点只触达自家生成的顾客实体（createNpc/
+     * tagNpc/spawnPreparedNpc 族），真营业女仆无 otc_* tag 亦不入 registry——判据恒 false。
+     * 禁触碰面申报：本判据只读（getTags/isNpc 纯查询），OTC 顾客自身 AI（点单/吃/结算面
+     * CustomerEntity/OrderNpcManager）零触碰。</p>
+     */
+    public static boolean isOtcCustomer(EntityMaid maid) {
+        return OrderNpcRegistry.isNpc(maid.getUUID())
+                || maid.getTags().contains(OrderNpcManager.TAG_WALKIN)
+                || maid.getTags().contains(OrderNpcManager.TAG_CHAIR_CUSTOMER)
+                || maid.getTags().contains(OTC_TAG_NPC);
     }
 
     /**
@@ -522,6 +562,35 @@ public final class OtcFaces {
             return maid;
         }
         return null;
+    }
+
+    /**
+     * 绑店厨师执照女仆查找·全集（本批 备菜单回归批(丙) 区域源消费——findBoundWaiter 同族
+     * 形态 R18 复用：店界圈盒 getEntitiesOfClass 扫描+绑店 key uuid 比对
+     * 〔{@link OtcPairing#restaurantKeyMatches} 谓词单源 F-9351〕；绑店判据=
+     * ChefScheduler.getRestaurantKey 执照执照面（0.5.5 反编译 :50-58 实证——执照
+     * ItemStack RestaurantKey.get，空执照/未绑店=null）比对 core.getRestaurant()）。
+     * 多厨师=全集返回（槽 1 决策 a=并集，2026-12-07 拍板）；无店/无绑店厨师=空表
+     * （调用方空集拒绝臂节流 WARN）。顾客实体在此面天然排除（无执照→getRestaurantKey
+     * null→restaurantKeyMatches false）。返回序=实体扫描序（非稳定序——消费面
+     * chefPrepZoneContainers 指纹含全集逐项，序变=一次无谓重建方向性无害，
+     * 禁碰项知情申报）。
+     */
+    public static List<EntityMaid> findBoundChefs(ServerLevel level,
+            RestaurantCoreBlockEntity core, OrderMachineBlockEntity machine) {
+        RestaurantKey shopKey = core.getRestaurant();
+        if (shopKey == null) {
+            return List.of();
+        }
+        BlockPos center = machine.getBlockPos();
+        AABB box = new AABB(center).inflate(WAITER_ZONE_RADIUS, WAITER_ZONE_VERTICAL, WAITER_ZONE_RADIUS);
+        List<EntityMaid> chefs = new ArrayList<>();
+        for (EntityMaid maid : level.getEntitiesOfClass(EntityMaid.class, box, m -> m.isAlive())) {
+            if (OtcPairing.restaurantKeyMatches(shopKey, ChefScheduler.getRestaurantKey(maid))) {
+                chefs.add(maid);
+            }
+        }
+        return chefs;
     }
 
     /**

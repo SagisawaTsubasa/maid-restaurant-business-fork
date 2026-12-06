@@ -31,7 +31,11 @@ import org.slf4j.LoggerFactory;
  * <p>明确<b>不在</b> RuntimeState 治理面、且禁止挂清理的类级静态（JVM 单次守卫，非跨
  * 存档状态）：LedgerEventRouter 的订单生命周期订阅标志 lifecycleRegistered——
  * OrderLifecycleApi 同 id 重复注册抛 IllegalArgumentException，订阅是进程级一次性动作，
- * 清了它反而制造重复注册崩溃。除此以外新增任何静态可变集合即违判据①（F-7958 复发）。</p>
+ * 清了它反而制造重复注册崩溃。同类豁免（R14 登记制，2026-12-07 顾客排除与备菜单回归合并批
+ * 增补）：OtcRestockCards.PREP_ZONE_CACHE——厨师备菜区并集暂态派生缓存（店键→区面指纹+容器
+ * 点位，丢失=一次全扫重建非跨存档状态；失效写口=invalidateChefPrepZoneCache 画区完成钩子
+ * 单点，读口=chefPrepZoneContainers 指纹+600t 双闸+gameTime 倒退守卫自愈）。除此以外新增
+ * 任何静态可变集合即违判据①（F-7958 复发）。</p>
  */
 public final class RuntimeState {
 

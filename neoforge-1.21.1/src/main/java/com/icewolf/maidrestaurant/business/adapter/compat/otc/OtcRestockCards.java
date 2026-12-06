@@ -1,12 +1,17 @@
 package com.icewolf.maidrestaurant.business.adapter.compat.otc;
 
+import cn.breezeth.ordertocook.api.MenuFoodCompatApi;
+import cn.breezeth.ordertocook.block.entity.BoardBlockEntity;
 import cn.breezeth.ordertocook.block.entity.OrderMachineBlockEntity;
+import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.adapter.registry.ModAttachments;
 import com.icewolf.maidrestaurant.business.domain.OrderPaperPort;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.icewolf.maidrestaurant.business.domain.ledger.ShopLedger;
+import com.mastermarisa.maid_restaurant.api.IMaidStorage;
 import com.mastermarisa.maid_restaurant.blockentity.RestaurantCoreBlockEntity;
+import com.mastermarisa.maid_restaurant.core.storage.MaidStorageRegistry;
 import com.mastermarisa.maid_restaurant.data.restaurant.RestaurantKey;
 import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
 import com.mastermarisa.maid_restaurant.data.zone.PointsetZone;
@@ -15,6 +20,7 @@ import com.mastermarisa.maid_restaurant.data.zone.ZoneStorage;
 import com.mastermarisa.maid_restaurant.init.ModItems;
 import com.mastermarisa.maid_restaurant.item.CookingGuideItem;
 import com.mastermarisa.maid_restaurant.item.RestockOrderItem;
+import com.mastermarisa.maid_restaurant.maid.ChefScheduler;
 import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntity;
 import com.mastermarisa.maid_restaurant.core.order.RestockOrderProcessor;
 import com.mastermarisa.maid_restaurant.core.request.CookingRequest;
@@ -24,15 +30,18 @@ import com.mastermarisa.maid_restaurant.core.request.ServingRequest;
 import com.mastermarisa.maid_restaurant.core.request.ServingRequestBus;
 import com.mastermarisa.maid_restaurant.utils.ItemData;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.neoforged.neoforge.items.ItemStackHandler;
@@ -71,8 +80,24 @@ import org.slf4j.LoggerFactory;
  * RestockOrderProcessor process :42 与 collect :118-121 双实证，超限=process 恒 false
  * 卡死面→捕获侧闸拒绝+节流 WARN（OrderTranslator capture-zone-too-large/precookAudit
  * precook-bad-zone 两闸同型在役——A-3 复核既有面零新增）；写卡={@link ZoneStorage#set}(stack, ZoneSlot.AREA,
- * zone)（ZoneStorage.java:25-41 实证；PointsetZone 构造后直落卡 NBT）。预制卡区=冰箱位集
- * （ShopLedger REFRIGERATOR——otc_fridge count 真数=缺口算式成立面）。</p>
+ * zone)（ZoneStorage.java:25-41 实证；PointsetZone 构造后直落卡 NBT）。预制卡区=厨师执照
+ * 备菜区并集（本批 丙 换源——按店绑店厨师执照女仆→CHEF_INFO.prepZone→MaidStorageRegistry
+ * 可插容器点集；原冰箱位集只认 OTC 冰箱，且 OTC 冰箱无 item-handler capability
+ * （RefrigeratorBlockEntity 仅 GeoBlockEntity，getCapability 零命中）→前置
+ * MaidStorageRegistry.tryGetAt 恒 miss→process containers 空集恒拒=「前置持续拒绝」真拒因
+ * 面；stock/gap/核销读面随区同源换并集活读 IMaidStorage.count）。性能三层降频=画区完成
+ * 钩子失效+区面指纹（serialize 内容 hash 禁对象身份）+600t 兜底重扫
+ * （{@link #chefPrepZoneContainers} javadoc 全谱）。</p>
+ *
+ * <p><b>R3-fix 回归注记（本批 乙 改述）</b>：055h R3-fix 枚举源迁移挂
+ * getBoundBoardMenuFoods（1.3.6 :573 裸 Item 翻译链）+findGuideForDish 查表回装=三跳链；
+ * 本批改直读立牌 BE 模板位原始指南栈（BoardBlockEntity.getItems()——tryAddTemplate 全量
+ * copy 含 CUSTOM_DATA/recipe_root 实证；OTC DataCompat 与前置 ItemData 同用 vanilla
+ * CUSTOM_DATA 组件但 tryAddTemplate 读改写合并不互踩），收录判据三重=非空+带配方
+ * （getRecipeRoot 非空）+OTC 营养判定（resolve(s, ORDER_GENERATION) 与 OTC 收录同源），
+ * guide 原始栈（recipe_root 随卡）进 buildPrecookCard——前置解析天然通零前置侧改动
+ * （用户 2026-12-07「走立牌同一条路」确认）；去重按菜粒度（guideOutputId，F-9263 对齐）。
+ * 立牌绑定读面复用 OtcBoardBridge.boundBoardOf（board 桥先例零新注入面）。</p>
  *
  * <p><b>count 缺口对齐（本批施工定申报面）</b>：RestockOrderProcessor.current=count(level,containers,ingredient,target)（:61 实证；
  * containers=collect 按 zone 逐 pos MaidStorageRegistry.tryGetAt（:113-129，:122 实证），
@@ -380,11 +405,12 @@ public final class OtcRestockCards {
         return buildCard(KIND_OTC, childId, parentOrderId, execPosLong, guide, countertopPosLongs, count);
     }
 
-    /** 预制快照卡构造（圈末巡检产单；无父单号/执行位——对账排除面识别互补）。 */
+    /** 预制快照卡构造（圈末巡检产单；无父单号/执行位——对账排除面识别互补；区实参=
+     * 厨师备菜区并集 posLongs〔本批 丙 换源——原冰箱位集〕）。 */
     @Nullable
     public static ItemStack buildPrecookCard(UUID childId, ItemStack guide,
-                                             List<Long> fridgePosLongs, int count) {
-        return buildCard(KIND_PRECOOK, childId, null, null, guide, fridgePosLongs, count);
+                                             List<Long> prepPosLongs, int count) {
+        return buildCard(KIND_PRECOOK, childId, null, null, guide, prepPosLongs, count);
     }
 
     @Nullable
@@ -651,6 +677,152 @@ public final class OtcRestockCards {
         }
     }
 
+    // ============ 厨师备菜区并集（丙 区域源——缓存+指纹+600t 三层降频）============
+
+    /** 备菜区并集容器项（posLong+已解析 MaidStorage 项——①盘点活读与②产卡区共用一份解析，避免逐 dish 重复 tryGetAt）。 */
+    private record UnionContainer(long posLong, IMaidStorage storage) {
+    }
+
+    /** 备菜区并集缓存条目（区面指纹+并集+建时刻；跨存档 gameTime 倒退由读面 now>=builtAt 守卫自愈）。 */
+    private record PrepZoneCache(int faceHash, List<UnionContainer> containers, long builtAt) {
+    }
+
+    /**
+     * 备菜区并集缓存（店键→上次并集——丙 层②指纹对比载体；R14 静态可变字段=RuntimeState
+     * 类注豁免清单在案登记〔暂态派生缓存非跨存档状态，丢失=一次全扫重建〕；失效写口=
+     * {@link #invalidateChefPrepZoneCache}（画区完成钩子单点调入），读口=
+     * {@link #chefPrepZoneContainers}）。 */
+    private static final Map<String, PrepZoneCache> PREP_ZONE_CACHE = new HashMap<>();
+
+    /** 备菜区并集低频兜底重建窗（丙 层③——600t=巡检圈同拍；区内容器增减不改区面指纹，靠本窗兜底重扫）。 */
+    private static final long PREP_ZONE_RESCAN_TICKS = 600L;
+
+    /**
+     * 备菜区并集缓存失效（丙 层①事件驱动——ZoneSelectionSlotForceMixin 画区完成 TAIL 单点
+     * 调入，厨师执照画区（WORK/STORAGE/PREP 任一段）后下一巡检圈即按新区重建；全局清=画区
+     * 罕见事件，代价=各店一次全扫，方向性无害）。 */
+    public static void invalidateChefPrepZoneCache() {
+        PREP_ZONE_CACHE.clear();
+    }
+
+    /**
+     * 厨师执照备菜区可插容器并集（丙 区域源——按店找绑店厨师执照女仆
+     * （{@link OtcFaces#findBoundChefs}）→逐只 CHEF_INFO.prepZone（ChefScheduler.getPrepZone
+     * 0.5.5 :48-56 实证——执照空=null）→区内 MaidStorageRegistry.tryGetAt 命中位去重合集
+     * （通用判定与前置 RestockOrderProcessor.collect :113-129 同源——容器点位直写卡区，
+     * 128 闸自然满足=槽 1 决策 b）。性能三层：①画区完成钩子失效
+     * （{@link #invalidateChefPrepZoneCache}）；②区面指纹=chefs uuid 全集+逐 chef
+     * AbstractZone.REGISTRY.serialize(prepZone).hashCode()（序列化内容 hash——禁对象身份，
+     * 摘戴执照替换 CHEF_INFO 对象不误判=计划书风险区条款；指纹含 chef 全集=厨师增减/换执照
+     * 绑店即变）一致且 600t 窗内=复用缓存零容器扫描；③600t 兜底重扫（容器增减不改区面
+     * 指纹的兜底层，与巡检圈同拍）。 */
+    private static List<UnionContainer> chefPrepZoneContainers(ServerLevel level,
+            RestaurantCoreBlockEntity core, OrderMachineBlockEntity machine) {
+        String shopKey = RuntimeState.shopKey(level.dimension().location().toString(),
+                machine.getBlockPos().asLong());
+        List<EntityMaid> chefs = OtcFaces.findBoundChefs(level, core, machine);
+        int face = 0;
+        for (EntityMaid chef : chefs) {
+            face = face * 31 + chef.getUUID().hashCode();
+            AbstractZone prep = ChefScheduler.getPrepZone(chef);
+            face = face * 31 + (prep == null ? 0 : AbstractZone.REGISTRY.serialize(prep).hashCode());
+        }
+        long now = level.getGameTime();
+        PrepZoneCache cached = PREP_ZONE_CACHE.get(shopKey);
+        if (cached != null && cached.faceHash() == face && now >= cached.builtAt()
+                && now - cached.builtAt < PREP_ZONE_RESCAN_TICKS) {
+            return cached.containers();
+        }
+        List<UnionContainer> containers = scanChefPrepZoneContainers(level, chefs);
+        PREP_ZONE_CACHE.put(shopKey, new PrepZoneCache(face, containers, now));
+        return containers;
+    }
+
+    /**
+     * 逐厨师备菜区扫描（超预算区=节流 WARN+该厨师跳过——OtcFaces zone-oversize 同款知情
+     * 降级；pos 去重=LinkedHashMap 保首见稳定序）。错误必须响面=超预算 WARN；执照在而
+     * PREP 行未画=null=设计内常态静默（ChefLicenseBauble.onPutOn 三段可空，无区女仆无
+     * 备菜区可扫）。 */
+    private static List<UnionContainer> scanChefPrepZoneContainers(ServerLevel level,
+            List<EntityMaid> chefs) {
+        LinkedHashMap<Long, UnionContainer> seen = new LinkedHashMap<>();
+        for (EntityMaid chef : chefs) {
+            AbstractZone prep = ChefScheduler.getPrepZone(chef);
+            if (prep == null) {
+                continue;
+            }
+            if (prep.size() > OtcFaces.WAITER_ZONE_SCAN_BUDGET) {
+                warnThrottled(level, chef.blockPosition().asLong(), "prep-zone-oversize",
+                        "厨师执照备菜区体积 {} 超扫描预算 {}——该厨师备菜区本圈跳过（知情降级，缩小区或分帧扫描批升级）：maid={}",
+                        prep.size(), OtcFaces.WAITER_ZONE_SCAN_BUDGET, chef.getUUID());
+                continue;
+            }
+            for (BlockPos pos : prep) {
+                IMaidStorage storage = MaidStorageRegistry.tryGetAt(level, pos);
+                if (storage != null) {
+                    seen.putIfAbsent(pos.asLong(), new UnionContainer(pos.asLong(), storage));
+                }
+            }
+        }
+        return List.copyOf(seen.values());
+    }
+
+    /**
+     * 并集容器内成品活读（丙 stock/gap/核销同源读面——IMaidStorage.count 与前置
+     * RestockOrderProcessor.count :131-141 同原语；ingredient=指南自身 recipe ingredient
+     * 〔guideOutputId 判据同链——dishId 非空⇒ingredient 非空〕，与前置 process 读数零口径
+     * 分叉；纯读面零 EXTRACT=DS I-4 禁取半边不变）。 */
+    private static int countDishStock(ServerLevel level, List<UnionContainer> containers,
+            @Nullable Ingredient ingredient) {
+        if (ingredient == null || containers.isEmpty()) {
+            return 0;
+        }
+        int total = 0;
+        for (UnionContainer container : containers) {
+            total += container.storage().count(level, BlockPos.of(container.posLong()), ingredient);
+        }
+        return total;
+    }
+
+    /**
+     * 卡内区 vs 当前并集内容比对（槽 1 决策 c——区实现形态无关（iterate→posLong 集合比较），
+     * 序列化内容级非对象身份；卡区 null=旧档/坏档=不一致（撤旧产新自愈）。 */
+    private static boolean cardZoneMatches(ItemStack card, List<UnionContainer> containers) {
+        AbstractZone cardZone = RestockOrderItem.getZone(card);
+        if (cardZone == null) {
+            return false;
+        }
+        Set<Long> cardPos = new HashSet<>();
+        for (BlockPos pos : cardZone) {
+            cardPos.add(pos.asLong());
+        }
+        if (cardPos.size() != containers.size()) {
+            return false;
+        }
+        for (UnionContainer container : containers) {
+            if (!cardPos.contains(container.posLong())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 备菜区变更撤旧卡（槽 1 决策 c 自动跟随——撤旧产新同圈：hasLivePrecookCard 不置位=
+     * ②按当前并集立即补产；cancel 在途真取消 F-9211 同 retire 口径；INFO 文案与履约核销
+     * 分句（R26——「履约核销」文案对区变更撤卡恒不兑现=R21，故独立行）。 */
+    private static void withdrawPrecookCardForZoneChange(ServerLevel level,
+            RestaurantCoreBlockEntity core, int slot, ItemStack card) {
+        core.getInventory().setStackInSlot(slot, ItemStack.EMPTY);
+        core.setChanged();
+        UUID childId = childIdOf(card);
+        if (childId != null) {
+            cancelBoth(level, core, childId);
+        }
+        LOGGER.info("[mrb] 预制卡备菜区变更撤旧卡（区跟随拍板：撤旧产新，本圈按当前并集补产）：子单={} dish={}",
+                childId, safeTargetId(card));
+    }
+
     // ============ 圈末巡检（机制 6；LedgerReconciler.finishCircle 接缝调入——四职单点纪律）============
 
     /**
@@ -680,6 +852,15 @@ public final class OtcRestockCards {
      * 无指南=节流 WARN；静默臂观测面=R3-fix 清偿（调查报告 §根因2 五处零日志——枚举
      * 0 值面随源迁移消失，余者挂 debugThrottled verbose 门）。垫底=insertCard 让位臂
      * 承载（OTC 先行；被顶预制卡 cancelBoth 在途真取消〔F-9211/[9]〕）。
+     *
+     * <p>本批（2026-12-07 顾客排除与备菜单回归合并批 乙丙）随源改述：①枚举面=直读立牌
+     * BE 模板位原始指南栈（R3-fix 裸 Item 翻译链退役——类注 R3-fix 回归注记全谱；v-no-guide
+     * 逐菜 verbose 臂随查表面消失=判据跳过面语义内化，全集版 precook-no-guide WARN 保持）；
+     * ②区/stock/核销读面=厨师执照备菜区并集（findBoundChefs→prepZone→MaidStorageRegistry
+     * 容器点集，缓存+指纹+600t 三层降频；原冰箱位集退役——OTC 冰箱无 capability=前置容器
+     * 解析恒 miss 真拒因）；③槽 1 决策 c 自动跟随=①盘点臂每圈对比卡内区 vs 当前并集不一致
+     * 自动撤旧卡产新卡（withdrawPrecookCardForZoneChange——guide 面快照生命周期独立勿随动
+     * =禁碰项申报）；④ledger 形参保留（钉AUDIT-接缝签名零随动；本批后暂无读面）。</p>
      */
     public static void precookAudit(ServerLevel level, RestaurantCoreBlockEntity core,
                                     OrderMachineBlockEntity machine, ShopLedger ledger) {
@@ -694,8 +875,16 @@ public final class OtcRestockCards {
         // D-新⑥ 全局备菜阈值（V5.0 备菜阈值批；R3-fix R21 订正——需求值面=全局阈值单源，
         // 可做菜键面=立牌菜单全集非本附件，原「targets 键面=可做菜清单」失实注随源退役）
         int threshold = machine.getData(ModAttachments.SHOP_RULES).stockThreshold();
-        String fridgeKey = OtcStorage.ShopBlockKind.REFRIGERATOR.ledgerKey();
-        List<Long> fridgePosLongs = ledger.positionsOfKind(fridgeKey);
+        // 丙 区域源换锚（本批——原冰箱位集两行退役）：厨师执照备菜区并集（缓存+指纹+600t
+        // 三层降频见 chefPrepZoneContainers； fridgeKey/positionsOfKind 读面随区退役）
+        List<UnionContainer> prepContainers = chefPrepZoneContainers(level, core, machine);
+        List<Long> prepPosLongs = new ArrayList<>();
+        for (UnionContainer container : prepContainers) {
+            prepPosLongs.add(container.posLong());
+        }
+        // 并集可用闸（非空∧≤128）：①盘点 stock 活读与决策 c 区跟随比对共用（不可用=不判
+        // 不撤不产，卡留存+②闸 WARN 承载观测——禁 chef 暂时缺席误核销/误撤）
+        boolean prepZoneUsable = !prepContainers.isEmpty() && prepContainers.size() <= MAX_ZONE_SIZE;
         // ①在卡盘点（判据钉①=kindOf==KIND_PRECOOK 键面单源逐卡核销——履约完成=存量达标，
         // 见下方判据；hasLivePrecookCard=核心尚存任意预制卡〔含坏卡占槽〕——单卡互斥闸面）
         var inventory = core.getInventory();
@@ -720,7 +909,20 @@ public final class OtcRestockCards {
                 hasLivePrecookCard = true;
                 continue;
             }
-            int stock = ledger.countOfKind(fridgeKey, dishId);
+            // 槽 1 决策 c 自动跟随（备菜巡检每圈对比「卡内区 vs 当前并集」，不一致自动撤旧卡
+            // 产新卡，重画区下一轮巡检即生效）：撤旧卡=hasLivePrecookCard 不置位→本圈 ② 立即
+            // 按新并集补产；区不可用=不比对（撤旧需有效并集为参照）
+            if (prepZoneUsable && !cardZoneMatches(card, prepContainers)) {
+                withdrawPrecookCardForZoneChange(level, core, i, card);
+                continue;
+            }
+            Integer stock = null;
+            if (prepZoneUsable) {
+                var cardInventory = RestockOrderItem.getInventory(card);
+                ItemStack cardGuide = cardInventory.getStackInSlot(RestockOrderItem.SLOT_RECIPE);
+                stock = countDishStock(level, prepContainers,
+                        CookingGuideItem.getRecipeIngredient(cardGuide));
+            }
             int cardTarget = RestockOrderItem.getCount(card);
             // T2/[7]附注+F-9211+055h R1-fix/F-9382：履约完成判据=存量达全局阈值（D-新⑤
             // 用户裁决绝对目标口径）或卡自身目标达成 stock>=cardTarget（阈值上调后旧卡随
@@ -728,13 +930,14 @@ public final class OtcRestockCards {
             // 病态 0 值卡 stock>=0 立即核销=自愈，不加 cardTarget>0 防御支）；cancel 生效
             // 后「存量+在途≥N 即核销」旧判据会撤销正是履约所需生产——在途期间卡留存核心
             // 槽，前置 deficit≤0 不追加=零过度产
-            if (stock >= threshold || stock >= cardTarget) {
+            if (stock != null && (stock >= threshold || stock >= cardTarget)) {
                 retirePrecookCard(level, core, i, card);
             } else {
                 hasLivePrecookCard = true;
                 // F-9383-2.1 滞留观测：在途为零+库存未达标=前置静默拒绝（原料/投放面卡死）
-                // 或交付间隙（单圈采样，偶发一响如实声明）
-                if (precookInflight(level, core, childIdOf(card)) == 0) {
+                // 或交付间隙（单圈采样，偶发一响如实声明）；stock null=并集不可用不判不响
+                // （chef 暂时缺席不产假警——区可用性观测归②闸 precook-bad-zone WARN）
+                if (stock != null && precookInflight(level, core, childIdOf(card)) == 0) {
                     warnThrottled(level, core.getBlockPos().asLong(), "precook-stalled",
                             "在卡预制卡零在途且库存未达标（前置持续拒绝=原料/投放面卡死，或交付间隙偶发一响）：dish={} stock={} 卡面目标={} 全局阈值={}",
                             dishId, stock, cardTarget, threshold);
@@ -763,69 +966,87 @@ public final class OtcRestockCards {
                     threshold, hasLivePrecookCard);
             return;
         }
-        if (fridgePosLongs.isEmpty() || fridgePosLongs.size() > MAX_ZONE_SIZE) {
+        if (prepContainers.isEmpty() || prepContainers.size() > MAX_ZONE_SIZE) {
             warnThrottled(level, core.getBlockPos().asLong(), "precook-bad-zone",
-                    "冰箱区空集/超上限 {}（区卡不产请求），本圈预制产单跳过：size={}",
-                    MAX_ZONE_SIZE, fridgePosLongs.size());
+                    "厨师备菜区并集空集/超上限 {}（无绑店厨师执照女仆/备菜区未画/区无可插容器——区卡不产请求），本圈预制产单跳过：size={}",
+                    MAX_ZONE_SIZE, prepContainers.size());
         } else {
-            // R3-fix 枚举源迁移：可做菜全集=OTC 绑定立牌菜单（getBoundBoardMenuFoods
-            // :573 public static——复用既有 API 禁新写枚举；无有效绑定时 OTC 原生
-            // ensureBoundBoard 200t 节流重绑自愈同圈生效）
-            List<Item> boardMenu = OrderMachineBlockEntity.getBoundBoardMenuFoods(level,
-                    machine.getBlockPos());
-            if (boardMenu.isEmpty()) {
-                // R3-fix 观测面（调查报告 :679 恒空早退升响——阈值开而全集死=异常态）
+            // 乙 直读立牌 BE 模板位原始指南栈（本批换源——R3-fix 裸 Item 翻译链退役：
+            // getBoundBoardMenuFoods+findGuideForDish 三跳链→单跳 getItems()；收录判据三重
+            // =非空+带配方+OTC 营养判定（ORDER_GENERATION 与 OTC 收录同源）=「立牌同一条路」；
+            // 原生陈列模板（非指南）不备=OTC 陈列语义保持；去重按菜粒度 guideOutputId
+            // （F-9263 对齐，板格收录序=玩家摆板可见确定性序 F-9387 保持））
+            BoardBlockEntity board = OtcBoardBridge.boundBoardOf(level, machine);
+            if (board == null) {
+                // R3-fix 观测面文案保持（无绑定立牌=OTC 原生 ensureBoundBoard 200t 重绑自愈）
                 warnThrottled(level, core.getBlockPos().asLong(), "precook-no-menu",
                         "绑定立牌无收录菜（无绑定立牌/立牌空/营养门全拒），本圈预制产单跳过——立牌摆上带配方指南后下圈自动补产");
             } else {
-                // 按立牌菜单枚举序找第一个「库存<N」且有带配方指南的菜产一张（每圈至多一张；
-                // 枚举序=板格收录序=玩家摆板可见确定性序——F-9387 判据随源迁移保持）
-                boolean anyGuided = false;
-                for (Item dish : boardMenu) {
-                    String dishId = BuiltInRegistries.ITEM.getKey(dish).toString();
-                    ItemStack guide = OtcBoardBridge.findGuideForDish(level, machine, dishId);
-                    if (guide == null) {
-                        // R3-fix：收录菜无带配方指南=OTC 原生陈列面（立牌没摆的不备——
-                        // 派单语义）verbose 观测，cause 携 dishId 分槽防互吞
-                        debugThrottled(level, machine.getBlockPos().asLong(),
-                                "v-no-guide|" + dishId,
-                                "立牌收录菜无带配方指南本菜不备（OTC 原生陈列语义）：dish={}", dishId);
-                        continue;
+                LinkedHashMap<String, ItemStack> guidedDishes = new LinkedHashMap<>();
+                boolean anyTemplate = false;
+                for (ItemStack template : board.getItems()) {
+                    if (template.isEmpty()) {
+                        continue; // 判据①非空（1+N 布局空尾槽=结构常态静默）
                     }
-                    anyGuided = true;
-                    int stock = ledger.countOfKind(fridgeKey, dishId);
-                    // 「库存<N」判据=gap 端口单点（demand=全局阈值 N、inflight 空表——gaps 非空
-                    // ⇔stock<N，缺口值即 N−库存；钉CARD-GAP 锚行 R3-fix 三代机械重锚：枚举面
-                    // targets 键→立牌菜单 dishId，钉语义「端口单点已接」不变）
-                    Map<String, Integer> gaps = OrderPaperPort.gap(Map.of(dishId, threshold),
-                            foodId -> stock,
-                            Map.of());
-                    if (gaps.isEmpty()) {
-                        // R3-fix 观测面（原 :765 静默跳过——stock>=N 常态 verbose 观测）
-                        debugThrottled(level, machine.getBlockPos().asLong(),
-                                "v-gap-none|" + dishId,
-                                "备菜缺口为零本菜跳过：dish={} stock={} 阈值={}",
-                                dishId, stock, threshold);
-                        continue;
+                    anyTemplate = true;
+                    if (!(template.getItem() instanceof CookingGuideItem)) {
+                        continue; // 原生陈列模板（原版食物/自定义菜）不参与备菜=OTC 原生语义
                     }
-                    // 产卡数量=绝对目标 N（用户 2026-12-06 交互窗裁决：目标面包阈值 10 现存 2
-                    // →卡面即 10，缺口由前置 deficit=target−current−inflight 自扣搬运——卡=
-                    // 目标值，T3/[7] 同口径先例）；setCount 另有 4096 clamp 面兜底。
-                    // 〔旧口径否决注记：计划书 D-新⑦ 字面「min(N−库存,上限)」系起草时沿袭
-                    // 0.5.3 旧语境的表述歧义（0.5.5 补货卡已改造）——喂缺口会使库存收敛于
-                    // N−stock₀ 且核销闸 stock>=N 失效，已按裁决废弃。〕
-                    ItemStack card = buildPrecookCard(UUID.randomUUID(), guide, fridgePosLongs,
-                            threshold);
-                    if (card != null) {
-                        insertCard(level, core, card);
+                    if (CookingGuideItem.getRecipeRoot(template).isEmpty()) {
+                        continue; // 判据②带配方（recipe_root 非空——无配方指南不备）
                     }
-                    break; // D-新⑦ 单卡互斥：每圈至多产一张
+                    if (MenuFoodCompatApi.resolve(template,
+                            MenuFoodCompatApi.Purpose.ORDER_GENERATION).nutrition() <= 0) {
+                        continue; // 判据③OTC 营养判定（与 OTC 菜单收录同源——营养门全拒不备）
+                    }
+                    String dishId = guideOutputId(template);
+                    if (dishId != null) {
+                        guidedDishes.putIfAbsent(dishId, template.copy());
+                    }
                 }
-                if (!anyGuided) {
-                    // R3-fix 观测面（原 :769 无指南 WARN 全集版——收录菜全为原生陈列=备菜
-                    // 配置无从兑现，升响）
-                    warnThrottled(level, core.getBlockPos().asLong(), "precook-no-guide",
-                            "立牌收录菜无一带配方指南（原生陈列不参与备菜），本圈预制产单跳过——立牌摆上带配方指南后下圈自动补产");
+                if (guidedDishes.isEmpty()) {
+                    if (anyTemplate) {
+                        // R3-fix 观测面文案保持（模板在而无带配方指南=原生陈列不参与备菜）
+                        warnThrottled(level, core.getBlockPos().asLong(), "precook-no-guide",
+                                "立牌收录菜无一带配方指南（原生陈列不参与备菜），本圈预制产单跳过——立牌摆上带配方指南后下圈自动补产");
+                    } else {
+                        warnThrottled(level, core.getBlockPos().asLong(), "precook-no-menu",
+                                "绑定立牌无收录菜（立牌空/营养门全拒），本圈预制产单跳过——立牌摆上带配方指南后下圈自动补产");
+                    }
+                } else {
+                    // 按板格收录序找第一个「库存<N」菜产一张（每圈至多一张——D-新⑦ 单卡互斥）
+                    for (Map.Entry<String, ItemStack> entry : guidedDishes.entrySet()) {
+                        String dishId = entry.getKey();
+                        ItemStack guide = entry.getValue();
+                        int stock = countDishStock(level, prepContainers,
+                                CookingGuideItem.getRecipeIngredient(guide));
+                        // 「库存<N」判据=gap 端口单点（demand=全局阈值 N、inflight 空表——gaps 非空
+                        // ⇔stock<N，缺口值即 N−库存；钉CARD-GAP 锚行 R3-fix 三代机械重锚：枚举面
+                        // targets 键→立牌菜单 dishId，钉语义「端口单点已接」不变）
+                        Map<String, Integer> gaps = OrderPaperPort.gap(Map.of(dishId, threshold),
+                                foodId -> stock,
+                                Map.of());
+                        if (gaps.isEmpty()) {
+                            // R3-fix 观测面（stock>=N 常态 verbose 观测）
+                            debugThrottled(level, machine.getBlockPos().asLong(),
+                                    "v-gap-none|" + dishId,
+                                    "备菜缺口为零本菜跳过：dish={} stock={} 阈值={}",
+                                    dishId, stock, threshold);
+                            continue;
+                        }
+                        // 产卡数量=绝对目标 N（用户 2026-12-06 交互窗裁决：目标面包阈值 10 现存 2
+                        // →卡面即 10，缺口由前置 deficit=target−current−inflight 自扣搬运——卡=
+                        // 目标值，T3/[7] 同口径先例）；setCount 另有 4096 clamp 面兜底。
+                        // 〔旧口径否决注记：计划书 D-新⑦ 字面「min(N−库存,上限)」系起草时沿袭
+                        // 0.5.3 旧语境的表述歧义（0.5.5 补货卡已改造）——喂缺口会使库存收敛于
+                        // N−stock₀ 且核销闸 stock>=N 失效，已按裁决废弃。〕
+                        ItemStack card = buildPrecookCard(UUID.randomUUID(), guide, prepPosLongs,
+                                threshold);
+                        if (card != null) {
+                            insertCard(level, core, card);
+                        }
+                        break; // D-新⑦ 单卡互斥：每圈至多产一张
+                    }
                 }
             }
         }

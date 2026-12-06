@@ -1,8 +1,10 @@
 package com.icewolf.maidrestaurant.business.adapter.mixin;
 
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcRestockCards;
 import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
 import com.mastermarisa.maid_restaurant.data.zone.ZoneSlot;
 import com.mastermarisa.maid_restaurant.data.zone.ZoneStorage;
+import com.mastermarisa.maid_restaurant.item.ChefLicenseItem;
 import com.mastermarisa.maid_restaurant.item.WaiterLicenseItem;
 import com.mastermarisa.maid_restaurant.item.ZoneSelectionHandler;
 import net.minecraft.world.entity.player.Player;
@@ -61,6 +63,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 变化（同宿主类第二注入器）。画区→段落落卡的端到端行为=runServer apply 日志+真机首画区
  * 验证残余（R21②——mixin 参数改写发生在生产类变换期，selfCheck/runServer 冒烟均不画区，
  * 静态面不可达；055c 台账 [4] 行登记）。</p>
+ *
+ * <p>备菜区失效钩（2026-12-07 顾客排除与备菜单回归合并批 丙——计划书「一行调用零新注入面」
+ * 兑现，本注入器体内非新注入器）：finish TAIL 内厨师执照判据
+ * {@code instanceof ChefLicenseItem}→{@link OtcRestockCards#invalidateChefPrepZoneCache}
+ * 全局失效（WORK/STORAGE/PREP 任一段画区都可能动 PREP，保守全清=方向性无害；非执照类/
+ * 侍者执照画区零触碰）。mixins.json 计件零变化。</p>
  */
 @Mixin(ZoneSelectionHandler.class)
 public class ZoneSelectionSlotForceMixin {
@@ -111,6 +119,12 @@ public class ZoneSelectionSlotForceMixin {
     private static void mrb$clearStaleSegments(Player player, ItemStack stack, AbstractZone zone,
             CallbackInfo ci) {
         try {
+            // 丙 层①事件驱动失效（一行调用零新注入面）：厨师执照画区完成（WORK/STORAGE/PREP
+            // 任一段=PREP 可能变更）→备菜区并集缓存全局失效，下一巡检圈按新区重建
+            // （OtcRestockCards 单源；非执照类/侍者执照画区零触碰）
+            if (stack.getItem() instanceof ChefLicenseItem) {
+                OtcRestockCards.invalidateChefPrepZoneCache();
+            }
             ZoneSlot forced = mrb$forcedSlot(stack);
             if (forced == null) {
                 return;

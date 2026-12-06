@@ -9,6 +9,7 @@ import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterWashTask;
 import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterPlateTask;
 import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterRestockTask;
 import com.icewolf.maidrestaurant.business.adapter.behavior.WaiterServeTask;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
 import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.maid.task.TaskWaiter;
@@ -52,6 +53,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * 源头行，无执照=EMPTY→getStorageZone :53-55/getPrepZone :64-66 license.isEmpty() 直判 null
  * ——0.5.2 反编译完整口径，F-8308 验真备注）），纯侍者 counter/clip 源与送桶惰性——登记挂账
  * WP9 批。</p>
+ *
+ * <p>顾客差事排除（2026-12-07 顾客排除与备菜单回归合并批 甲）：追加段顶部
+ * {@link OtcFaces#isOtcCustomer} 闸——OTC TLM 兼容顾客=真 EntityMaid（外观与真女仆一致），
+ * 挂载面跳过=顾客 Brain 零 fork 差事（计划书拍板「倾向此=顾客 Brain 不挂 fork 差事最干净」）；
+ * 真机实证=顾客跑送餐取盘/洗碗投脏盘/送餐交付（maid= 均非存档真女仆）+「无侍者执照」INFO
+ * 每分钟轮刷（DisposeOrderTask 无执照臂）。排除在挂载面=一次性（脑装配期），差事执行面零改动；
+ * OTC 顾客自身 AI（点单/吃/结算）零触碰=禁碰项申报。判据与消费面清单见 OtcFaces.isOtcCustomer
+ * javadoc（TaskChefMixin 同型段=R18 配对面，两族都排）。</p>
  */
 @Mixin(TaskWaiter.class)
 public abstract class TaskWaiterMixin {
@@ -70,6 +79,12 @@ public abstract class TaskWaiterMixin {
     private void mrb$appendPackTask(EntityMaid maid,
                                     CallbackInfoReturnable<List<Pair<Integer, BehaviorControl<? super EntityMaid>>>> cir) {
         try {
+            // 顾客差事排除（本批 甲——判据单源=OtcFaces.isOtcCustomer）：OTC TLM 兼容顾客=真
+            // EntityMaid（TouhouLittleMaidCustomerCompat.createMaid EntityType.create 实证），
+            // 追加段跳过=顾客 Brain 零 fork 差事，OTC 自有 AI（点单/吃/结算）零触碰
+            if (OtcFaces.isOtcCustomer(maid)) {
+                return;
+            }
             List<Pair<Integer, BehaviorControl<? super EntityMaid>>> tasks = cir.getReturnValue();
             if (tasks != null) {
                 tasks.add(Pair.of(MRB$PACK_TASK_PRIORITY, new WaiterPackTask()));

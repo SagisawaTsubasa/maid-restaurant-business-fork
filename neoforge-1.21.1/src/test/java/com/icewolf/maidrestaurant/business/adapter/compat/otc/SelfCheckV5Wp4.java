@@ -538,10 +538,10 @@ public final class SelfCheckV5Wp4 {
         check("钉CARD-EXEC-TAGLONG exec 判型精度失守（T7/F-8248 家规——精确 TAG_LONG 在+ANY_NUMERIC 回退形禁）",
                 hasExactLine(cards, "return ItemData.peek(stack).contains(TAG_EXEC, CompoundTag.TAG_LONG);")
                         && countCodeOccurrences(cards, "contains(TAG_EXEC, CompoundTag.TAG_ANY_NUMERIC)") == 0);
-        check("钉CARD-PRECOOK 产单构造臂缺失（圈末缺口快照卡——count 实参=全局阈值相邻对锚定，改值/换源/拆行即红 R25）",
-                hasExactLine(cards, "ItemStack card = buildPrecookCard(UUID.randomUUID(), guide, fridgePosLongs,")
-                        && countCodeOccurrences(cards, "buildPrecookCard(UUID.randomUUID(), guide, fridgePosLongs,") == 1
-                        && hasAdjacentPair(cards, "ItemStack card = buildPrecookCard(UUID.randomUUID(), guide, fridgePosLongs,", "threshold);"));
+        check("钉CARD-PRECOOK 产单构造臂缺失（圈末缺口快照卡——count 实参=全局阈值相邻对锚定，改值/换源/拆行即红 R25；区实参名随 2026-12-07 备菜单回归批(丙) fridgePosLongs→prepPosLongs 机械重锚〔第四代——R3-fix 枚举面迁移同族，钉语义「产单构造臂在位」不变〕）",
+                hasExactLine(cards, "ItemStack card = buildPrecookCard(UUID.randomUUID(), guide, prepPosLongs,")
+                        && countCodeOccurrences(cards, "buildPrecookCard(UUID.randomUUID(), guide, prepPosLongs,") == 1
+                        && hasAdjacentPair(cards, "ItemStack card = buildPrecookCard(UUID.randomUUID(), guide, prepPosLongs,", "threshold);"));
         check("钉CARD-GAP 缺口算式接线缺失（端口单点已接——预制巡检产单腿；R1-fix T2/T3+V5.0 备菜阈值批+055h R3-fix 三代机械重锚：demand 面由逐菜值改全局阈值 threshold〔D-新⑤⑦〕再枚举面 targets 键→立牌菜单 dishId〔枚举源迁移，钉语义「端口单点已接」不变〕）+阈值来源行单源锚（F-9384：换字面量/它源即红）",
                 hasExactLine(cards, "Map<String, Integer> gaps = OrderPaperPort.gap(Map.of(dishId, threshold),")
                         && hasExactLine(cards, "int threshold = machine.getData(ModAttachments.SHOP_RULES).stockThreshold();"));

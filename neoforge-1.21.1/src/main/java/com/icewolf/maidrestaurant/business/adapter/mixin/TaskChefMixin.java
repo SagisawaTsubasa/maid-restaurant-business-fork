@@ -3,6 +3,7 @@ package com.icewolf.maidrestaurant.business.adapter.mixin;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.icewolf.maidrestaurant.business.adapter.behavior.ChefTakeOrderTask;
 import com.icewolf.maidrestaurant.business.adapter.behavior.DisposeOrderTask;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
 import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.maid.task.TaskChef;
@@ -34,6 +35,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * <p>护栏（T3/F-8243 同族，TaskWaiterMixin 同构）：注入体 try/catch(Throwable)——降级=不追加
  * （fork 差事缺席，前置原生链保活）+guard 节流 ERROR（F-7974：宿主 createBrainTasks 可达女仆
  * 脑装配链，异常上抛=女仆上线失败级；禁吞静默）。</p>
+ *
+ * <p>顾客差事排除（2026-12-07 顾客排除与备菜单回归合并批 甲——R18 配对面=TaskWaiterMixin
+ * 同型段，两族都排漏一处=顾客仍跑过期纸处置）：追加段顶部 {@link OtcFaces#isOtcCustomer}
+ * 闸——挂载面跳过=顾客 Brain 零 fork 差事（take-order+dispose 双双不挂）；OTC 顾客自身
+ * AI（点单/吃/结算）零触碰=禁碰项申报。判据四源实证清单见 OtcFaces.isOtcCustomer javadoc。</p>
  */
 @Mixin(TaskChef.class)
 public abstract class TaskChefMixin {
@@ -52,6 +58,11 @@ public abstract class TaskChefMixin {
     private void mrb$appendDisposeTask(EntityMaid maid,
                                        CallbackInfoReturnable<List<Pair<Integer, BehaviorControl<? super EntityMaid>>>> cir) {
         try {
+            // 顾客差事排除（本批 甲——DisposeOrderTask 双族挂载双排，TaskWaiterMixin 同型段；
+            // 漏一处=顾客仍跑过期纸处置。判据单源=OtcFaces.isOtcCustomer）
+            if (OtcFaces.isOtcCustomer(maid)) {
+                return;
+            }
             List<Pair<Integer, BehaviorControl<? super EntityMaid>>> tasks = cir.getReturnValue();
             if (tasks != null) {
                 tasks.add(Pair.of(5, new ChefTakeOrderTask(60, 0.4F, 2.5)));
