@@ -16,10 +16,11 @@ import org.slf4j.LoggerFactory;
  * 机制 2/6 wiki 0.5.4——排班表=编辑视图〔WP7〕）。V4.1 冻结树 6b26e71 同名类直迁（写口
  * 的 WP6 GUI 消费注记改挂 WP7 排班表编辑视图；载体注记按 V5 打单机附件定稿批形态改写）。
  *
- * <p>每菜目标份数 map，消费面=600t 圈末巡检的缺口公式目标项（缺口 = N − 存量 − 在途，
- * 缺口算式单源={@code OrderPaperPort.gap}）。本批无写口（默认空表=全菜 N0=不预制，
- * WP7 排班表编辑视图接线后用户可调 0~{@value #MAX_N}）；读面={@link #precookNOf}。
- * 附件变更后调用方须打单机 setChanged() 标脏（BE 附件持久化纪律）。</p>
+ * <p>每菜目标份数 map。本批无写口（默认空表=全菜 N0=不预制，WP7 排班表编辑视图接线后
+ * 用户可调 0~{@value #MAX_N}）；读面={@link #precookNOf}。055h R3-fix 起不再作产单
+ * 枚举源（圈末巡检可做菜全集改挂 OTC 绑定立牌菜单——OtcRestockCards.precookAudit），
+ * 附件本体与注册保留零 API 变更、现无生产消费面（仅自检）；附件变更后调用方须打单机
+ * setChanged() 标脏（BE 附件持久化纪律）。</p>
  */
 public final class PrecookTargets implements INBTSerializable<CompoundTag> {
 
@@ -31,8 +32,9 @@ public final class PrecookTargets implements INBTSerializable<CompoundTag> {
     public static final int MAX_N = 16;
 
     /** 每菜 N 表（菜注册键→目标份数；插入序仅内存态保持，序列化经 CompoundTag=HashMap
-     * 语义、重载后枚举序=哈希序≠配置序但同键集稳定——消费面只依赖确定性序〔F-9387〕；
-     * 值面退役：仅键存在性被消费，0=禁用护栏见 OtcRestockCards 产单循环〔F-9388〕）。 */
+     * 语义、重载后枚举序=哈希序≠配置序但同键集稳定〔F-9387——枚举序消费面已随 055h
+     * R3-fix 枚举源迁移移除〕；值面退役：0=禁用护栏消费点 OtcRestockCards 产单循环
+     * 同批移除〔F-9388〕）。 */
     private final Map<String, Integer> targets = new LinkedHashMap<>();
 
     /** 读面：目标份数（缺项=0=不预制）。 */
@@ -56,12 +58,13 @@ public final class PrecookTargets implements INBTSerializable<CompoundTag> {
         return true;
     }
 
-    /** 条目迭代（圈末巡检消费——读面；快照拷贝（内存插入序；重载后=哈希序，见字段注））。 */
+    /** 条目迭代（快照拷贝（内存插入序；重载后=哈希序，见字段注）；原圈末巡检消费随
+     * 055h R3-fix 枚举源迁移移除，保留=WP7 编辑视图读面预留）。 */
     public List<Map.Entry<String, Integer>> entries() {
         return new ArrayList<>(targets.entrySet());
     }
 
-    /** 条目数（圈末巡检早退/自检用）。 */
+    /** 条目数（自检用；原圈末巡检早退消费随 055h R3-fix 枚举源迁移移除）。 */
     public int size() {
         return targets.size();
     }
