@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.Unique;
  * 机器侧承接；D 档②「OTC 洗碗机进出料全是 Player 参数、只自动『机洗』段」缺口闭合）。
  *
  * <p>宿主=cn.breezeth.ordertocook.block.entity.DishwasherBlockEntity（1.3.6 反编译树
- * D:\project\temp\v5-api-autopsy\src-ordertocook-1.3.6，行号本批全量重取）：五段状态机
+ * src-ordertocook-1.3.6，行号本批全量重取）：五段状态机
  * 纯内部自驱（EMPTY_IN→DIRTY_IN 30t→WASHING 40/80t→CLEAR_OUT 24t→CLEAR_READY，
  * tickServer :130-155——机洗段 OTC 原生自动化，fork 零介入）；公开进出料
  * insertDirtyPlates(Player :95)/takeCleanPlates(Player :105) 走 vanilla Inventory 类型

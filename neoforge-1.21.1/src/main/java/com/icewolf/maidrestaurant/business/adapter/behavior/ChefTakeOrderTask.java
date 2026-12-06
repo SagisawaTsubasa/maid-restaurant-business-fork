@@ -93,7 +93,7 @@ import org.slf4j.LoggerFactory;
  * （WaiterPackTask 塞站腿=送时面）语义不打架：本闸=接时面（上游），站满=findNearbyStation
  * 空槽过滤同闸不接新外卖单（在途袋照走塞站腿 WARN 落 PACK 腿既有语义）。</p>
  *
- * <p>API 实证（0.5.3 Neo 反编译树 D:/project/temp/v5-api-autopsy/src-maid_restaurant-0.5.3
+ * <p>API 实证（0.5.3 Neo 反编译树 src-maid_restaurant-0.5.3
  * +OTC 1.3.6 反编译树 src-ordertocook-1.3.6）：MaidCheckRateTask(Map,int,int) 构造器+
  * abstract getUID（DisposeOrderTask 同款在役）；OtcFaces.chefWorkZone（R2-fix T-A
  * [1] 读侧单点——读源=ChefScheduler.getPrepZone 保形，护栏/观测在单点内收口）；

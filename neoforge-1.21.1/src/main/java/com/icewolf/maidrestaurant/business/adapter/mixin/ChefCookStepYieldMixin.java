@@ -25,7 +25,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /**
  * 厨师完工即让位（055d 批 A——用户拍板方案 A 概览：上游 0.5.5 做完菜站桩厨具交互位→
  * 堵第二个厨师取道〔MaidApproachWorkBlockTask 寻路目标被实体阻挡〕）。宿主=0.5.5
- * {@code MaidExecuteCookStepTask#stop}（反编译树 D:/project/temp/v5-api-autopsy/
+ * {@code MaidExecuteCookStepTask#stop}（反编译树
  * src-maid_restaurant-0.5.5-1.21.1 :104-120 实证：stop=统一出口兜全部结束形态——DONE/
  * INTERRUPTED 两 tick 臂 doStop+canStillUse false/框架超时均 Behavior.doStop→stop；
  * stop 体只释放占用/清记忆/节点回 PENDING 无走开逻辑）。{@code @Inject} TAIL 给女仆挂

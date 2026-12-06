@@ -14,7 +14,7 @@ license = "MIT"
 modId = "maid_restaurant_business"
 version = "${mod_version}"
 displayName = "[女仆餐厅：营业中] Maid Restaurant: Business (1.21.1 NeoForge)"
-authors = "IceWolf"
+authors = "${mod_authors}"
 logoFile = "maid_restaurant_business.png"
 iconFile = "maid_restaurant_business.png"
 description = '''
@@ -52,8 +52,7 @@ so maids can run a restaurant equipped with OTC machines.
     side = "BOTH"
 
 # 注入形态核心声明：前置 maid_restaurant [0.5.5,) required——本模组全部扩展挂前置公开
-# API（SpecialOrderItem/RestaurantCoreBlockEntity/CookingRequestBus 等 0.5.5 反编译实证面，
-# 证据=D:/project/temp/v5-api-autopsy/src-maid_restaurant-0.5.5-1.21.1/），
+# API（SpecialOrderItem/RestaurantCoreBlockEntity/CookingRequestBus 等 0.5.5 反编译实证面），
 # 前置缺席=桥体无意义（大声失败优于静默降级）。版本下限 0.5.5=055 适配批判定
 #（zone 机制不向后兼容，0.5.3/0.5.4 必须升前置；ChefScheduler/WaiterScheduler 已搬 maid 包、
 # ZoneDefinitionItem 族已删除——0.5.3 混装=运行时 NoClassDefFoundError）。

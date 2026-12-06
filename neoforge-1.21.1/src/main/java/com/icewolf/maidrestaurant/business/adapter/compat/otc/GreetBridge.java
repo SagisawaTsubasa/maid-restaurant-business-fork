@@ -26,7 +26,7 @@ import org.slf4j.LoggerFactory;
  * 唯一接触面；WP12 主题①新写，Neo 基准线）。
  *
  * <p>复刻源=OTC 1.3.6 反编译 OrderToCookMod.handleWalkInNpc（:250-358，反编译树
- * D:\project\temp\v5-api-autopsy\src-ordertocook-1.3.6，本批全量重取禁沿用旧行号）
+ * src-ordertocook-1.3.6，本批全量重取禁沿用旧行号）
  * 三步语义逐段保形：①生成订单纸=OrderGenerator.generateWalkInOrder（OrderGenerator
  * :40 public static，六参重载）+菜单=getBoundBoardMenuFoods（OrderMachineBlockEntity
  * :573 public static）+NBT 机器面补丁（DataCompat.copy/set :15/:20 public+

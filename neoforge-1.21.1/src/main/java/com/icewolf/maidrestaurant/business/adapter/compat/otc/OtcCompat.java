@@ -9,7 +9,7 @@ import org.slf4j.LoggerFactory;
  * 照前置 runCompat 模板；OTC mandatory 无『没装』分支」）。
  *
  * <p>模板实证：前置 0.5.2 runCompat=CommonRegistry.java:62-73（反编译副本
- * temp/v5-api-autopsy/src-maid_restaurant-0.5.2/，ModList.get().isLoaded 门+try/catch 隔离
+ * src-maid_restaurant-0.5.2/，ModList.get().isLoaded 门+try/catch 隔离
  * +三句式日志 Skipping/Enabled/Failed）。本类两处纪律性偏离（OTC mandatory 使然，
  * 非模板复刻）：①无「Skipping integration」静默分支——OTC 在 neoforge.mods.toml 为
  * type=required（WP0 契约，SelfCheckV5Wp1 钉C 依赖前置存在性锚定），缺席=半桥废态，
