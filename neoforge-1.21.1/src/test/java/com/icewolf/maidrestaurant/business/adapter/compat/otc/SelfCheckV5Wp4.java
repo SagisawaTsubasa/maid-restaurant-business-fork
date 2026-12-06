@@ -41,7 +41,10 @@ import net.minecraft.core.Direction;
  * 早退/counter 臂/双架短路/店归属解析/次半早退/recordBusiness 接线）、注册面（ForkOrderPaper
  * 物品行/PRECOOK_TARGETS 行/OtcSetup enqueueWork+mod bus 自动推断〔21.1.251〕）、纸面
  * NBT 键五常量+readSpec 幂等键校验+foods 精确判型+foods 跳过 DEBUG 观测腿（R3-fix 主题 K）、
- * 账本读面（positionsOfKind/countOfKind 双层声明+counts 精确判型）。不可静态钉面（残余，防线=runServer 集成门/真机清单）：生产面
+ * 账本读面（positionsOfKind 双层声明+counts 精确判型；countOfKind 已随 2026-12-07 丙换源
+ * 裁撤——钉LEDGER-READ countOfKind 检查项同批退役）。本批（R1-fix T5）新增面防线=静态存在锚
+ * （5 组：甲双闸/缓存窗双锚/立牌直读臂/getAllEntities 调用/reinjection 独立承接）+runServer
+ * 集成+真机清单——存在性锚不辨行为变体（R21② 残余声明）。不可静态钉面（残余，防线=runServer 集成门/真机清单）：生产面
  * mixin apply（SlotItemHandler 映射）、GUI 放/拿/换三动作与 creative 行为（施工定⑫真机）、
  * 捕获①③动作点（WP6/WP7）、配方树真世界配方面（RecipeCacheBuilder 依赖数据包）、预制巡检
  * 端到端、撤纸真机时序（PACKED 先于清纸槽）、让位行为面与毒纸注入（需 BE/宿主）。</p>
@@ -563,8 +566,10 @@ public final class SelfCheckV5Wp4 {
                 hasExactLine(reconciler, "RuntimeState.get().dropCircle(shopKey);")
                         && countLines(reconciler, "RuntimeState.get().dropCircle(shopKey);") == 2
                         && countLines(reconciler, "} catch (Throwable circleFailure) {") == 1);
-        check("钉COREPOS-AUDIT 巡检反查改引失守（主题 I 同族收编后 WP9 机械同步——machine→core=wingCoreOf 单源）",
-                hasExactLine(reconciler, "RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machine.getBlockPos());"));
+        check("钉AUDIT-REINJ-ISO 重投臂异常隔离独立承接缺失（R1-fix T4/[6]——reinjection 独立 try 新 ERROR 行整行锚：precook 抛出不再连带跳过撤纸臂；删 catch/注释化即红 R25②）",
+                hasExactLine(reconciler, "LOGGER.error(\"[mrb] 重投巡检异常（本圈跳过，600t 后重试）：shop={}\", shopKey, t);"));
+        check("钉COREPOS-AUDIT 巡检反查改引失守（主题 I 同族收编后 WP9 机械同步——machine→core=wingCoreOf 单源；锚串随 R1-fix T4 声明外提机械重锚，钉语义不变）",
+                hasExactLine(reconciler, "core = OtcPairing.wingCoreOf(level, machine.getBlockPos());"));
         check("钉PAIRING-NOCOMPOSE-RECON 配对几何散写禁形失守（LedgerReconciler——几何只住 OtcPairing）",
                 !reconciler.contains(".below()") && !reconciler.contains(".above()") && !reconciler.contains("pairingPos(machine"));
         check("钉PAIRING-NOCOMPOSE-CARD 配对几何散写禁形失守（OtcRestockCards——几何只住 OtcPairing）",
@@ -576,6 +581,11 @@ public final class SelfCheckV5Wp4 {
         check("钉CARD-COMPONENT-OBS 复合卡展开面错误观测缺失（判断书-R1 T6/[10]——zone 缺/菜 id 读不出两 WARN 消息整行锚，注释化/删 WARN 留 continue 即红 R25②）",
                 hasExactLine(cards, "\"复合卡 zone 缺/坏（NBT 被清/坏档？），整卡本拍不产请求：parent={}\", parent);")
                         && hasExactLine(cards, "\"复合卡子条目菜 id 读不出（指南失配方/快照缺），本子条目本拍跳过：parent={} slot={}\","));
+        check("钉CARD-RESCAN-WIN 备菜区缓存窗失守（R1-fix T1/[1]——常量行+判据片段双锚防只改一端：常量改回 600L/判据比较符漂移均红；窗必须严格大于审计间隔 600t——600t 同拍曾致命中臂恒 miss）",
+                hasExactLine(cards, "private static final long PREP_ZONE_RESCAN_TICKS = 1200L;")
+                        && countCodeOccurrences(cards, "now - cached.builtAt < PREP_ZONE_RESCAN_TICKS") == 1);
+        check("钉CARD-BOARD-DIRECT 立牌模板位直读臂缺失（R1-fix T5 组 3 守乙枚举面——直读立牌 BE 原始指南栈；删循环行即红）",
+                hasExactLine(cards, "for (ItemStack template : board.getItems()) {"));
     }
 
     /**
@@ -853,9 +863,6 @@ public final class SelfCheckV5Wp4 {
         check("钉LEDGER-READ positionsOfKind 双层声明缺失（内账+门面）",
                 hasExactLine(itemLedger, "java.util.List<Long> positionsOfKind(String kind) {")
                         && hasExactLine(shopLedger, "public java.util.List<Long> positionsOfKind(String kind) {"));
-        check("钉LEDGER-READ countOfKind 双层声明缺失（内账+门面——判定只准读账本）",
-                hasExactLine(itemLedger, "int countOfKind(String kind, String itemKey) {")
-                        && hasExactLine(shopLedger, "public int countOfKind(String kind, String itemKey) {"));
         check("钉LEDGER-TAGINT counts 判型精度失守（主题 E 同族——精确 TAG_INT 禁截断计数入账）",
                 countLines(itemLedger, "if (!counts.contains(item, Tag.TAG_INT)) {") == 1);
     }

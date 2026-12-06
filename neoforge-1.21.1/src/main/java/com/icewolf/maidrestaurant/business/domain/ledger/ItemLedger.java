@@ -19,8 +19,12 @@ import org.slf4j.LoggerFactory;
  * 写入口径单一：事件接入（变动即记）与 600t 校对（纠偏）统一走 {@link #applySnapshot}，
  * 调用方=ShopLedger 门面（领域外禁直取本类——包私有）。</p>
  *
- * <p>V5 现状（WP4 回植后现时态）：读面（countOfKind/positionsOfKind）已回植，消费方=
- * 预制处理器（satisfiedOf/deliveryTargets/precookAudit）与送达面；写面=事件接入（变动
+ * <p>V5 现状（WP4 回植后现时态；2026-12-07 订正）：读面（positionsOfKind）现役消费方=
+ * OrderTranslator（captureExec/reinjectionAudit）+WaiterPackTask（COUNTERTOP）；旧记
+ * 「预制处理器（satisfiedOf/deliveryTargets/precookAudit）」消费方清单失实——两方法
+ * 本体已不存在（亡者名单清），precook 冰箱位集消费面已随 2026-12-07 丙换源退役；
+ * countOfKind 已随同批裁撤（生产调用 0 处实证——账本聚合读口在活读形态无业务语义，
+ * 「判定只准读账本」家规读面已随区换源迁移到活读、javadoc 语境不成立退役）；写面=事件接入（变动
  * 即记）与 600t 校对（纠偏）统一走 {@link #applySnapshot}；盘位/纸位读面消费随 WP6
  * 洗碗/补货线批增量回植（V4.1 判据④：不预建无人读的查询方法）。</p>
  */
@@ -60,8 +64,9 @@ final class ItemLedger implements INBTSerializable<CompoundTag> {
     }
 
     /**
-     * 指定 kind 容器位集（WP4 预制存量读面回植——V4.1 positionsOfKind 直迁形；补货卡
-     * 区面构造消费【OtcRestockCards.precookAudit 冰箱位集】——WP10 B 方案）。
+     * 指定 kind 容器位集（V4.1 positionsOfKind 直迁形；现役消费=OTC 捕获/撤纸/打包
+     * COUNTERTOP 读面——OrderTranslator:529/:706+WaiterPackTask:349；precook 冰箱位集
+     * 消费面已随 2026-12-07 丙换源退役）。
      */
     java.util.List<Long> positionsOfKind(String kind) {
         java.util.List<Long> out = new java.util.ArrayList<>();
@@ -71,17 +76,6 @@ final class ItemLedger implements INBTSerializable<CompoundTag> {
             }
         }
         return out;
-    }
-
-    /** 指定 kind 容器的物品计数聚合（WP4 冰箱存量单源——判定只准读账本；V4.1 countOfKind 直迁形）。 */
-    int countOfKind(String kind, String itemKey) {
-        int count = 0;
-        for (ContainerEntry entry : containers.values()) {
-            if (entry.kind.equals(kind)) {
-                count += entry.counts.getOrDefault(itemKey, 0);
-            }
-        }
-        return count;
     }
 
     int size() {

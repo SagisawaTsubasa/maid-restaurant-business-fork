@@ -81,13 +81,17 @@ import org.slf4j.LoggerFactory;
  * 卡死面→捕获侧闸拒绝+节流 WARN（OrderTranslator capture-zone-too-large/precookAudit
  * precook-bad-zone 两闸同型在役——A-3 复核既有面零新增）；写卡={@link ZoneStorage#set}(stack, ZoneSlot.AREA,
  * zone)（ZoneStorage.java:25-41 实证；PointsetZone 构造后直落卡 NBT）。预制卡区=厨师执照
- * 备菜区并集（本批 丙 换源——按店绑店厨师执照女仆→CHEF_INFO.prepZone→MaidStorageRegistry
- * 可插容器点集；原冰箱位集只认 OTC 冰箱，且 OTC 冰箱无 item-handler capability
- * （RefrigeratorBlockEntity 仅 GeoBlockEntity，getCapability 零命中）→前置
- * MaidStorageRegistry.tryGetAt 恒 miss→process containers 空集恒拒=「前置持续拒绝」真拒因
- * 面；stock/gap/核销读面随区同源换并集活读 IMaidStorage.count）。性能三层降频=画区完成
- * 钩子失效+区面指纹（serialize 内容 hash 禁对象身份）+600t 兜底重扫
- * （{@link #chefPrepZoneContainers} javadoc 全谱）。</p>
+ * 备菜区并集（本批 丙 换源——按店绑店厨师执照女仆（chef 集合枚举=按店全实体筛×执照绑店
+ * ——{@link OtcFaces#findBoundChefs}，R1-fix T2）→CHEF_INFO.prepZone→MaidStorageRegistry
+ * 可插容器点集；原冰箱位集只认 OTC 冰箱——「前置持续拒绝」真拒因未定谳：已证伪半边=
+ * 「OTC 冰箱无 item-handler capability→tryGetAt 恒 miss」（FaceStorage REFRIGERATOR
+ * 已注册进前置 MaidStorageRegistry 且 tryGetAt 按 isValid 链解析可达——0.5.5 jar javap
+ * 实证，R1 [7]）；残留假设=旧区含 UPPER 半位被 isValid 排除/旧区未在册/process 成品
+ * 落位腿——待真机取证定谳（复裁触发=计划书 §4 真机验收不达；备选面=冰箱+OTC radius-24
+ * 拉取，登记计划书门行）；stock/gap/核销读面随区同源换并集活读 IMaidStorage.count）。
+ * 性能三层降频=画区完成钩子失效+区面指纹（serialize 内容 hash 禁对象身份）+1200t 兜底
+ * 重扫（窗必须严格大于审计间隔 600t 才可能命中——600t 同拍曾致命中臂恒 miss〔R1 [1]〕；
+ * {@link #chefPrepZoneContainers} javadoc 全谱）。</p>
  *
  * <p><b>R3-fix 回归注记（本批 乙 改述）</b>：055h R3-fix 枚举源迁移挂
  * getBoundBoardMenuFoods（1.3.6 :573 裸 Item 翻译链）+findGuideForDish 查表回装=三跳链；
@@ -677,7 +681,7 @@ public final class OtcRestockCards {
         }
     }
 
-    // ============ 厨师备菜区并集（丙 区域源——缓存+指纹+600t 三层降频）============
+    // ============ 厨师备菜区并集（丙 区域源——缓存+指纹+1200t 三层降频）============
 
     /** 备菜区并集容器项（posLong+已解析 MaidStorage 项——①盘点活读与②产卡区共用一份解析，避免逐 dish 重复 tryGetAt）。 */
     private record UnionContainer(long posLong, IMaidStorage storage) {
@@ -694,8 +698,8 @@ public final class OtcRestockCards {
      * {@link #chefPrepZoneContainers}）。 */
     private static final Map<String, PrepZoneCache> PREP_ZONE_CACHE = new HashMap<>();
 
-    /** 备菜区并集低频兜底重建窗（丙 层③——600t=巡检圈同拍；区内容器增减不改区面指纹，靠本窗兜底重扫）。 */
-    private static final long PREP_ZONE_RESCAN_TICKS = 600L;
+    /** 备菜区并集低频兜底重建窗（丙 层③——1200t=2×巡检圈；区内容器增减不改区面指纹，靠本窗兜底重扫。窗必须严格大于审计间隔 600t 才可能命中：600t 同拍曾致命中臂恒 miss（R1 [1]——命中判据严格 <）；容器增减兜底感知延迟 ≤1200t=旧 600t 设计意图的放宽（性能换新鲜度的明示取舍）。 */
+    private static final long PREP_ZONE_RESCAN_TICKS = 1200L;
 
     /**
      * 备菜区并集缓存失效（丙 层①事件驱动——ZoneSelectionSlotForceMixin 画区完成 TAIL 单点
@@ -707,20 +711,24 @@ public final class OtcRestockCards {
 
     /**
      * 厨师执照备菜区可插容器并集（丙 区域源——按店找绑店厨师执照女仆
-     * （{@link OtcFaces#findBoundChefs}）→逐只 CHEF_INFO.prepZone（ChefScheduler.getPrepZone
+     * （{@link OtcFaces#findBoundChefs}——R1-fix T2 换源=本维全实体枚举×执照绑店筛，
+     * 位置无关）→逐只 CHEF_INFO.prepZone（ChefScheduler.getPrepZone
      * 0.5.5 :48-56 实证——执照空=null）→区内 MaidStorageRegistry.tryGetAt 命中位去重合集
      * （通用判定与前置 RestockOrderProcessor.collect :113-129 同源——容器点位直写卡区，
      * 128 闸自然满足=槽 1 决策 b）。性能三层：①画区完成钩子失效
      * （{@link #invalidateChefPrepZoneCache}）；②区面指纹=chefs uuid 全集+逐 chef
      * AbstractZone.REGISTRY.serialize(prepZone).hashCode()（序列化内容 hash——禁对象身份，
      * 摘戴执照替换 CHEF_INFO 对象不误判=计划书风险区条款；指纹含 chef 全集=厨师增减/换执照
-     * 绑店即变）一致且 600t 窗内=复用缓存零容器扫描；③600t 兜底重扫（容器增减不改区面
-     * 指纹的兜底层，与巡检圈同拍）。 */
+     * 绑店即变）一致且 1200t 窗内=复用缓存零容器扫描；③1200t 兜底重扫（容器增减不改区面
+     * 指纹的兜底层；窗=2×巡检圈，必须严格大于审计间隔 600t 才可能命中——600t 同拍曾致
+     * 命中臂恒 miss〔R1 [1]〕）。修后收益边界（如实申报）：命中圈省容器扫描段
+     * （scanChefPrepZoneContainers+区遍历+去重表+预算内 tryGetAt），实体枚举+指纹计算
+     * 仍每圈跑（指纹输入=chefs 集合+区面 serialize，必须先枚举实体才能算指纹）。 */
     private static List<UnionContainer> chefPrepZoneContainers(ServerLevel level,
             RestaurantCoreBlockEntity core, OrderMachineBlockEntity machine) {
         String shopKey = RuntimeState.shopKey(level.dimension().location().toString(),
                 machine.getBlockPos().asLong());
-        List<EntityMaid> chefs = OtcFaces.findBoundChefs(level, core, machine);
+        List<EntityMaid> chefs = OtcFaces.findBoundChefs(level, core);
         int face = 0;
         for (EntityMaid chef : chefs) {
             face = face * 31 + chef.getUUID().hashCode();
@@ -828,7 +836,9 @@ public final class OtcRestockCards {
     /**
      * 预制补货圈末巡检（退役前 ForkOrderProcessor.precookAudit 补货卡等价承载；V5.0
      * 备菜阈值批 D-新⑤⑦ 改版=全局阈值+核心级单卡互斥，取代机制 6「每菜并发度 1」。
-     * R3-fix 枚举源迁移：产单可做菜全集改挂 OTC 绑定立牌菜单（getBoundBoardMenuFoods
+     * R3-fix 枚举源迁移（2026-12-07 乙改述=直读立牌 BE 模板位原始指南栈，见下段随源
+     * 改述与本批类注 R3-fix 回归注记；本段=历史沿革）：产单可做菜全集改挂 OTC 绑定立牌
+     * 菜单（getBoundBoardMenuFoods
      * 1.3.6 :573 public static 合流至 getMenuFoodsForBoardPos :644 立牌驱动，FoodList
      * 翻译已在收录点生效=指南栈以成品菜 Item 形态入表——复用既有 API 禁新写枚举；
      * 语义=立牌摆了哪些菜的带配方指南就备哪些菜，立牌没摆的不备；PrecookTargets
@@ -841,7 +851,8 @@ public final class OtcRestockCards {
      * 卡留存核心槽，前置 deficit≤0 不追加=零过度产；阈值关 N≤0=全核销（上移到卡形判读
      * 后，含坏卡——F-9383-2.2）；坏卡观测待清理且占槽堵产单；滞留卡（存活未达标且零
      * 在途）=节流 WARN 观测〔F-9383-2.1——前置静默拒绝全程可见，裁定观测不退役：retire
-     * 后下圈同菜重建占回互斥槽=纯 churn〕）；②缺口产单（快照卡：区=冰箱位集；
+     * 后下圈同菜重建占回互斥槽=纯 churn〕）；②缺口产单（快照卡：区=厨师执照备菜区并集
+     * （同下段随源改述②——冰箱位集已退役）；
      * SCHED_AUTO_PRE_COOKING 闸保持+全局备菜阈值 N>0 双闸+核心无任意预制卡闸；按
      * 立牌菜单全集枚举序找第一个「库存&lt;N」且有带配方指南的菜产一张（数量=绝对目标 N
      * ——用户 2026-12-06 裁决口径，缺口由前置 deficit 自扣搬运，详见产卡点注释；每圈
@@ -857,8 +868,10 @@ public final class OtcRestockCards {
      * BE 模板位原始指南栈（R3-fix 裸 Item 翻译链退役——类注 R3-fix 回归注记全谱；v-no-guide
      * 逐菜 verbose 臂随查表面消失=判据跳过面语义内化，全集版 precook-no-guide WARN 保持）；
      * ②区/stock/核销读面=厨师执照备菜区并集（findBoundChefs→prepZone→MaidStorageRegistry
-     * 容器点集，缓存+指纹+600t 三层降频；原冰箱位集退役——OTC 冰箱无 capability=前置容器
-     * 解析恒 miss 真拒因）；③槽 1 决策 c 自动跟随=①盘点臂每圈对比卡内区 vs 当前并集不一致
+     * 容器点集，缓存+指纹+1200t 三层降频；原冰箱位集退役——「前置持续拒绝」真拒因未定谳：
+     * 已证伪半边=「OTC 冰箱无 capability→tryGetAt 恒 miss」（FaceStorage REFRIGERATOR
+     * 已注册且 tryGetAt 按 isValid 链解析可达——0.5.5 jar javap 实证，R1 [7]）；残留假设
+     * 与复裁触发见类注未定谳段）；③槽 1 决策 c 自动跟随=①盘点臂每圈对比卡内区 vs 当前并集不一致
      * 自动撤旧卡产新卡（withdrawPrecookCardForZoneChange——guide 面快照生命周期独立勿随动
      * =禁碰项申报）；④ledger 形参保留（钉AUDIT-接缝签名零随动；本批后暂无读面）。</p>
      */
@@ -875,7 +888,7 @@ public final class OtcRestockCards {
         // D-新⑥ 全局备菜阈值（V5.0 备菜阈值批；R3-fix R21 订正——需求值面=全局阈值单源，
         // 可做菜键面=立牌菜单全集非本附件，原「targets 键面=可做菜清单」失实注随源退役）
         int threshold = machine.getData(ModAttachments.SHOP_RULES).stockThreshold();
-        // 丙 区域源换锚（本批——原冰箱位集两行退役）：厨师执照备菜区并集（缓存+指纹+600t
+        // 丙 区域源换锚（本批——原冰箱位集两行退役）：厨师执照备菜区并集（缓存+指纹+1200t
         // 三层降频见 chefPrepZoneContainers； fridgeKey/positionsOfKind 读面随区退役）
         List<UnionContainer> prepContainers = chefPrepZoneContainers(level, core, machine);
         List<Long> prepPosLongs = new ArrayList<>();

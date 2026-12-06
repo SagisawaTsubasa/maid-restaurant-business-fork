@@ -124,11 +124,6 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
         return items.positionsOfKind(kind);
     }
 
-    /** 指定 kind 容器的物品计数聚合（WP4 冰箱存量单源——预制缺口/已满足读数）。 */
-    public int countOfKind(String kind, String itemKey) {
-        return items.countOfKind(kind, itemKey);
-    }
-
     // —— 收益账门面 ——
 
     /** 流水粒度开关装配（组合根构造期经此注入 adapter 配置供给器——domain 禁依赖 adapter）。 */

@@ -251,14 +251,16 @@ public final class LedgerReconciler {
     }
 
     /**
-     * 圈末巡检职接入（WP4；V4.1 runPrecookAudit 异常隔离形态直迁——输入构造/巡检面
+     * 圈末巡检职接入（WP4；V4.1 runPrecookAudit 异常隔离形态直迁，R1 [6] 粒度细化=
+     * 输入构造/预制巡检面与重投巡检面两职各自 catch 承接——一职异常不再拖死另一职，
      * Throwable 节流 ERROR 本圈跳过，600t 后重试；核心=校对面 heartbeat 对象的反查
      * （tickShop 由核心 tick 驱动，corePos 在调用链闭包内——此处按配对位单源反查）。
      */
     private static void runPrecookAudit(ServerLevel level, OrderMachineBlockEntity machine,
                                         ShopLedger ledger, String shopKey) {
+        RestaurantCoreBlockEntity core = null;
         try {
-            RestaurantCoreBlockEntity core = OtcPairing.wingCoreOf(level, machine.getBlockPos());
+            core = OtcPairing.wingCoreOf(level, machine.getBlockPos());
             if (core == null || core.getRestaurant() == null) {
                 return;
             }
@@ -267,13 +269,23 @@ public final class LedgerReconciler {
                 mrbVerbosePool(level, core, shopKey);
             }
             OtcRestockCards.precookAudit(level, core, machine, ledger);
-            // F-9263 重投臂（真机清偿批步骤 5b——同接缝单点四职纪律：600t 圈末「在架订单纸
-            // ×核心卡」差集复捕；异常隔离=本 try 既有 catch 圈级承接）
-            OrderTranslator.reinjectionAudit(level, machine, core, ledger);
         } catch (Throwable t) {
             // 错误必须响：巡检异常=圈级异常（毒块同族）——节流 ERROR 后本圈跳过（下圈重试）
             if (RuntimeState.get().shouldLog(shopKey + "|precook-audit-throw", level.getGameTime(), 1200)) {
                 LOGGER.error("[mrb] 预制巡检异常（本圈跳过，600t 后重试）：shop={}", shopKey, t);
+            }
+        }
+        if (core != null && core.getRestaurant() != null) {
+            try {
+                // F-9263 重投臂（真机清偿批步骤 5b——同接缝单点四职纪律：600t 圈末「在架订单纸
+                // ×核心卡」差集复捕；异常隔离=两职各自 catch 承接（R1 [6] 粒度细化——丙臂重活
+                // 入列后，撤纸臂不再被预制臂异常连带跳过；决策本体「异常不炸核心 tick」保持））
+                OrderTranslator.reinjectionAudit(level, machine, core, ledger);
+            } catch (Throwable t) {
+                // 错误必须响：重投巡检异常=独立职承接（键独立于 precook 防节流键互吞）
+                if (RuntimeState.get().shouldLog(shopKey + "|reinjection-audit-throw", level.getGameTime(), 1200)) {
+                    LOGGER.error("[mrb] 重投巡检异常（本圈跳过，600t 后重试）：shop={}", shopKey, t);
+                }
             }
         }
     }

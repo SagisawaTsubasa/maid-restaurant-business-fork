@@ -97,7 +97,14 @@ import java.util.List;
  *     〔窄锚防 javadoc/类注同串毒化=M-D5b 同款教训，裸串实取 5 处不可用〕+新文案本体
  *     「背包满未取——盘留台」恰 1；M-E5 删新分支+回退文案=双腿红）。锚现值=修后码面
  *     实取（「以实取订正窗口」条款——判断书申报锚形按实取窄化/换形均在此注记）。</li>
+ * <li>PIN-OTC-CUST-GATE-WAITER/PIN-OTC-CUST-GATE-CHEF/PIN-OTC-CHEFS-ENUM（判断书-R1-fix
+ *     T5 新锚组 1/4）：顾客差事排除闸两 mixin 各自恰 1（拆两 pin 防一删一补互偿）+
+ *     findBoundChefs 全实体枚举调用恰 1（窄锚 level.getAllEntities() 防 javadoc {@link}
+ *     字样毒化；红拍变异④=恢复圈盒枚举删行即红）。</li>
  * </ul>
+ * R1-fix T5 残余声明（R21②）：本批新增面防线=静态存在锚（5 组：甲双闸/缓存窗双锚/立牌
+ * 直读臂/getAllEntities 调用/reinjection 独立承接）+runServer 集成+真机清单——存在性锚
+ * 不辨行为变体，宣称面=钉面（禁写「全链覆盖」）。
  * 红绿自检=R23 副本制（变异改临时副本重跑本钉，源树零接触；先红后绿=RRVPF V 步）。
  */
 public final class SelfCheckV5Wp6 {
@@ -118,12 +125,20 @@ public final class SelfCheckV5Wp6 {
         String redirect = read(src, "com/icewolf/maidrestaurant/business/adapter/compat/otc/BellOrderRedirect.java");
         String packTask = read(src, "com/icewolf/maidrestaurant/business/adapter/behavior/WaiterPackTask.java");
         String mountMixin = read(src, "com/icewolf/maidrestaurant/business/adapter/mixin/TaskWaiterMixin.java");
+        String chefMixin = read(src, "com/icewolf/maidrestaurant/business/adapter/mixin/TaskChefMixin.java");
+        String otcFaces = read(src, "com/icewolf/maidrestaurant/business/adapter/compat/otc/OtcFaces.java");
         String json = Files.readString(mixinsJson);
 
         // ---- 既有钉保留（R2-fix 判断书 §3 T7：六钉原样）----
         pin("PIN-SETTLE", "escrow.settle(orderId)", redirect, 1, 1);
         pin("PIN-MOUNT-JSON", "TaskWaiterMixin", json, 1, 1);
         pin("PIN-MOUNT-TASK", "tasks.add(Pair.of(MRB$PACK_TASK_PRIORITY, new WaiterPackTask()))", mountMixin, 1, 1);
+        // ---- R1-fix T5 新锚组 1/组 4（判断书-R1-fix §三-T5 §4；拆两 pin 各自恰 1 防一删一补
+        //      互偿——跨文件计数一律拆单文件 R25 配比教训；窄锚 level.getAllEntities() 防
+        //      javadoc {@link} 字样毒化=M-D5b 同款教训）----
+        pin("PIN-OTC-CUST-GATE-WAITER", "if (OtcFaces.isOtcCustomer(maid)) {", mountMixin, 1, 1);
+        pin("PIN-OTC-CUST-GATE-CHEF", "if (OtcFaces.isOtcCustomer(maid)) {", chefMixin, 1, 1);
+        pin("PIN-OTC-CHEFS-ENUM", "level.getAllEntities()", otcFaces, 1, 1);
         pin("PIN-ID-SOURCE", "isActivePackage(", packTask, 4, 4);
         pinAbsent("PIN-ID-SOURCE", packTask, "entryInDim");
         pinAbsent("PIN-ID-SOURCE", packTask, "machineDim.equals");

@@ -26,6 +26,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -565,28 +566,33 @@ public final class OtcFaces {
     }
 
     /**
-     * 绑店厨师执照女仆查找·全集（本批 备菜单回归批(丙) 区域源消费——findBoundWaiter 同族
-     * 形态 R18 复用：店界圈盒 getEntitiesOfClass 扫描+绑店 key uuid 比对
-     * 〔{@link OtcPairing#restaurantKeyMatches} 谓词单源 F-9351〕；绑店判据=
-     * ChefScheduler.getRestaurantKey 执照执照面（0.5.5 反编译 :50-58 实证——执照
-     * ItemStack RestaurantKey.get，空执照/未绑店=null）比对 core.getRestaurant()）。
+     * 绑店厨师执照女仆查找·全集（本批 备菜单回归批(丙) 区域源消费——R1-fix T2 发现域
+     * 换源：本维全实体枚举（{@link ServerLevel#getAllEntities}——NeoForge 1.21.1 patch
+     * 方法，仓库首用，javap 实证签名）×执照绑店筛，位置无关。旧实现=打单机
+     * 24/±8 圈盒 getEntitiesOfClass 取样：盒外恒空→并集空→prepZoneUsable=false→产单
+     * 永久跳过（覆盖收窄=功能回归候选），盒边界走位→指纹变→撤卡+cancelBoth 取消在途
+     * （并集抖动），两半均随换源消除〔R1 [2]〕；绑店判据=
+     * ChefScheduler.getRestaurantKey 执照面（0.5.5 反编译 :50-58 实证——执照
+     * ItemStack RestaurantKey.get，空执照/未绑店=null）比对 core.getRestaurant()，
+     * 谓词单源 {@link OtcPairing#restaurantKeyMatches}（F-9351）原样复用。
      * 多厨师=全集返回（槽 1 决策 a=并集，2026-12-07 拍板）；无店/无绑店厨师=空表
      * （调用方空集拒绝臂节流 WARN）。顾客实体在此面天然排除（无执照→getRestaurantKey
-     * null→restaurantKeyMatches false）。返回序=实体扫描序（非稳定序——消费面
-     * chefPrepZoneContainers 指纹含全集逐项，序变=一次无谓重建方向性无害，
-     * 禁碰项知情申报）。
+     * null→restaurantKeyMatches false）。成本知情申报=全实体枚举 O(已载实体)/每圈每店
+     * （precookAudit 600t 巡检低频面）；返回序=实体枚举序（非稳定序——消费面
+     * chefPrepZoneContainers 指纹含全集逐项，序变/成员变动=一次重建方向性无害：
+     * 成员变动现仅剩实体加载边界与执照生命周期语义，位置走位不再触发；
+     * 禁碰项知情申报）。machine 参数已随圈盒枚举退役收敛（删除优于闲置死参数）。
      */
     public static List<EntityMaid> findBoundChefs(ServerLevel level,
-            RestaurantCoreBlockEntity core, OrderMachineBlockEntity machine) {
+            RestaurantCoreBlockEntity core) {
         RestaurantKey shopKey = core.getRestaurant();
         if (shopKey == null) {
             return List.of();
         }
-        BlockPos center = machine.getBlockPos();
-        AABB box = new AABB(center).inflate(WAITER_ZONE_RADIUS, WAITER_ZONE_VERTICAL, WAITER_ZONE_RADIUS);
         List<EntityMaid> chefs = new ArrayList<>();
-        for (EntityMaid maid : level.getEntitiesOfClass(EntityMaid.class, box, m -> m.isAlive())) {
-            if (OtcPairing.restaurantKeyMatches(shopKey, ChefScheduler.getRestaurantKey(maid))) {
+        for (Entity entity : level.getAllEntities()) {
+            if (entity instanceof EntityMaid maid && maid.isAlive()
+                    && OtcPairing.restaurantKeyMatches(shopKey, ChefScheduler.getRestaurantKey(maid))) {
                 chefs.add(maid);
             }
         }
