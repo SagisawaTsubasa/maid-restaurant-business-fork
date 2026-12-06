@@ -13,9 +13,8 @@ import net.minecraft.world.entity.player.Inventory;
 
 /**
  * 排班表 GUI（V5-WP10 主题④排班表恢复——0.3.0 同名类直迁裁形；UI 与功能对齐 0.3.x 原样，
- * 落 adapter/client=GUI 组合整体住 adapter 层〔R1-fix T4/F-9210——presentation 零 adapter
- * import，package-info 保证满格不放宽；施工定偏差申报=迁移文件类体除本归属句零改〕）：
- * 营业时间四态循环按钮/总开关/自动接单/六功能开关/铃声开关。
+ * 营业时间四态循环按钮/总开关/自动接单/六功能开关/铃声开关）。按分层决议放在 adapter/client：
+ * 呈现层（presentation）不反向依赖 adapter（F-9210）。
  * 0.3.0 裁形=洗碗阈值区（minPlates 三件：阈值行+加减钮+区域绘制）随两阈值载体裁除
  * （V5 裁定 2026-11-10 R3#10 载体=打单机附件——GUI 呈现归编辑视图批），其余布局/文案
  * 逐行原样。现状订正（判断书-R1 T8/[7]——F-9262/D-2 复活）：阈值行已回 GUI（案 B=值

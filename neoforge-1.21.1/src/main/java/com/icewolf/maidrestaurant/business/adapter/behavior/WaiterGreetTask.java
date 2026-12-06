@@ -501,7 +501,7 @@ public class WaiterGreetTask extends MaidCheckRateTask {
         String key = level.dimension().location() + "|behavior|" + UID
                 + "|" + maid.getUUID() + "|" + causeKey;
         if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
-            LOGGER.warn("[mrb] 接待暂缓：{}（可见告警非静默回落）", detail);
+            LOGGER.warn("[mrb] 接待暂缓：{}", detail);
         }
     }
 }

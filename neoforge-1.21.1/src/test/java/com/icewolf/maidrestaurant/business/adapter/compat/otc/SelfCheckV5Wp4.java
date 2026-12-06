@@ -640,7 +640,7 @@ public final class SelfCheckV5Wp4 {
         check("钉CAPTURE-FOODS-TAGINT foods 判型精度失守（主题 E——精确 TAG_INT 禁数值非 int 截断装正常）",
                 countLines(translator, "if (list.contains(key, CompoundTag.TAG_INT)) {") == 1);
         check("钉CAPTURE-FOODS-DEBUG foods 跳过观测腿缺失（主题 K——错型 DEBUG 留痕）",
-                hasExactLine(translator, "LOGGER.debug(\"[mrb] OTC FoodList 条目错型跳过（非 TAG_INT，禁截断装正常）：key={}\", key);"));
+                hasExactLine(translator, "LOGGER.debug(\"[mrb] OTC FoodList 条目类型不对（需 TAG_INT），按缺失跳过、不做静默截断：key={}\", key);"));
         check("钉CAPTURE-Router 捕获路②接线行缺失（入口 1 钩内 counter 臂）",
                 hasExactLine(router, "() -> OrderTranslator.captureAtCounter(level, pos));"));
         check("钉WITHDRAW-PACKED 主锚臂缺失（先毁 fork 侧再走 OTC 销毁）",
@@ -730,7 +730,7 @@ public final class SelfCheckV5Wp4 {
                         && spawnBridge.indexOf("NormalOrderNpcManager.spawn(level, fakePlayer, anchorPos, orderId, customerName,")
                                 < spawnBridge.indexOf("接单顾客生成：orderId=")
                         && spawnBridge.indexOf("接单顾客生成：orderId=")
-                                < spawnBridge.indexOf("spawn-fail：顾客生成未确认"));
+                                < spawnBridge.indexOf("spawn-fail：订单纸已落台但顾客未出现"));
         check("钉SPAWN-IDEM spawn 前查重臂缺失（T-D1——[7]；M-D1b 删前置查重臂=红——键串在场腿+序腿双闸防 indexOf=-1 真空假绿，M-D1b 红拍实证后补强）",
                 spawnBridge.indexOf("spawn-duplicate") >= 0
                         && spawnBridge.indexOf("spawn-duplicate")

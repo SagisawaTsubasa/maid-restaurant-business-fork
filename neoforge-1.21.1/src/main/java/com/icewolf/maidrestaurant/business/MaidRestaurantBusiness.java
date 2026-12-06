@@ -22,10 +22,10 @@ import org.slf4j.Logger;
  * 形态=注入（2026-11-26 终裁；WP9 0.5.3 适配）：前置 maid_restaurant 0.5.5 / OTC 1.3.6 / TLM 均为
  * 运行时依赖（独立 jar，不在本 jar），本模组=独立模组，通过前置公开 API + mixin
  * 注入扩展前置能力（分层=结构树 v3：门面 presentation / 跑腿 adapter / 账房 domain）。
- * 本类只做开机总装（零业务逻辑），组合根序=注册五件→开 OTC 总闸→挂账本入口（WP3）
- * ——WP1 落位：注册面五管（Blocks/Items/BlockEntities/CreativeTabs/Attachments，
- * 条目随归属 WP 落——方块/BE 随 WP7 block 面、附件随 WP3 账本面）+全局配置注册
- * （COMMON global.toml）+OtcCompat.open() 总闸（OTC mandatory 缺席=构造期大声失败）。</p>
+ * 本类只做开机总装（零业务逻辑）。启动顺序：注册方块/物品/方块实体/创造页签/数据附件
+ * （Blocks/Items/BlockEntities/CreativeTabs/Attachments）→ 打开 OTC 兼容总闸
+ * （OtcCompat.open()——OTC 前置缺席=构造期大声失败）→ 接入账本事件（WP3）+全局配置
+ * 注册（COMMON global.toml）。</p>
  *
  * <p>V4.1 树与旧 V5 尝试全史不在本分支（R24 版本代际分离，2026-11-27 用户裁）：恢复/参照路径=v5-bridge-neo 分支（6ce0563=V4.1 冻结 revert 点）与 backup/v5-beta-wip-20261127（前次 WP0+α 施工全史=参照蓝本）。</p>
  */

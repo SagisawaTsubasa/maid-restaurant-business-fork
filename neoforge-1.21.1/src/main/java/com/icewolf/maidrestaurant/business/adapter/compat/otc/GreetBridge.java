@@ -179,7 +179,7 @@ public final class GreetBridge {
         if (takeoverLive) {
             String key = "mrb|bridge|GreetBridge|claim-takeover";
             if (RuntimeState.get().shouldLog(key, now, 1200L)) {
-                LOGGER.warn("[mrb] 认领冲突：他人有效认领被覆盖（谓词过滤失效漂移信号——正常三路=续认领/过期接手/超龄接管，唯本条=谓词漏过滤真漂移）customer={} maid={}",
+                LOGGER.warn("[mrb] 两名女仆同时接待了同一位客人（接待认领被异常覆盖）：customer={} maid={}。偶发无碍；反复出现请反馈模组作者。",
                         customer.blockPosition().toShortString(), maidUuid);
             }
         }

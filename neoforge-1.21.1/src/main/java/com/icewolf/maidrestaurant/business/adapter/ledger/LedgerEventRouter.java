@@ -264,7 +264,7 @@ public final class LedgerEventRouter {
                 // F-7988 节流键判先例；插在 try 外=毒记录异常时领取事实已留痕）
                 String key = RuntimeState.shopKey(shopDim, machine.getBlockPos().asLong()) + "|drain-null-owner";
                 if (RuntimeState.get().shouldLog(key, nowGameTime, 1200)) {
-                    LOGGER.warn("[mrb] 待补订单动作 null 记录消费（全局唯一=唯一候选，非目标归属证明——竞争窗误领取观测）：kind={} orderId={} machineId={} 消费机 dim={}",
+                    LOGGER.warn("[mrb] 一条暂存的订单事件因无法确认属于哪家店，已按全服唯一在册打单机代为处理（疑似不同维度的同号订单竞争）。若店账缺笔，请检查打单机是否在册并重启服务端：kind={} orderId={} machineId={} dim={}",
                             record.kind(), record.orderId(), record.machineId(), shopDim);
                 }
             }
@@ -424,8 +424,8 @@ public final class LedgerEventRouter {
                 lifecycleRegistered = true;
                 LOGGER.info("[mrb] OTC 订单生命周期已订阅（OrderLifecycleApi，listener=order_ledger）");
             } catch (Throwable t) {
-                LOGGER.error("[mrb] OTC 订单生命周期订阅失败（重复注册或 API 漂移）——订单事件账面停摆，"
-                        + "待重启重试；容器账面不受影响", t);
+                LOGGER.error("[mrb] 与 Order To Cook 的事件订阅失败（版本变动或重复注册）——订单相关记账暂停，"
+                        + "重启后恢复；容器记账不受影响", t);
             }
         } else {
             // 守卫前提实证（1.3.6 反编译）：LISTENERS 无清空面，同 JVM 二次进世界跳过重注册=正确行为
@@ -457,17 +457,14 @@ public final class LedgerEventRouter {
     }
 
     /**
-     * 补货卡接线 apply 证据线（055 批 A-2 观测面——v5-inject-055 R1/[1]+[4] 收口；R1-fix
-     * runServer 实证降级=合并方法反射扫描腿撤除：ModLauncher dev 环境下 mixin 合并成员对
-     * getDeclaredMethods 不可见〔2026-12-04 04:13:22 同秒 Mixing RestockOrderProcessorMixin
-     * 行在+两条 @Inject 处理器预检无 InvalidInjectionException+扫描不见=误红实证，判断书
-     * 「反射断言」机制假设不成立〕，apply 证据=本腿强制类加载（14/14 的成因）+runServer
-     * MIXIN-APPLIED 14/14 日志面双锚）：ServerStarted 时机强制类加载 mixin 目标类
-     * RestockOrderProcessor（目标类静态初始化=INSTANCE+常量+空 ConcurrentHashMap 零副作用
-     * 实证 0.5.5 树 :29-36，强制加载生产零行为变化；空闲服懒加载不 apply=原 runServer 门
-     * 盲区根因，加载目标类=触发 apply 的正道，非 R7 禁的 mixin 配置包内类引用）。加载失败
-     * =violation 走 reportSelfCheck FAIL ERROR 行（错误必须响）。残余照旧（真机清单）：
-     * process 被真补货卡触达的行为面不在本证据线内。
+     * 自检项「补货卡接线」：ServerStarted 时机强制类加载 OTC 宿主类 RestockOrderProcessor，
+     * 让补货卡 mixin 在有日志可查的时机 apply——空闲服懒加载会让宿主类迟迟不加载、mixin
+     * 迟迟不应用，runServer 冒烟就看不到 Mixing 行；类加载失败计入自检 FAIL（错误必须响）。
+     * <p>宿主类静态初始化仅 INSTANCE+常量+空 ConcurrentHashMap（0.5.5 树 :29-36），强制
+     * 加载对生产行为零变化。沿革：dev 环境下 mixin 合并成员对反射扫描不可见（2026-12-04
+     * 同秒 Mixing 行在而扫描不见=误红实证），apply 证据由本自检+runServer MIXIN-APPLIED
+     * 日志双锚承担〔055 批 A-2，v5-inject-055 R1/[1]+[4]〕。残余（真机清单）：process 被
+     * 真补货卡触达的行为面不在本证据线内。
      */
     private static List<String> restockMixinEvidence() {
         List<String> violations = new ArrayList<>();
@@ -480,18 +477,16 @@ public final class LedgerEventRouter {
     }
 
     /**
-     * 画区接线 apply 证据线（R1-fix T5 5a——v5-inject-055c R1/[1] 残余证据缺口补实证，
-     * 裁点一裁定降 P2 与 F-9307 前例同族同档）：C-1 写侧 mixin 宿主=ZoneSelectionHandler
-     * 此前无强制加载线，空闲服冒烟期类不加载→force 腿 apply 零证据〔runserver_c2_verdict
-     * .txt:5 force=False 同病灶=F-9307 前例 A-2 同性质〕；照 restockMixinEvidence 一比一
-     * 平行 runner（一个 runner 两种职责 FAIL 归因不清=判断书否弃项）：ServerStarted 时机
-     * 强制类加载宿主类→mixin apply→「Mixing ZoneSelectionSlotForceMixin into
-     * ZoneSelectionHandler」落日志=runServer 门对 force 腿从真空变实证，T3 finish-TAIL
-     * 第二注入器同宿主类同批覆盖。目标类静态初始化=私有常量 MAX_CORNER_DISTANCE_SQR+
-     * 私有构造零副作用实证（0.5.5 树 ZoneSelectionHandler :20-26，与 restockMixinEvidence
-     * 对 RestockOrderProcessor :29-36 的同款论证同形；非 R7 禁的 mixin 配置包内类引用——
-     * :466 注释先例同口径）。加载失败=violation 走 reportSelfCheck FAIL ERROR 行（错误
-     * 必须响）。残余照旧（真机清单）：finish 被真画区触达的行为面不在本证据线内。
+     * 自检项「画区接线」：ServerStarted 时机强制类加载画区写侧 mixin 宿主类
+     * ZoneSelectionHandler，让画区 mixin 在有日志可查的时机 apply——此前无强制加载线，
+     * 空闲服冒烟期宿主类不加载，force 腿 apply 零证据（runserver_c2_verdict.txt:5
+     * force=False 同病灶）；类加载失败计入自检 FAIL（错误必须响）。apply 后「Mixing
+     * ZoneSelectionSlotForceMixin into ZoneSelectionHandler」落日志，runServer 门对 force
+     * 腿从无证据变有证据；T3 finish-TAIL 第二注入器同宿主类同批覆盖。与
+     * restockMixinEvidence 平行各占一个 runner（一个 runner 兼两种职责会分不清 FAIL 归因）。
+     * <p>宿主类静态初始化仅私有常量 MAX_CORNER_DISTANCE_SQR+私有构造（0.5.5 树
+     * ZoneSelectionHandler :20-26），强制加载对生产行为零变化〔v5-inject-055c R1/[1]，
+     * F-9307 前例同族〕。残余（真机清单）：finish 被真画区触达的行为面不在本证据线内。
      */
     private static List<String> zoneSelectionMixinEvidence() {
         List<String> violations = new ArrayList<>();
@@ -504,20 +499,14 @@ public final class LedgerEventRouter {
     }
 
     /**
-     * 厨师完工让位接线 apply 证据线（055d 批 A——runServer 17/17 门首跑实证同型缺口：
-     * ChefCookStepYieldMixin 零 Mixing 痕迹〔16/17——宿主 MaidExecuteCookStepTask=女仆
-     * 做菜行为类，idle 服懒加载不类加载→mixin 不 apply，与 055 主册 R1 [1] P2
-     * RestockOrderProcessorMixin 前科同型〕；照 zoneSelectionMixinEvidence 一比一平行
-     * runner——一个 runner 两种职责 FAIL 归因不清=判断书否弃项保持）：ServerStarted 时机
-     * 强制类加载宿主类→mixin apply→「Mixing ChefCookStepYieldMixin into
-     * MaidExecuteCookStepTask」落日志=runServer 门对让位腿从真空变实证。目标类静态初始化=
-     * 私有常量 DEFAULT_INTERVAL 零副作用实证（0.5.5 树 MaidExecuteCookStepTask :27——
-     * 编译期常量无静态块无注册面，与 restockMixinEvidence 对 RestockOrderProcessor
-     * :29-36 / zoneSelectionMixinEvidence 对 ZoneSelectionHandler :20-26 同款论证同形；
-     * 非本仓 mixin 配置包内类引用——:466/:491 注释先例同口径）。加载失败=violation 走
-     * reportSelfCheck FAIL ERROR 行（错误必须响）。残余照旧（真机清单）：stop 被真做菜
-     * 收尾触达的行为面不在本证据线内；钉055-APPLY-EVIDENCE 锚零随动（T5 画区腿同先例——
-     * 本腿宣称面=类加载在位 R21①，apply 面由 runServer distinct Mixing 17/17 日志行承担）。
+     * 自检项「厨师完工让位接线」：ServerStarted 时机强制类加载宿主类 MaidExecuteCookStepTask
+     * （女仆做菜行为类），让让位 mixin 在有日志可查的时机 apply——idle 服懒加载不类加载→
+     * mixin 不 apply，runServer 门看不到 Mixing 行；类加载失败计入自检 FAIL（错误必须响）。
+     * apply 后「Mixing ChefCookStepYieldMixin into MaidExecuteCookStepTask」落日志，apply
+     * 面由 runServer distinct Mixing 17/17 日志行承担〔055d 批 A〕。
+     * <p>宿主类静态初始化仅私有常量 DEFAULT_INTERVAL（0.5.5 树 :27——编译期常量无静态块无
+     * 注册面），强制加载对生产行为零变化。残余（真机清单）：stop 被真做菜收尾触达的行为面
+     * 不在本证据线内。
      */
     private static List<String> cookStepYieldMixinEvidence() {
         List<String> violations = new ArrayList<>();

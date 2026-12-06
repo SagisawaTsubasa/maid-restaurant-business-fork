@@ -119,7 +119,7 @@ public final class LedgerReconciler {
                 // 永久滞留 sliceBounds IOOBE 循环，校对停摆+每拍 ERROR 噪音）
                 RuntimeState.get().dropCircle(shopKey);
                 if (RuntimeState.get().shouldLog(shopKey + "|circle-finish-throw", level.getGameTime(), 1200)) {
-                    LOGGER.error("[mrb] 圈末结算异常强制弃圈（下圈重来，beat 不变量兜底）：shop={}", shopKey, circleFailure);
+                    LOGGER.error("[mrb] 本轮账目校对收尾出错，已放弃本轮进度、下轮从头校对（不会卡死在校对中段）：shop={}", shopKey, circleFailure);
                 }
             }
         }

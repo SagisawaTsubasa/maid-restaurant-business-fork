@@ -408,7 +408,7 @@ public final class BellOrderRedirect {
             // 心跳未回填面）——FAIL+玩家可见提示，禁静默免单（T4/F-8244）
             String key = RuntimeState.shopKey(dimension, restaurant.uuid().hashCode()) + "|bell-unresolvable";
             if (RuntimeState.get().shouldLog(key, level.getGameTime(), THROTTLE_INTERVAL_TICKS)) {
-                LOGGER.warn("[mrb] 铃单店机解析不可达（店键关联候选 {} 位在册而配对机不可解析——FAIL 拒改道，窗口三免单残留已堵）：restaurant={} dim={}",
+                LOGGER.warn("[mrb] 这家店的订单铃暂时无法确认目标打单机（{} 台关联机在册但均不可解析，可能正在拆装），本次下单已拒绝、未扣款，请稍后再按铃：restaurant={} dim={}",
                         candidates, restaurant.name(), dimension);
             }
             return new MachineResolution(null, Resolution.BLOCKED);

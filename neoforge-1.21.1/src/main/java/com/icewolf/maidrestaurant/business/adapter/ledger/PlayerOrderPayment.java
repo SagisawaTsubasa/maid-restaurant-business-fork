@@ -392,7 +392,7 @@ public final class PlayerOrderPayment extends SavedData {
             // 终结，不走瞬态重试机制（R2-fix D——永久性损坏走重试=永久 pending 循环病灶除根）
             String key = RuntimeState.shopKey(e.machineDim, e.machinePos) + "|refund-dim-gone";
             if (RuntimeState.get().shouldLog(key, server.overworld().getGameTime(), 1200)) {
-                LOGGER.warn("[mrb] 退款店账维度不在册（维度消失/machineDim 坏串——账随载体亡 R9#11，条目终结不重试）：orderId={} dim={} posLong={}",
+                LOGGER.warn("[mrb] 订单所属维度已不存在（或存档数据损坏），店账挂账随之作废、不再重试；买家退款不受影响（R9#11）：orderId={} dim={} posLong={}",
                         orderId, e.machineDim, e.machinePos);
             }
             return CREDIT_MACHINE_GONE;
@@ -404,7 +404,7 @@ public final class PlayerOrderPayment extends SavedData {
             // MACHINE_GONE 不新增常量（消费面 doRefund/retryPendingCredit 对常量同义）
             String key = RuntimeState.shopKey(e.machineDim, e.machinePos) + "|refund-pos-gone";
             if (RuntimeState.get().shouldLog(key, server.overworld().getGameTime(), 1200)) {
-                LOGGER.warn("[mrb] 退款店账 machinePos=0（坏档降级/键缺失）且世界原点区块未载——降级终结链前提不成立，条目终结（买家退款已先行）：orderId={} dim={}",
+                LOGGER.warn("[mrb] 买家已退款；店账一侧因存档数据异常（机器坐标为 0 且无法定位区块）不再重试，店账可能留少量未冲销挂账：orderId={} dim={}",
                         orderId, e.machineDim);
             }
             return CREDIT_MACHINE_GONE;
@@ -601,7 +601,7 @@ public final class PlayerOrderPayment extends SavedData {
                     || !(e.getInt("state") == STATE_ORDER || e.getInt("state") == STATE_PACKED
                     || e.getInt("state") == STATE_REFUND_FULL_PENDING || e.getInt("state") == STATE_REFUND_HALF_PENDING);
             if (amountBad || buyerBad || stateBad) {
-                LOGGER.error("[mrb] 托管台账坏档条目拒收（F-7990 口径+R2-fix C 精确判型：不装默认，整条跳过）：orderId={} amount={} buyerOk={} state={}",
+                LOGGER.error("[mrb] 托管台账坏档条目整条拒收（金额/买家/状态字段判型不过，不装默认值——F-7990）：orderId={} amount={} buyerOk={} state={}",
                         orderId, e.get("amount"), e.hasUUID("buyer"), e.get("state"));
                 continue;
             }
@@ -609,35 +609,35 @@ public final class PlayerOrderPayment extends SavedData {
             if (e.contains("machinePos", Tag.TAG_LONG)) {
                 machinePos = e.getLong("machinePos");
             } else if (e.contains("machinePos")) {
-                LOGGER.error("[mrb] 托管台账 machinePos 非精确 LONG 降级计 0（pos=0 终结臂无条件可达）：orderId={} raw={}",
+                LOGGER.error("[mrb] 托管条目 machinePos 类型异常，按 0 处理（机器坐标缺失会按「机器已亡」终结该条目）：orderId={} raw={}",
                         orderId, e.get("machinePos"));
             }
             long expiry = 0L;
             if (e.contains("expiry", Tag.TAG_LONG)) {
                 expiry = e.getLong("expiry");
             } else if (e.contains("expiry")) {
-                LOGGER.error("[mrb] 托管台账 expiry 非精确 LONG 降级计 0（立即过期走退款腿，买家退款照常闭环）：orderId={} raw={}",
+                LOGGER.error("[mrb] 托管条目 expiry 类型异常，按 0 处理（视作立即过期并自动退款，买家退款不受影响）：orderId={} raw={}",
                         orderId, e.get("expiry"));
             }
             String machineDim = "";
             if (e.contains("machineDim", Tag.TAG_STRING)) {
                 machineDim = e.getString("machineDim");
             } else {
-                LOGGER.error("[mrb] 托管台账 machineDim 非串降级空串（经退款维度终结臂闭环：买家退款照常+条目终结）：orderId={} raw={}",
+                LOGGER.error("[mrb] 托管条目 machineDim 类型异常，按空串处理（店账一侧会按「维度不存在」终结条目，买家退款不受影响）：orderId={} raw={}",
                         orderId, e.get("machineDim"));
             }
             String buyerName = "";
             if (e.contains("buyerName", Tag.TAG_STRING)) {
                 buyerName = e.getString("buyerName");
             } else {
-                LOGGER.warn("[mrb] 托管台账 buyerName 非串降级空串（纯展示面，不拒收条目防吞退款）：orderId={} raw={}",
+                LOGGER.warn("[mrb] 托管条目 buyerName 类型异常，按空串处理（仅影响展示；条目照常保留，防止吞掉退款）：orderId={} raw={}",
                         orderId, e.get("buyerName"));
             }
             int tip = 0;
             if (e.contains("tip", Tag.TAG_INT)) {
                 tip = e.getInt("tip");
             } else if (e.contains("tip")) {
-                LOGGER.warn("[mrb] 托管台账 tip 非精确 INT 降级计 0（纯展示字段零资金消费者，拒收反吞退款路径——R3-fix 终裁修订）：orderId={} raw={}",
+                LOGGER.warn("[mrb] 托管条目 tip 类型异常，按 0 处理（小费仅展示不涉资金；整条拒收反而会吞掉退款路径——R3-fix 终裁）：orderId={} raw={}",
                         orderId, e.get("tip"));
             }
             data.entries.put(orderId, new Entry(

@@ -375,12 +375,7 @@ public class WaiterWashTask extends MaidCheckRateTask {
      * 记忆键配对面（三点=F-9137 锁锚分离纪律，WaiterPlateTask 同构）：写=start 走位三写
      * +tick setIfAbsent vanilla 键；读=canStillUse/walkTargetOf/stop 到点臂；清=stop 双清
      * （vanilla 键+自定义锚键）；锁=入口 VALUE_ABSENT（TARGET_POS——T3/F-9340 start 持、stop 释）。
-     */
-    /**
-     * 记忆键配对面（三点=F-9137 锁锚分离纪律，WaiterPlateTask 同构）：写=start 走位三写
-     * +tick setIfAbsent vanilla 键；读=canStillUse/walkTargetOf/stop 到点臂；清=stop 双清
-     * （vanilla 键+自定义锚键）；锁=入口 VALUE_ABSENT（TARGET_POS）。
-     * T-D4 腿①收窄申报：stop 到点臂=终结清两相（canTake→取盘/非洗碗机→归架）——投料已
+     * T-D4 收窄申报：stop 到点臂=终结清两相（canTake→取盘/非洗碗机→归架）——投料已
      * 前移至 start 贴机/canStillUse 到点当拍，stop 不再投料，「投完重写锚→本方法恒清」
      * 错序除根。R14 枚举对账：MRB_WASH_PHASE_SINCE 写点=start 起点锚/insertDirtyInto
      * 投料续、读点=canStillUse 走位超时+dwellContinue 等待超时、清点=stop 终结/
@@ -595,7 +590,7 @@ public class WaiterWashTask extends MaidCheckRateTask {
         String key = level.dimension().location() + "|behavior|" + UID
                 + "|" + maid.getUUID() + "|" + causeKey;
         if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
-            LOGGER.warn("[mrb] 洗碗暂缓：{}（可见告警非静默回落）", detail);
+            LOGGER.warn("[mrb] 洗碗暂缓：{}", detail);
         }
     }
 }

@@ -49,7 +49,9 @@ public abstract class OrderMachineScreenMixin {
     private void mrb$addCollectBar(CallbackInfo ci) {
         if (!mrb$applyLogged) {
             mrb$applyLogged = true;
-            MRB$LOGGER.info("[mrb] client mixin apply 实证（OrderMachineScreen.init TAIL 执行——F2/F-8233 真机 GUI 证据载体；ScreenWidgetInvoker 同窗强转自证）");
+            // 一次性 INFO=client mixin apply 证据线（F2/F-8233：本行出现在 client 日志即证明
+            // mixin 已应用、init TAIL 执行；ScreenWidgetInvoker 同窗强转自证——验证语义留注释）
+            MRB$LOGGER.info("[mrb] 收款栏已加载（F2/F-8233）");
         }
         try {
             OrderMachineScreen self = (OrderMachineScreen) (Object) this;

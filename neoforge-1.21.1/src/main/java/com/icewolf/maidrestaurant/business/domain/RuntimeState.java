@@ -25,8 +25,8 @@ import org.slf4j.LoggerFactory;
  * <p>V4.1 表裁账（6b26e71 直迁瘦身）：表 4 orderRefByRequest/表 5 shopDispatchStates/
  * 表 6 maidTaskQueues/表 7 shopRemovalFacts（编排五件退役）/表 9 expressStationsByDim
  * （WP7 速递站落位时随批回植）/表 10 maidAbsentBeats（WP6 行为面落位时随批回植）——
- * 退役不是删除记录，回植时走本类原形态。B1 重投队列沿用「表 5」序号位（旧表 5 已退役，
- * 新表按 R1-fix 判断书称「在册表 5」）。</p>
+ * 退役不是删除记录，回植时走本类原形态。B1 重投队列沿用的「表 5」编号与 R1-fix 判断书
+ * 对表（旧表 5 已退役，此号现指「在册表 5」——沿用旧号只为免文档重编号）。</p>
  *
  * <p>明确<b>不在</b> RuntimeState 治理面、且禁止挂清理的类级静态（JVM 单次守卫，非跨
  * 存档状态）：LedgerEventRouter 的订单生命周期订阅标志 lifecycleRegistered——

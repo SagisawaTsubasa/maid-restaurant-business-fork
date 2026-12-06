@@ -183,7 +183,7 @@ public class OrderClipBlockEntity extends BlockEntity {
         if (tag.contains(TAG_ORDER, Tag.TAG_COMPOUND)) {
             this.order = ItemStack.parseOptional(provider, tag.getCompound(TAG_ORDER));
         } else if (tag.contains(TAG_ORDER)) {
-            LOGGER.warn("[mrb] 挂单夹订单数据错型（非 compound），订单已置空（外观由 takeOne 空臂归一自愈——F-8292）");
+            LOGGER.warn("[mrb] 挂单夹的订单数据损坏（非标准格式），订单已清空，夹子外观会随下次取放交互自动恢复（F-8292）");
             this.order = ItemStack.EMPTY;
         } else {
             this.order = ItemStack.EMPTY;

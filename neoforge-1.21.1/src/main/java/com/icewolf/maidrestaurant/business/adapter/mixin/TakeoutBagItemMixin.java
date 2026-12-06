@@ -221,7 +221,7 @@ public abstract class TakeoutBagItemMixin {
         if (PlayerOrderPayment.get(serverLevel.getServer()).hasEscrowEntry(orderId, bagDim)) {
             String key = RuntimeState.shopKey(bagDim, orderId.hashCode()) + "|native-complete-suppressed";
             if (RuntimeState.get().shouldLog(key, serverLevel.getGameTime(), 1200L)) {
-                MRB$LOGGER.info("[mrb] 铃单袋原生完成路径抑制（唯一结算点=买家拆包——B1/F-8229）：orderId={} dim={}",
+                MRB$LOGGER.info("[mrb] 外卖包裹的原版自动结算已按设计拦截，结算以买家拆包为准（B1/F-8229）：orderId={} dim={}",
                         orderId, bagDim);
             }
             return true;

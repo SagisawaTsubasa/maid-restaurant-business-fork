@@ -875,7 +875,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         String key = level.dimension().location() + "|behavior|" + UID
                 + "|" + maid.getUUID() + "|" + causeKey;
         if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
-            LOGGER.warn("[mrb] 补货暂缓：{}（可见告警非静默回落）", detail);
+            LOGGER.warn("[mrb] 补货暂缓：{}", detail);
         }
     }
 
@@ -889,7 +889,7 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         String key = level.dimension().location() + "|behavior|" + taskUid
                 + "|" + maid.getUUID() + "|" + causeKey;
         if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
-            LOGGER.warn("[mrb] {}：{}（可见告警非静默回落）", prefix, detail);
+            LOGGER.warn("[mrb] {}：{}", prefix, detail);
         }
     }
 }

@@ -712,8 +712,8 @@ public final class SelfCheckV5Wp5 {
                 hasExactLine(screenMixin, "@Inject(method = \"init\", at = @At(\"TAIL\"))")
                         && fileContains(screenMixin, "self.oc$getGuiLeft()")
                         && hasExactLine(screenMixin, "@Inject(method = \"containerTick\", at = @At(\"TAIL\"))"));
-        check("钉P8h2 client apply 留痕缺失（F2/F-8233——init 首次执行 INFO 证据载体）",
-                fileContains(screenMixin, "client mixin apply 实证"));
+        check("钉P8h2 client apply 留痕缺失（F2/F-8233——init 首次执行 INFO 证据载体，说人话批改玩家可读文案=机械重锚）",
+                fileContains(screenMixin, "收款栏已加载"));
         check("钉P8h3 Screen 护栏 catch 计数失守（E2/F-8232——两回调 catch (Throwable 恰 2）",
                 hasExactLineCount(screenMixin, "} catch (Throwable t) {", 2));
         check("钉P8i Invoker 暴露口缺失（Screen 宿主 addRenderableWidget——整行锚）",

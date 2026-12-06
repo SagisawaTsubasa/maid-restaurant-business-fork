@@ -60,7 +60,7 @@ public abstract class TaskChefMixin {
                 if (!MRB$FIRST_SHOT) {
                     MRB$FIRST_SHOT = true;
                     if (GlobalConfig.verboseLog()) {
-                        MRB$LOGGER.info("[mrb] [verbose] TaskChefMixin 注入体首拍自证（server mixin apply 真机可证面——WP10 日志清单）：take-order+dispose 差事已追加 tasks={}", tasks.size());
+                        MRB$LOGGER.info("[mrb] [verbose] 行为注入确认（mixin 已生效）：take-order+dispose 差事已追加，当前共 {} 项", tasks.size());
                     }
                 }
             }

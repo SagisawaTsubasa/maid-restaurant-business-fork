@@ -138,8 +138,9 @@ public class WaiterCollectTask extends MaidCheckRateTask {
         try {
             BlockPos target = this.probeTarget;
             if (target == null) {
-                return; // T5/F-9342 check 同拍已核（Behavior.tryStart check 真后同次调用内紧接
-                // start，中间零游戏状态变化——重解析零正确性价值）漂移瞬态臂零动作自愈
+                return; // T5/F-9342：check 与 start 在同一次 Behavior.tryStart 调用内紧接连跑，
+                // 中间零游戏状态变化——check 刚校验过，此处无需重解析；target 为空只可能是
+                // 瞬时状态，直接跳过本轮，下一轮 check 自动重探（零动作自恢复）
             }
             // T3/F-9340 持锁：fork 行为入口写 TARGET_POS（查锁不持锁修法——即时动作臂先持锁
             // 再动作=同拍互斥完整；stop 尾与 WALK_TARGET 双清并列释放）
@@ -339,7 +340,9 @@ public class WaiterCollectTask extends MaidCheckRateTask {
             return best; // 垂直界（±9——发现盒垂直轴，D-1 同源）
         }
         if (!isCollectibleDirtyPlate(level, pos)) {
-            return best; // T3/F-9250 谓词收口——幽灵盘不选，复选环发现面断根
+            // T3/F-9250：复选前用与发现阶段同一个「可收脏盘」判定再查一遍——空壳脏盘
+            // （看着是脏盘、内容为空）不选，防止收盘白跑一趟
+            return best;
         }
         // D-1 归属判据：盘位归属=距其最近配对机==锚机（多店紧邻防抢邻店盘；域=发现盒
         // 双轴派生——R1-fix T3 四参签名锁定，zone 圆柱默认重载（24/8——D-13 拍板）仅其余四消费者用）
@@ -378,7 +381,7 @@ public class WaiterCollectTask extends MaidCheckRateTask {
         String key = level.dimension().location() + "|behavior|" + UID
                 + "|" + maid.getUUID() + "|" + causeKey;
         if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
-            LOGGER.warn("[mrb] 收盘暂缓：{}（可见告警非静默回落）", detail);
+            LOGGER.warn("[mrb] 收盘暂缓：{}", detail);
         }
     }
 }

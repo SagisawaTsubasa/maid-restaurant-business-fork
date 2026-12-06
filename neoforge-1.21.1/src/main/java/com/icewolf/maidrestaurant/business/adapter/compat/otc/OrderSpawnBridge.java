@@ -99,8 +99,8 @@ public final class OrderSpawnBridge {
             if (hasTaggedCustomerNear(level, anchorPos, orderId)) {
                 if (RuntimeState.get().shouldLog(level.dimension().location()
                         + "|bridge|OrderSpawnBridge|spawn-duplicate", level.getGameTime(), 1200L)) {
-                    LOGGER.warn("[mrb] spawn-duplicate：同 orderId 顾客已在场，跳过重生成（幂等自证）"
-                            + "orderId={} anchor={}", orderId, anchorPos.toShortString());
+                    LOGGER.warn("[mrb] spawn-duplicate：同一订单的顾客已在场，跳过重复生成"
+                            + "：orderId={} anchor={}", orderId, anchorPos.toShortString());
                 }
                 return;
             }
@@ -119,8 +119,8 @@ public final class OrderSpawnBridge {
                         orderId, customerName, anchorPos.toShortString());
             } else if (RuntimeState.get().shouldLog(level.dimension().location()
                     + "|bridge|OrderSpawnBridge|spawn-fail", level.getGameTime(), 1200L)) {
-                LOGGER.error("[mrb] spawn-fail：顾客生成未确认（纸已落台无客，观测必响——OTC 侧"
-                        + "devMode 消息发假人不可见）orderId={} anchor={}",
+                LOGGER.error("[mrb] spawn-fail：订单纸已落台但顾客未出现（生成未确认，请留意该操作台；"
+                        + "OTC 的 devMode 提示发给了临时假人看不到）orderId={} anchor={}",
                         orderId, anchorPos.toShortString());
             }
         } catch (Throwable t) {

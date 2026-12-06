@@ -260,9 +260,9 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
      * ServerStarted 自检面只跑本方法；负向注入探针已拆出
      * {@link #selfCheckNegativeProbes}——禁在生产自检面挂坏档/值域外注入探针，否则每启
      * 固定假警淹没运维信号）。构造一次性草稿账演练守恒，不触碰真账；返回违规清单，
-     * 空=PASS。守卫面=同单双结算拒/超领拒/属性只写一次/客位往返/快照差值往返/淘汰钉/
+     * 空=PASS。守卫面=同单双结算拒/超领拒/属性只写一次/客位往返/快照差值往返/淘汰断言/
      * NBT 正往返/半退拆分/WP5 收益面恒等式（provider=ServerStarted 线程内
-     * event.getServer().registryAccess()；headless 钉面传 null——四节实现不读 provider）。
+     * event.getServer().registryAccess()；headless 断言面传 null——四节实现不读 provider）。
      */
     public static List<String> selfCheck(HolderLookup.Provider provider) {
         List<String> violations = new ArrayList<>();
@@ -302,7 +302,7 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
             violations.add("earn:合法领取/余额扣减异常");
         }
 
-        // 防双结算判序钉（F-7987 资金守恒）：挂账→结算→重复 emit 再挂账→再结算=DOUBLE 不二次加钱
+        // 自检断言（F-7987 资金守恒）：必须先查「已结算」再动钱，重复完单不得二次加钱——挂账→结算→重复 emit 再挂账→再结算=DOUBLE 不二次加钱
         if (!scratch.escrowEarnings("selfcheck-dbl", 50L)) {
             violations.add("earn:判序钉挂账被拒");
         }
@@ -346,7 +346,7 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
             violations.add("items:移除未生效");
         }
 
-        // settled 上限淘汰钉（F-7981 行为钉）：最老淘汰后重放=NO_MONEY 空转；最新仍在册=双结算拒
+        // 自检断言（F-7981）：settled 上限淘汰行为——最老淘汰后重放=NO_MONEY 空转；最新仍在册=双结算拒
         for (int i = 0; i < 4100; i++) {
             if (!scratch.escrowEarnings("selfcheck-evict-" + i, 1L)) {
                 violations.add("earn:淘汰钉挂账被拒@" + i);
@@ -360,11 +360,11 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
         if (scratch.onOrderCompleted("selfcheck-evict-4099").result() != OrderResult.DOUBLE_SETTLE_REJECTED) {
             violations.add("earn:最新已结算单被误淘汰");
         }
-        // 淘汰钉资金守恒断言（F-7989/F-7999 算式订正）：100+50−40+4100×1L=4210
+        // 自检断言（F-7989/F-7999 算式订正）：淘汰后资金守恒 100+50−40+4100×1L=4210
         if (scratch.availableEarnings() != 4210L) {
             violations.add("earn:淘汰钉资金守恒失守（available=" + scratch.availableEarnings() + "≠4210）");
         }
-        // F-8179 incomeRecorded 淘汰钉（镜像 settled 钉）：最老已出窗口=重放首记成真（RECORDED）；
+        // 自检断言（F-8179）：incomeRecorded 淘汰与 settled 段镜像——最老已出窗口=重放首记成真（RECORDED）；
         // 最新仍在册=同单二记拒（DUPLICATE_REJECTED）。生产开关开态下本段会追加 4100 条流水
         // （FLOW_MAX=1024 有界丢最老，scratch 侧无 flowCount 断言牵连）。
         for (int i = 0; i < 4100; i++) {
@@ -383,8 +383,8 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
             violations.add("earn:直记幂等表最新被误淘汰（F-8179）");
         }
 
-        // NBT 往返钉（F-7983/F-7986/F-7991——probe 账本真值断言）：scratch 在序列化点物品/
-        // 客位/属性节已空、挂账节余 selfcheck-dbl 的 50（DOUBLE 拒后保留，F-7987 判序钉）——
+        // NBT 正往返断言（F-7983/F-7986/F-7991——probe 账本真值）：scratch 在序列化点物品/
+        // 客位/属性节已空、挂账节余 selfcheck-dbl 的 50（DOUBLE 拒后保留，F-7987）——
         // 空/单态节对它做相对断言区分力弱，改用独立 probe 账本：序列化前四节各留真值，
         // 往返后逐节断言（键错/类型错/丢节/丢值即红）。
         ShopLedger probe = new ShopLedger();
@@ -445,7 +445,7 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
             violations.add("nbt:已结算登记漂移（双结算拒失守）");
         }
 
-        // F-7997 settled 跨重启淘汰序钉：round-trip 后触发一次淘汰（4096→4097），最老保留者
+        // 自检断言（F-7997）：settled 跨重启淘汰序——round-trip 后触发一次淘汰（4096→4097），最老保留者
         // evict-4 必须先出、evict-5 仍在保护窗（反向序列化变异即红）
         if (!again.escrowEarnings("selfcheck-post-rt", 1L)
                 || again.onOrderCompleted("selfcheck-post-rt").result() != OrderResult.SETTLED) {
@@ -458,7 +458,7 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
             violations.add("earn:跨重启淘汰序失守（evict-5 被误淘汰）");
         }
 
-        // WP3 半退拆分钉（refundSplit——乙方案已打包失败/超时腿）：拆分守恒+幂等+墓碑+越界收敛
+        // 自检断言（WP3 半退拆分 refundSplit——乙方案已打包失败/超时腿）：拆分守恒+幂等+墓碑+越界收敛
         ShopLedger rs = new ShopLedger();
         if (!rs.escrowEarnings("wp3-rs", 50L)) {
             violations.add("earn:半退钉挂账被拒");
@@ -487,7 +487,7 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
             violations.add("earn:零店份额半退后同单直记未拒（墓碑失守，F-8162——shopPart=0 时唯一守卫）");
         }
 
-        // —— WP5 收益面（判据③⑥⑦⑩+收款对账恒等式——独立 ledger 钉，不动上方 scratch 累积断言）——
+        // —— WP5 收益面（判据③⑥⑦⑩+收款对账恒等式——独立 ledger 断言段，不动上方 scratch 累积断言）——
         // 判据③ 直记收益订单级幂等表：首记→同单二记拒→已结算单拒→挂账在途单拒→参数无效拒
         ShopLedger earn = new ShopLedger();
         if (earn.earnings.recordOrderIncome("wp5-inc", 30L, "dine") != EarningLedger.IncomeOutcome.RECORDED) {
@@ -541,11 +541,11 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
         if (rf.refundEscrow("wp5-rf") != 0L) {
             violations.add("earn:双退款未拒（R13 守恒）");
         }
-        // F-8162 退款墓碑钉：退款后同单直记必拒
+        // 自检断言（F-8162）：退款墓碑——退款后同单直记必拒
         if (rf.earnings.recordOrderIncome("wp5-rf", 5L, "otc") != EarningLedger.IncomeOutcome.DUPLICATE_REJECTED) {
             violations.add("earn:退款后同单直记未拒（退款墓碑失守，F-8162）");
         }
-        // 判据⑩ 往返钉：保存→超时结算（退款）→再保存→重载不二次结算
+        // 自检断言（判据⑩ 往返）：保存→超时结算（退款）→再保存→重载不二次结算
         ShopLedger rt = new ShopLedger();
         rt.escrowEarnings("wp5-rt", 40L);
         rt.escrowEarnings("wp5-rt-keep", 9L);
@@ -632,7 +632,7 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
             violations.add("attr:值域外职业串未被拒（R1 #5 值域校验失守）");
         }
 
-        // F-7993 值域钉（坏档注入）：零/负挂账条目不得入账
+        // F-7993 值域断言（坏档注入）：零/负挂账条目不得入账
         CompoundTag badEarnings = new CompoundTag();
         badEarnings.putLong(EarningLedger.TAG_EARNED, 10L);
         badEarnings.putLong(EarningLedger.TAG_COLLECTED, 0L);
@@ -651,8 +651,8 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
         if (badLedger.availableEarnings() != 10L) {
             violations.add("earn:坏档条目侵蚀总额（available=" + badLedger.availableEarnings() + "≠10）");
         }
-        // F-8167 收益节新围栏坏档钉（F-8147「围栏必带坏档钉」纪律）。F-8177 防护面口径：
-        // probeB=条目级坏档钉（可变异）；probeA=节级观测/冒烟钉。F-8173：probe 段显式置关
+        // F-8167 收益节新围栏坏档断言（F-8147「围栏必带坏档钉」纪律名照引）。F-8177 防护面口径：
+        // probeB=条目级坏档断言（可变异）；probeA=节级观测/冒烟断言。F-8173：probe 段显式置关
         // ——recordOrderIncome→appendFlow 读生产开关，开态服务器 flowCount!=0 会把围栏正常
         // 误报成失守（与 F-8159 同式异常安全——finally 只复原不读取）。
         java.util.function.BooleanSupplier prevProbeFd = EarningLedger.swapFlowDetailForTest(() -> false);
@@ -695,7 +695,7 @@ public final class ShopLedger implements INBTSerializable<CompoundTag> {
             EarningLedger.swapFlowDetailForTest(prevProbeFd); // F-8173：复原先于一切读取
         }
 
-        // ItemLedger 条目内部错型围栏钉（kind 非串/counts 非节——围栏前原生静默装默认）
+        // ItemLedger 条目内部错型围栏断言（kind 非串/counts 非节——围栏前原生静默装默认）
         CompoundTag badItems = new CompoundTag();
         CompoundTag badKind = new CompoundTag();
         badKind.putInt("kind", 7);

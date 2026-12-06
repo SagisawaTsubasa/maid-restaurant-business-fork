@@ -215,11 +215,10 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
             if (!OrderTranslator.isOtcOrderPaper(paper)) {
                 return;
             }
-            // T-D2 纸面三键盖章（真机debug修复批 R1-fix [3]/[4 主臂]——fork 直改机槽绕原生
-            // onTake（OrderMachineScreenHandler:162-192），缺章=ACCEPTED/COMPLETED
-            // machineId=0 客位/完单/进度链失效+截断网关不可路由回退原发钱进假人；序锚=
-            // 盖章在插包之前=入包纸带章，capture/emit/spawn 全下游自动继承；三键构造
-            // 单源=OrderTranslator.stampOtcMachineFields（R18）
+            // 盖章（下称盖章=把打单机编号/坐标/维度写进订单纸）：取纸时先写三键再入背包——
+            // fork 直接改机槽不经原版 onTake（OrderMachineScreenHandler:162-192），纸面缺这三
+            // 个字段时完单记账找不到店、钱会退给临时假人而丢失；先盖章后插包=入包纸带章，
+            // 下游捕获/完单/顾客生成自动继承。三键构造走 stampOtcMachineFields 单源（R18，T-D2）
             ItemStack stampedPaper = paper.copy();
             CompoundTag stampedNbt = DataCompat.copy(stampedPaper);
             if (stampedNbt == null) {
@@ -481,12 +480,12 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
             if (nbt.contains("Prestige", Tag.TAG_INT)) {
                 prestige = nbt.getInt("Prestige");
             } else {
-                LOGGER.debug("[mrb] 纸面 Prestige 错型跳过（非 TAG_INT，禁截断装正常）");
+                LOGGER.debug("[mrb] 纸面 Prestige 字段类型不对（需 TAG_INT），按缺失跳过、不做静默截断");
             }
             if (nbt.contains("Delivery", Tag.TAG_BYTE)) {
                 delivery = nbt.getBoolean("Delivery");
             } else {
-                LOGGER.debug("[mrb] 纸面 Delivery 错型跳过（非 TAG_BYTE，禁截断装正常）");
+                LOGGER.debug("[mrb] 纸面 Delivery 字段类型不对（需 TAG_BYTE），按缺失跳过、不做静默截断");
             }
             for (Map.Entry<String, Integer> e : OrderTranslator.readFoodList(nbt).entrySet()) {
                 ResourceLocation foodId = ResourceLocation.tryParse(e.getKey());
@@ -639,7 +638,7 @@ public class ChefTakeOrderTask extends MaidCheckRateTask {
         long interval = "station-absent".equals(causeKey)
                 ? STATION_ABSENT_REMIND_INTERVAL_TICKS : WARN_INTERVAL_TICKS;
         if (RuntimeState.get().shouldLog(key, level.getGameTime(), interval)) {
-            LOGGER.warn("[mrb] 接单暂缓：{}（可见告警，下窗重试非静默回落）", detail);
+            LOGGER.warn("[mrb] 接单暂缓：{}", detail);
         }
     }
 

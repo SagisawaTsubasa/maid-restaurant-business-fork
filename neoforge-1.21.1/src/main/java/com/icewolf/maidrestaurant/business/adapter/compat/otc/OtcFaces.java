@@ -536,8 +536,8 @@ public final class OtcFaces {
         } catch (Throwable t) {
             String key = RuntimeState.shopKey(level.dimension().location().toString(), pos.asLong()) + "|fridge-drift";
             if (RuntimeState.get().shouldLog(key, level.getGameTime(), 1200)) {
-                LOGGER.warn("[mrb] 冰箱双库存反射漂移（OTC 私有字段 upperInventory/lowerInventory 不可读），"
-                        + "该冰箱物理读写跳过 dim={} pos={}", level.dimension().location(), pos.toShortString(), t);
+                LOGGER.warn("[mrb] 无法读取冰箱内部物品列表（Order To Cook 版本变动？），"
+                        + "该冰箱暂不参与女仆取放物，其余功能不受影响：dim={} pos={}", level.dimension().location(), pos.toShortString(), t);
             }
             return null;
         }

@@ -145,12 +145,12 @@ public final class SelfCheckV5Wp6 {
                 "deliveryPointOf(level, dp.getInt(\"x\"), dp.getInt(\"z\"))");
         pinLine("PIN-DIM-GATE", "LOGGER.warn(\"[mrb] delivery 维度不可达或女仆异维——不送不落，返店后重探：orderId={} bagDim={} current={}\",", packTask);
         // F-8273：actDeliver 时点维复验（machineDimOf+托管维 WARN）双锚——probe 半之外第二道防线
-        pinLine("PIN-DIM-GATE", "LOGGER.warn(\"[mrb] 铃单袋托管维度与女仆当前维不一致（不送不落，袋留背包下拍重探）：orderId={} entryDim={}\",", packTask);
+        pinLine("PIN-DIM-GATE", "LOGGER.warn(\"[mrb] 包裹收货点与女仆不在同一维度，暂不派送（袋留背包，稍后自动重试）：orderId={} entryDim={}\",", packTask);
         pin("PIN-DIM-GATE", "machineDimOf(orderId)", packTask, 1, 1);
-        pinLine("PIN-NOPOS-OBS", "LOGGER.warn(\"[mrb] 女仆持铃单袋缺/坏 delivery_pos 拒送（袋待超时退款后由失效退出腿清除）：orderId={}\",", packTask);
+        pinLine("PIN-NOPOS-OBS", "LOGGER.warn(\"[mrb] 女仆手里的外卖包裹缺收货坐标，暂不派送（订单超时自动退款后会从背包清出）：orderId={}\",", packTask);
         pin("PIN-DEAD-EXIT", "private void dropDeadBellBag(ServerLevel level", packTask, 1, 1);
         pin("PIN-DEAD-EXIT", "dropDeadBellBag(level, maid, inv);", packTask, 1, 1);
-        pinLine("PIN-DEAD-EXIT", "LOGGER.warn(\"[mrb] 失效铃单袋清出女仆背包（托管条目不在册或已非活动态（超时退款闭环/维度失配））：orderId={} dim={}\", id, dim);", packTask);
+        pinLine("PIN-DEAD-EXIT", "LOGGER.warn(\"[mrb] 过期外卖包裹已从女仆背包清出（订单已超时退款，或店铺数据不匹配），掉落物可捡回：orderId={} dim={}\", id, dim);", packTask);
         pinLine("PIN-DEAD-EXIT", "|| PlayerOrderPayment.get(level.getServer()).isActivePackage(id, dim)) {", packTask);
         // F-8272：判据首行 id/dim 闸整行锚+delivery_pos 禁形——规范回退（加回第三行）即红
         pinLine("PIN-DEAD-EXIT", "if (id.isEmpty() || dim.isEmpty()", packTask);
@@ -163,7 +163,7 @@ public final class SelfCheckV5Wp6 {
         pinOrder("PIN-DEAD-EXIT", packTask,
                 "inv.extractItem(slot, stack.getCount(), false)",
                 "Block.popResource(level, maid.blockPosition(), dead)",
-                "LOGGER.warn(\"[mrb] 失效铃单袋清出女仆背包");
+                "LOGGER.warn(\"[mrb] 过期外卖包裹已从女仆背包清出");
         // 判断书-R1 T4/[5] 机械重锚：店解析上提腿 1b 前=区段内两处合法 return false（无执照/
         // 解析失败臂）——期望 0→2；DELIVER/腿 1b 段短路回归（+1）即红（M3c 判别力保持）
         pinRegion("PIN-PROBE-FALLTHROUGH", packTask,

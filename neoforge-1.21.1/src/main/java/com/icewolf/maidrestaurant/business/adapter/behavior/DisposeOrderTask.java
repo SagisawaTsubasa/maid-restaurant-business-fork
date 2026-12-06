@@ -49,27 +49,16 @@ import org.slf4j.LoggerFactory;
  * /无过期纸出包掉落臂/无 shortcut 声明位——Forge 线 F-9147 stop-gap 系其线先行面，本类即该
  * 声明的正式承接），本批=纯新增非取代。</p>
  *
- * <p>施工定⑭三项（授权在案，Neo 同语义）：垃圾桶定位=<b>执照工作区内扫描</b>（
- * OtcFaces.waiterWorkZone 单区单源——工作区批 C-2/C-3，本类注下方 :67 段 C-2 换源说明
- * 与此句的矛盾即此消除；沿革=prepZone+storageZone 并查取最近随工作区批退役，复用
- * findCounter 迭代+isLoaded 守卫形态；V4.1 半径缓存面不迁——33³ 级扫描已随
- * WP7-R1 F-9159 判 P3 反面先例禁复刻；shortcut: zone 外垃圾桶不发现，玩家把垃圾桶画进工作区
- * 即通，&lt;何时升级&gt;=zone 语义扩展批并入全局缓存面）；无桶回退=<b>取纸腿去桶闸</b>（F-8296
- * 逃生——施工定⑭「留原位（不产腿不丢弃）」半边修订，主会话三裁批准在案〔Forge F-9196 DROP
- * 先例、Neo 背包优先形态，对拍差异申报〕：过期纸从生产槽迁入女仆背包暂存（桶随后出现→PUT 腿
- * 自然送达），背包满=popResource 落地释放槽位+无桶 DROP 腿落地清包〔R2-fix T-B/F-9229——
- * 清除出口不以桶在场为唯一前提，先例=dropDeadBellBag/F-8296 落地家族〕（OrderItem 6000t 自消+
- * 买家退款由托管到期扫描兜底）；PUT 腿仍保桶闸）；责任归属=<b>厨师+侍者双族专属任务</b>（TaskChefMixin/TaskWaiterMixin
- * 同优先级 5 挂载——同优先级脑行为互斥单活，V4.1 厨师侍者同权直迁）〔F-8306 声明订正：侍者半面
- * zone/寻桶依赖厨师执照（ChefScheduler.getPrepZone/getStorageZone 先验 chef license——
- * getChefLicense :34-38 源头行，无执照=EMPTY→getStorageZone :53-55/getPrepZone :64-66
- * license.isEmpty() 直判 null——0.5.2 反编译完整口径，F-8308 验真备注），纯侍者=机器源取纸
- * +自包暂存有效、counter/clip 源与送桶惰性——挂账 WP9 批；055 适配批 A-4 已闭环=licenseZone
- * 换源（侍者执照 zones NBT 优先+厨师执照借用链回退，ZoneStorage.get :15-23 实证）+侍者执照
- * IZoneHolder mixin 注入（WaiterLicenseItemZoneMixin），纯侍者划区/寻桶面闭合；
- * 工作区批 C-2 再换源=OtcFaces.waiterWorkZone 单区单源（侍者执照 WORK 段优先〔0.5.5-W1
- * 换段原 PREP〕/无侍者执照=
- * 厨师快照读点，跨执照借用回退删——「无回退，没区不干活」B 类拍板+C-1 写读闭环）〕。</p>
+ * <p>过期纸处置机制（现行）：垃圾桶只在<b>执照工作区</b>内扫描（OtcFaces.waiterWorkZone
+ * 单区单源，复用 findCounter 迭代+isLoaded 守卫形态——工作区没画就不找桶；历史教训：全域
+ * 33³ 级半径扫描已判反面先例禁复刻，WP7-R1 F-9159）。无桶回退（F-8296）：过期纸从生产槽
+ * 迁入女仆背包暂存，桶随后出现则自动送桶；背包满=落地释放槽位，无桶时直接落地清包
+ * （OrderItem 6000t 自消+买家退款由托管到期扫描兜底，R2-fix T-B/F-9229，先例=dropDeadBellBag
+ * 落地家族）；送桶路径仍要求桶在场。责任归属=厨师+侍者双族专属任务（TaskChefMixin/
+ * TaskWaiterMixin 同优先级 5 挂载——同优先级脑行为互斥单活）。垃圾桶定位换源沿革
+ * （prepZone+storageZone 并查→licenseZone→waiterWorkZone）见台账 WP9/工作区批。
+ * shortcut: zone 外垃圾桶不发现，玩家把垃圾桶画进工作区即通，
+ * &lt;何时升级&gt;=zone 语义扩展批并入全局缓存面。</p>
  *
  * <p>形态=前置白拿基类 {@link MaidCheckRateTask} 子类（check/start/canStillUse/tick/stop 同构壳
  * +WALK_TARGET 三点记忆配对+F-9044 shouldLog 节流），实例态＝check→start 同拍传递
@@ -558,7 +547,7 @@ public class DisposeOrderTask extends MaidCheckRateTask {
                 + "|" + maid.getUUID() + "|" + causeKey;
         if (com.icewolf.maidrestaurant.business.domain.RuntimeState.get()
                 .shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
-            LOGGER.warn("[mrb] 过期纸处置暂缓：{}（可见告警，下窗重试非静默回落）", detail);
+            LOGGER.warn("[mrb] 过期纸处置暂缓：{}", detail);
         }
     }
 

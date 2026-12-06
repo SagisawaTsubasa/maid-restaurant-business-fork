@@ -220,10 +220,10 @@ public final class OtcRestockCards {
      * childIdOf(复合卡)=null=约定面）；TAG_PARENT/TAG_EXEC 照常（撤卡/心跳定位锚）。
      * 空子条目集=null（调用方 missing 空集不建卡）。
      *
-     * <p>实现注（0.5.5-W4 定位落档）：handler 分配 1+N 槽，格 0..N-1=子条目+尾槽 N 恒空载
-     * （非缺陷面：Size&gt;1 复合判据单源兼保单子条目复合卡 Size=2=防缺 order_id 卡误入
-     * vanilla process 面；空格=三读面静默跳过常态——盘点 compositeDishesOf/展开
-     * processCompositeCard/撤卡 withdrawCardsForParent〔0.5.5-W4 对齐〕）。</p>
+     * <p>实现注：复合卡固定分配 1+N 槽（格 0..N-1=子条目，尾槽 N 恒空）。多留的空尾槽让
+     * 「槽数&gt;1」本身就能识别复合卡（单子条目复合卡也有 2 槽），并防住缺 order_id 的卡被
+     * 误当普通卡走进原版处理路径；空尾槽在三处读面按静默跳过处理——盘点 compositeDishesOf/
+     * 展开 processCompositeCard/撤卡 withdrawCardsForParent〔0.5.5-W4〕。</p>
      */
     @Nullable
     public static ItemStack buildCompositeOtcCard(String parentOrderId, long execPosLong,

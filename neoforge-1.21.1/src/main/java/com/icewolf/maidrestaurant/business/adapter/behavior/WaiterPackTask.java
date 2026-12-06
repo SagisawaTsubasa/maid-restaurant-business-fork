@@ -305,15 +305,16 @@ public class WaiterPackTask extends MaidCheckRateTask {
             } else {
                 String key = throttleKey(level, 0L, "deliver-no-pos");
                 if (RuntimeState.get().shouldLog(key, level.getGameTime(), WARN_INTERVAL_TICKS)) {
-                    LOGGER.warn("[mrb] 女仆持铃单袋缺/坏 delivery_pos 拒送（袋待超时退款后由失效退出腿清除）：orderId={}",
+                    LOGGER.warn("[mrb] 女仆手里的外卖包裹缺收货坐标，暂不派送（订单超时自动退款后会从背包清出）：orderId={}",
                             nbt == null ? "" : nbt.getString("OrderId"));
                 }
             }
         }
-        // 店解析上提（判断书-R1 T4/[5]——塞站腿 1b 与腿 2 共用单次解析：店界=绑店机位圆心
-        // （半径引用 zone 单源=OTC CHAIR_SCAN_RADIUS 24，R18；接收形状=站 API 自有方界 24/±16 非 zone 圆柱——判断书-R1-fix T5），女仆位圆心=店域扫描族唯一违例〔Collect/Greet 先例皆以机为锚〕；店机不可
-        // 解析=无店界，塞站本不该自发跑=宁缺毋滥与腿 2 同门〔知情取舍：修复前「店未配对机
-        // 但站恰在女仆边」可塞站，修复后不能——塞站是店业务，店界语义必须以店为锚〕）
+        // 塞站是店业务：先解析本店（店界以绑店打单机为圆心，半径沿用 OTC CHAIR_SCAN_RADIUS
+        // 24；接收形状=站 API 自有方界 24/±16 非 zone 圆柱），解析失败不塞站（宁缺毋滥）。
+        // 取舍记录：修复前「店未配对机但站恰在女仆边」可塞站，修复后不能——店界语义必须以
+        // 店为锚（女仆位圆心=店域扫描族唯一违例，Collect/Greet 先例皆以机为锚）〔判断书-R1
+        // T4/[5]：塞站前置与续段共用单次解析〕
         RestaurantKey restaurant = WaiterScheduler.getRestaurantKey(maid);
         if (restaurant == null) {
             return false; // 无执照=非营业女仆（前置绑定面）
@@ -338,7 +339,7 @@ public class WaiterPackTask extends MaidCheckRateTask {
             String stationKey = throttleKey(level, 0L,
                     station == null ? "station-absent" : "station-full");
             if (RuntimeState.get().shouldLog(stationKey, level.getGameTime(), WARN_INTERVAL_TICKS)) {
-                LOGGER.warn("[mrb] 外卖袋塞站暂缓（{}——袋留包下拍重探，落 PACK 腿保持生产力）：station={}",
+                LOGGER.warn("[mrb] 外卖袋暂不入站（{}——袋留背包，稍后自动重试）：station={}",
                         station == null ? "店界内无速递站" : "站槽满",
                         station == null ? "无" : station.getBlockPos().toShortString());
             }
@@ -428,7 +429,7 @@ public class WaiterPackTask extends MaidCheckRateTask {
         if (entryDim == null || !entryDim.equals(level.dimension().location().toString())) {
             String dimKey = throttleKey(level, 0L, "deliver-dim-mismatch");
             if (RuntimeState.get().shouldLog(dimKey, level.getGameTime(), WARN_INTERVAL_TICKS)) {
-                LOGGER.warn("[mrb] 铃单袋托管维度与女仆当前维不一致（不送不落，袋留背包下拍重探）：orderId={} entryDim={}",
+                LOGGER.warn("[mrb] 包裹收货点与女仆不在同一维度，暂不派送（袋留背包，稍后自动重试）：orderId={} entryDim={}",
                         orderId, entryDim);
             }
             return;
@@ -479,7 +480,7 @@ public class WaiterPackTask extends MaidCheckRateTask {
                     CountertopAutomationApi.Result result = CountertopAutomationApi.execute(level, counterPos,
                             CountertopAutomationApi.Action.PACK, null, false);
                     if (result.success()) {
-                        LOGGER.info("[mrb] 铃单打包成真（袋出台——PACKED 事件 Router 臂 markPacked 既有面）：orderId={} counter={}",
+                        LOGGER.info("[mrb] 外卖订单已打包：orderId={} counter={}",
                                 id, counterPos.toShortString());
                     } else {
                         // T4/F-8267：实打失败观测（原生纸静默=正确形态，WARN 只给 fork 铃单纸——R26）
@@ -657,7 +658,7 @@ public class WaiterPackTask extends MaidCheckRateTask {
      */
     private static boolean deliveryFlagOn(CompoundTag nbt) {
         if (!nbt.contains("Delivery", CompoundTag.TAG_BYTE)) {
-            LOGGER.debug("[mrb] 外卖面 Delivery 键错型跳过（非 TAG_BYTE，禁截断装正常）");
+            LOGGER.debug("[mrb] 外卖面 Delivery 键类型不对（需 TAG_BYTE），按缺失跳过、不做静默截断");
             return false;
         }
         return nbt.getBoolean("Delivery");
@@ -822,7 +823,7 @@ public class WaiterPackTask extends MaidCheckRateTask {
                     // 判断书-R1 T3/[4] 文案分句 R26（独立整行——钉面锚文案本体）
                     LOGGER.warn("[mrb] 失效外卖袋清出女仆背包（delivery_pos 缺/坏——塞站腿永不承接，世界掉落可捡回）：orderId={} dim={}", id, dim);
                 } else {
-                    LOGGER.warn("[mrb] 失效铃单袋清出女仆背包（托管条目不在册或已非活动态（超时退款闭环/维度失配））：orderId={} dim={}", id, dim);
+                    LOGGER.warn("[mrb] 过期外卖包裹已从女仆背包清出（订单已超时退款，或店铺数据不匹配），掉落物可捡回：orderId={} dim={}", id, dim);
                 }
             }
         }

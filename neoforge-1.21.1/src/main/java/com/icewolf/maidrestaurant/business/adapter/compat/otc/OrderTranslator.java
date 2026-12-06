@@ -283,25 +283,20 @@ public final class OrderTranslator {
     }
 
     /**
-     * 夹→台直传单源（055批B B-1 夹→台搬运腿回植——ChefTakeOrderTask 到点臂消费）：
-     * 蓝本=0.3.12.3 tag {@code v2/V2FetchOrderBehavior} SRC_CLIP 原子转移段（夹→台不落
-     * 背包+放台失败回滚原夹；V4.1 冻结树 6b26e71 OrderFetchBridge javadoc 同语义互证——
-     * 「厨师只寻路到空闲操作台，到达交互时直接把挂单夹上的订单传送到操作台槽 0（夹→台，
-     * 不经过背包、不落地）；放台失败则回滚到原夹」）。序=台缺/槽 0 占/夹缺/过期四闸→
-     * takeOne→槽 0 占复检（竞态臂=storeOne 回滚原夹，回滚失败 popResource 落夹位=蓝本
-     * 逐字）→set(0,paper)→工作区批 C-4 撤同父备货区卡（R1-fix T1 1b 撤卡判据与捕获同链：
-     * resolveCore(level,paper,counterPos) 取机=「重新做配对单」拍板语义在多店近邻场景
-     * 成立〔先撤同父卡、后 captureAtCounter 重建恒同机；纸面机字段缺失时两腿同样落
-     * nearestPairedMachine(execPos) 兜底；resolved==null=跳过撤卡，此时捕获臂同样不重建
-     * =两腿同失败面，resolveCore 内 debug 观测既有——旧 nearestPairedMachine(clipPos)
-     * 夹位近邻判据退役——钉COREPOS wingCoreOf 恰 2 计数不破=本腿不直写 wingCoreOf 行〕）
-     * →entryGuard("maid-counter-capture") captureAtCounter（F-9200
-     * 键面单源——captureExec 幂等臂让位=同父卡已撤不命中→COUNTERTOP 区重建）→
-     * setChanged。夹单不 emit ACCEPTED 不刷顾客（0.3.12.3
-     * OrderFetchBridge javadoc「挂单夹上的 walk-in 订单顾客在接待阶段已存在，不再生成」
-     * +WaiterGreetTask 落台臂②同口径）；夹面纸不补 T-D2 三键章（greet 产单
-     * GreetBridge.greet 盖章/玩家 GUI 取纸原生 onTake 盖章=夹面纸恒带机址键，接单 start
-     * 补章面只覆盖 fork 直改机槽形态）。
+     * 夹→台直传（ChefTakeOrderTask 到点时消费）：把挂单夹上的订单直接传送到操作台槽 0
+     * （不落背包、不落地），放台失败回滚到原夹。流程：台在/槽 0 空/夹有纸/纸未过期四道
+     * 前置检查→takeOne 取纸（竞态时 storeOne 回滚原夹，回滚失败 popResource 原地落物）
+     * →set(0,paper) 写槽→撤同父备货区卡→captureAtCounter 重建捕获（同父卡已撤=幂等不
+     * 命中→COUNTERTOP 区重建）→setChanged。撤卡取机用 resolveCore(level,paper,counterPos)
+     * （先撤同父卡、后重建恒同机；纸面机字段缺失时两腿同样落 nearestPairedMachine(execPos)
+     * 兜底；resolved==null=跳过撤卡，此时捕获臂同样不重建=两腿同失败面）。夹单不 emit
+     * ACCEPTED 不刷顾客（0.3.12.3 OrderFetchBridge javadoc「挂单夹上的 walk-in 订单顾客在
+     * 接待阶段已存在，不再生成」+WaiterGreetTask 落台臂②同口径）；夹面纸不补 T-D2 三键章
+     * （greet 产单 GreetBridge.greet 盖章/玩家 GUI 取纸原生 onTake 盖章=夹面纸恒带机址键，
+     * 接单 start 补章面只覆盖 fork 直改机槽形态）。出处：蓝本=0.3.12.3 v2/V2FetchOrderBehavior
+     * SRC_CLIP 原子转移段+V4.1 冻结树 6b26e71 OrderFetchBridge javadoc 同语义互证；撤卡链=
+     * 工作区批 C-4/R1-fix T1 1b；capture 键面单源=entryGuard("maid-counter-capture")（F-9200）；
+     * 验证口径：wingCoreOf 恰 2 计数不破=本腿不直写 wingCoreOf 行（钉COREPOS）。
      */
     public static ClipTransferResult transferClipToCounter(ServerLevel level, BlockPos clipPos,
             BlockPos counterPos) {
@@ -489,7 +484,7 @@ public final class OrderTranslator {
             if (boundWaiter == null) {
                 // 捕获拒绝臂①：无侍者=备货区来源不在（来源=在载侍者执照——计划书 C-4 口径）
                 warnThrottled(level, execPosLong, "capture-clip-no-waiter",
-                        "绑店侍者不在载/无侍者（备货区来源=在载侍者执照工作区——计划书 C-4 口径），捕获拒绝纸留夹（侍者回店回载后 reinjectionAudit 重投自愈）：orderId={} exec={}",
+                        "挂单夹上的订单暂未建卡：找不到已加载的绑定侍者（备货区以侍者执照的工作区为准），订单纸暂留夹——侍者回店后约 30 秒内自动重试：orderId={} exec={}",
                         orderId, execPosLong);
                 return false;
             }
@@ -902,7 +897,7 @@ public final class OrderTranslator {
                     foods.put(key, count);
                 }
             } else {
-                LOGGER.debug("[mrb] OTC FoodList 条目错型跳过（非 TAG_INT，禁截断装正常）：key={}", key);
+                LOGGER.debug("[mrb] OTC FoodList 条目类型不对（需 TAG_INT），按缺失跳过、不做静默截断：key={}", key);
             }
         }
         return foods;
