@@ -8,6 +8,7 @@ import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.google.common.collect.ImmutableMap;
 import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntity;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.DeliveryBridge;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.MrbTaskClaimBridge;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
 import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
@@ -116,6 +117,8 @@ public class WaiterServeTask extends MaidCheckRateTask {
             return true;
         } catch (Throwable t) {
             resetProbeState();
+            // M3 认领释放（check 内发现面认领后异常退出防滞留锁——TTL/总龄兜底前的主动面）
+            MrbTaskClaimBridge.releaseAll(maid.getUUID());
             logGuard(level, "check", t);
             return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
         }
@@ -188,6 +191,10 @@ public class WaiterServeTask extends MaidCheckRateTask {
      * 执照工作区未画=返 null——C-3 B 类「无回退，没区不干活」拍板）；空号/客不在场
      * 两分句观测臂（R26 同键分句——空号=OTC 数据异常信号禁静默，客不在场=滞台盘待客
      * 归位常态观测）。
+     * M3 认领互斥（V5.0 认领互斥批）：他人有效认领该单（DOMAIN_SERVE+orderId 天然键）
+     * 即跳过继续 best 竞争=「他侍者认领即重挑」事前互斥面、选定即认领与返回绑定；既有
+     * 「到台取盘落空零动作自愈」（serve-plate-gone）保留为最后防线=认领+自愈双层纵深
+     * 不冲突；释放=check catch+stop 尾 releaseAll（桥类注释放契约）。
      */
     @Nullable
     private BlockPos findServingCounter(ServerLevel level, EntityMaid maid, BlockPos center) {
@@ -196,6 +203,7 @@ public class WaiterServeTask extends MaidCheckRateTask {
             return null; // 执照工作区未画=发现面空（工作区批 C-3 B 类无回退——画区后自愈）
         }
         BlockPos best = null;
+        String bestOrderId = null; // M3 认领键随 best 竞争携带（orderId 循环内已在手，不从 BlockPos 反推）
         double bestDist = Double.MAX_VALUE;
         for (BlockPos pos : zone) {
             if (!level.isLoaded(pos)) {
@@ -228,11 +236,22 @@ public class WaiterServeTask extends MaidCheckRateTask {
                                 + pos.toShortString() + " orderId=" + orderId);
                 continue;
             }
+            // M3 认领互斥：他人有效认领该单即跳过（谓词先行——best 竞争仅收无主/自己认领单）
+            if (MrbTaskClaimBridge.claimedByOtherMaid(MrbTaskClaimBridge.DOMAIN_SERVE,
+                    orderId, maid.getUUID(), level.getGameTime())) {
+                continue;
+            }
             double d = maid.blockPosition().distSqr(pos);
             if (d < bestDist) {
                 bestDist = d;
                 best = pos;
+                bestOrderId = orderId;
             }
+        }
+        if (best != null) {
+            // M3 选定即认领（键=orderId 天然键，与返回绑定；零动作自愈 serve-plate-gone 保留最后防线）
+            MrbTaskClaimBridge.claim(MrbTaskClaimBridge.DOMAIN_SERVE,
+                    bestOrderId, maid.getUUID(), level.getGameTime());
         }
         return best;
     }
@@ -282,6 +301,9 @@ public class WaiterServeTask extends MaidCheckRateTask {
             logGuard(level, "stop", t);
         }
         this.probeTarget = null; // T5/F-9342 瞬态复位（stop 尾，照 Pack:235-252）
+        // M3 认领全清（stop 全出口释放单点——到点臂 arrive 在前已完成动作；releaseAll
+        // 按认领者删，TARGET_POS 锁互斥保证同女仆 stop 时名下认领均属本行为链，无误删面）
+        MrbTaskClaimBridge.releaseAll(maid.getUUID());
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
         maid.getBrain().eraseMemory(ModEntities.TARGET_POS.get()); // T3/F-9340 持锁释放（start 写 TARGET_POS→stop 释）
