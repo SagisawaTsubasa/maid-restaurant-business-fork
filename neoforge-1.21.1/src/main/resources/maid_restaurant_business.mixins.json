@@ -17,7 +17,6 @@
     "DishwasherBlockEntityMixin",
     "WaiterLicenseItemZoneMixin",
     "ZoneSelectionSlotForceMixin",
-    "ChefLicenseBaubleSnapshotMixin",
     "ChefCookStepYieldMixin"
   ],
   "client": [

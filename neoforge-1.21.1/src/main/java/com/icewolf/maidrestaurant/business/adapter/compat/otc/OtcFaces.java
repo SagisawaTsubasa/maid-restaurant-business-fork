@@ -341,29 +341,30 @@ public final class OtcFaces {
     }
 
     /**
-     * 执照工作区读侧单源（工作区批 C-2——「识别面单源工作区」用户拍板 2026-12-04，计划书
-     * §3 C-2；C-1 写读闭环读面）：侍者执照 WORK 段优先（0.5.5-W1 真 WORK 段批换段，原
-     * PREP 段退役——用户裁「真 WORK 段非改名」；写侧强制段=
-     * ZoneSelectionSlotForceMixin 画区屏点哪行都落 WORK——ZoneStorage.get 0.5.5 :15-23
-     * 实证；钉055-WAITER-FIRST 侍者优先臂锚行迁移于此）；无侍者执照=厨师执照 CHEF_INFO
-     * 快照读点 ChefScheduler.getPrepZone（C-1 快照腿=ChefLicenseBaubleSnapshotMixin
-     * 三段同区引用——厨师族本族读链非借用）；侍者执照在而无区=null 不借厨师执照区
-     * （C-2 删借用回退——「无回退，没区不干活」B 类拍板，A-4 批 F-8306 借厨师面随
-     * C-1 两腿退役）。消费面=DisposeOrderTask 处置单区+C-3 五侍者任务发现域+C-4
-     * 夹卡备货区（经 findBoundWaiter 两步解析——R1-fix T1 1c）。
+     * 侍者执照工作区读侧单源（工作区批 C-2——「识别面单源工作区」用户拍板 2026-12-04；
+     * 0.5.5-W1 真 WORK 段批换段，原 PREP 段退役——用户裁「真 WORK 段非改名」；写侧强制
+     * 段=ZoneSelectionSlotForceMixin 画区屏点哪行都落 WORK——ZoneStorage.get 0.5.5 :15-23
+     * 实证；钉055-WAITER-FIRST 侍者优先臂锚行迁移于此）。无侍者执照=zone=null 不借厨师
+     * 执照区（厨师三段回归批 2026-12-06 拍板：「无执照的女仆做侍者工作的时候，就不应该
+     * 能读到什么别人的区。厨师就是厨师，侍者就是侍者，没区没执照那就是没有，不要有什么
+     * 回退」——原厨师执照 getPrepZone fallback 读源臂与超预算厨师随行盒死臂同批退役；
+     * 「无区不干活」gate return null 形态保持=B 类拍板不动）。消费面=DisposeOrderTask
+     * 处置单区+C-3 五侍者任务发现域+C-4 夹卡备货区（经 findBoundWaiter 两步解析——
+     * R1-fix T1 1c）；连带行为变化（拍板语义内后果非缺陷）=纯厨师执照女仆不再处置过期
+     * 订单纸，需要该职能即配侍者执照。
      *
      * <p>R1-fix T2 中央观测+护栏单点（v5-inject-055c/[3]+[6]——12 消费点共享 null 契约
      * 的中央观测位：①无区=节流 WARN no-work-zone（分侍者执照在而 WORK 段未画/无侍者执照
-     * 且厨师工作区未画两分句——gate return null 形态不动=拍板语义，观测在源头消费点
-     * 自然继承）；②超 {@link #WAITER_ZONE_SCAN_BUDGET}=节流 WARN zone-oversize+降级
-     * 盒区——结局先定文案后响，降级措辞与实际行为一致（R21/R26 三结局：侍者臂有配
-     * 对机=绑店机位 {@link CuboidZone} 盒；厨师 fallback 臂=随行盒〔无侍者执照绑店
-     * key=waiterPairedMachine 结构性恒 null 非瞬态——R3-fix/[1]〕；侍者臂未配对瞬态
-     * =返原区不降级）。惰性解析仅超预算分支调 waiterPairedMachine；降级区对消费面
+     * 两分句——gate return null 形态不动=拍板语义，观测在源头消费点自然继承）；②超
+     * {@link #WAITER_ZONE_SCAN_BUDGET}=节流 WARN zone-oversize+降级盒区——结局先定
+     * 文案后响，降级措辞与实际行为一致（R21/R26 两结局：有配对机=绑店机位
+     * {@link CuboidZone} 盒；未配对瞬态=返原区不降级；原厨师 fallback 随行盒臂随
+     * 2026-12-06 拍板退役）。惰性解析仅超预算分支调 waiterPairedMachine；降级区对消费面
      * 零适配——五任务/Dispose 循环只依赖 Iterable+contains 契约，合成盒区天然满足）。
      * 厨师执照发现路=另一条读链，
      * 单点={@link #chefWorkZone}（R2-fix T-A/[1]——同一观测+护栏契约的厨师线收编，
-     * 读源=getPrepZone 保形=角色闸保持，禁借本方法=侍者执照 WORK 段优先会打穿角色边界）。</p>
+     * 读源=ChefScheduler.getWorkZone 原生三段之工作区段（厨师三段回归批 2026-12-06——
+     * OTC 方块由工作区识别拍板①），禁借本方法=侍者执照 WORK 段优先会打穿角色边界）。</p>
      */
     @Nullable
     public static AbstractZone waiterWorkZone(EntityMaid maid) {
@@ -377,12 +378,12 @@ public final class OtcFaces {
                         maid.getUUID());
             }
         } else {
-            zone = ChefScheduler.getPrepZone(maid);
-            if (zone == null) {
-                warnWorkZoneThrottled(maid, "no-work-zone",
-                        "无侍者执照且厨师执照工作区未画——无区不干活（B 类拍板 gate 前置常态观测）：maid={}",
-                        maid.getUUID());
-            }
+            // 无侍者执照=没有区，不借厨师执照区（厨师三段回归批 2026-12-06 拍板：厨师就
+            // 是厨师侍者就是侍者，没区没执照=没有，无回退——原 getPrepZone fallback 读源臂退役）
+            zone = null;
+            warnWorkZoneThrottled(maid, "no-work-zone",
+                    "无侍者执照——不借厨师执照区，没有区=不干活（拍板 2026-12-06）：maid={}",
+                    maid.getUUID());
         }
         if (zone == null) {
             return null; // gate 不动——拍板「无回退，没区不干活」明文保持（R1-fix 裁点二）
@@ -401,16 +402,9 @@ public final class OtcFaces {
                         zone.size(), WAITER_ZONE_SCAN_BUDGET, maid.getUUID());
                 return degradedScanBox(paired.getBlockPos());
             }
-            if (waiter.isEmpty()) {
-                // 厨师 fallback 臂（R3-fix/[1] 主修）：无侍者执照=绑店 key 恒缺——
-                // waiterPairedMachine 结构性恒 null（宿主 WaiterScheduler:22-30 实证）非瞬态，
-                // 降级出口=随行盒（chefWorkZone 同语义同文案——R26 厨师线两入口对称收口）
-                warnWorkZoneThrottled(maid, "zone-oversize",
-                        "厨师工作区体积 {} 超发现域扫描预算 {}——降级随行盒区（画一次全店生效在超大区收缩为女仆当前位置盒内生效，tick 保护知情取舍）：maid={}",
-                        zone.size(), WAITER_ZONE_SCAN_BUDGET, maid.getUUID());
-                return degradedScanBox(maid.blockPosition());
-            }
-            // 侍者线未配对瞬态=返原区不降级（R1-fix T2 既有语义保持——配对稳定后下拍走机位盒臂）
+            // 原 if (waiter.isEmpty()) 厨师随行盒死臂随厨师三段回归批 2026-12-06 拍板退役
+            // （无侍者执照在上方 gate 已返 null，本分支不可达）——侍者线未配对瞬态=返原区
+            // 不降级（R1-fix T2 既有语义保持——配对稳定后下拍走机位盒臂）
             warnWorkZoneThrottled(maid, "zone-oversize",
                     "执照工作区体积 {} 超发现域扫描预算 {}——未配对瞬态暂返原区（配对稳定后降级绑店机位盒区，tick 保护知情取舍）：maid={}",
                     zone.size(), WAITER_ZONE_SCAN_BUDGET, maid.getUUID());
@@ -421,8 +415,10 @@ public final class OtcFaces {
 
     /**
      * 厨师执照工作区读侧单点（R2-fix T-A/[1]——厨师发现路收编中央观测+尺寸护栏；
-     * 读源=ChefScheduler.getPrepZone 原样保形=角色闸保持（无厨师执照→null，厨师任务
-     * 停摆形态一字未动——B 类拍板「无区不干活」gate 面保持，R1 裁点二同口径）；
+     * 读源=ChefScheduler.getWorkZone 原生三段之工作区段（厨师三段回归批 2026-12-06
+     * 换源——原 getPrepZone 系口径偏移事故读源，OTC 方块〔操作台+挂单夹+打单机〕由
+     * 工作区识别=用户拍板 2026-12-06；无厨师执照→null，厨师任务停摆形态一字未动——
+     * B 类拍板「无区不干活」gate 面保持，R1 裁点二同口径）；
      * 禁借 waiterWorkZone（侍者执照 WORK 段优先〔0.5.5-W1 换段，原 PREP〕=仅佩侍者执照女仆会激活厨师行为，
      * 角色边界打穿，判书 T-A 否决记录）。降级盒=随女仆当前位置 49×17×49（厨师读链
      * 无配对机锚——waiterPairedMachine 依赖侍者执照绑店 key，厨师女仆恒 null；
@@ -430,10 +426,10 @@ public final class OtcFaces {
      */
     @Nullable
     public static AbstractZone chefWorkZone(EntityMaid maid) {
-        AbstractZone zone = ChefScheduler.getPrepZone(maid);
+        AbstractZone zone = ChefScheduler.getWorkZone(maid);
         if (zone == null) {
             warnWorkZoneThrottled(maid, "no-work-zone",
-                    "厨师执照工作区未画（CHEF_INFO 快照无区）——无区不干活（B 类拍板 gate 前置常态观测，手持执照开屏画区一次全店生效）：maid={}",
+                    "厨师执照工作区未画——无区不干活（B 类拍板 gate 前置常态观测，手持执照开屏画区：工作区行圈操作台+挂单夹+打单机+烹饪设备）：maid={}",
                     maid.getUUID());
             return null;
         }

@@ -32,7 +32,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 一次性 WALK_TARGET=让位点：
  * <ul>
  * <li><b>层一</b>：执照工作区（区源={@link OtcFaces#chefWorkZone} 单源 R18——读源
- *     ChefScheduler.getPrepZone 保形=角色闸保持，中央观测/尺寸护栏单源内自然继承）内
+ *     ChefScheduler.getWorkZone〔厨师三段回归批 2026-12-06 换源——OTC 方块由工作区识别
+ *     拍板〕=角色闸保持，中央观测/尺寸护栏单源内自然继承）内
  *     与厨具交互位水平距离 ≥3 格的随机可站立方块（可站判据=上游 PosUtil.isSafePos
  *     :33-35 public static 实证——位与上位碰撞空+地板碰撞实心）。</li>
  * <li><b>退化层二（协调设计非用户拍板）</b>：区内无可站立方→取交互位旁 ≥2 格偏移

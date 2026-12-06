@@ -96,7 +96,8 @@ import org.slf4j.LoggerFactory;
  * <p>API 实证（0.5.3 Neo 反编译树 src-maid_restaurant-0.5.3
  * +OTC 1.3.6 反编译树 src-ordertocook-1.3.6）：MaidCheckRateTask(Map,int,int) 构造器+
  * abstract getUID（DisposeOrderTask 同款在役）；OtcFaces.chefWorkZone（R2-fix T-A
- * [1] 读侧单点——读源=ChefScheduler.getPrepZone 保形，护栏/观测在单点内收口）；
+ * [1] 读侧单点——读源=ChefScheduler.getWorkZone〔厨师三段回归批 2026-12-06 换源〕，
+ * 护栏/观测在单点内收口）；
  * MemoryUtil.setWalkAndLookTargetMemories/setIfAbsent；PosUtil.distSqrHorizontal；
  * ModEntities.TARGET_POS/WALK_TARGET；OrderMachineBlockEntity.getItems（DisposeOrderTask
  * :240 同款）；MenuFoodCompatApi.resolve(ItemStack,Purpose).nutrition()（1.3.6

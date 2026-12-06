@@ -3,7 +3,6 @@ package com.icewolf.maidrestaurant.business.adapter.mixin;
 import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
 import com.mastermarisa.maid_restaurant.data.zone.ZoneSlot;
 import com.mastermarisa.maid_restaurant.data.zone.ZoneStorage;
-import com.mastermarisa.maid_restaurant.item.ChefLicenseItem;
 import com.mastermarisa.maid_restaurant.item.WaiterLicenseItem;
 import com.mastermarisa.maid_restaurant.item.ZoneSelectionHandler;
 import net.minecraft.world.entity.player.Player;
@@ -27,10 +26,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 唯一匹配隐式解析〔sponge-mixin 0.8.7 findArgIndex 字节码实证〕，显式化=目标签名漂移时
  * defaultRequire=1 apply 硬门即响而非静默重解析）：
  * <ul>
- * <li><b>厨师执照→WORK</b>：ZONE_SLOTS={WORK,STORAGE,PREP} 三段全集（0.5.5 ChefLicenseItem
- *     :22 实证）——画区屏三行按钮全过闸（supportsZone 对任意行恒真，ChefLicenseScreen ROWS
- *     :42 三行硬编码实证），用户点哪行都强制落 WORK=画一次全店生效；PREP/STORAGE 物品段
- *     保持空（快照腿=CHEF_INFO 三段同区运行时引用，物品 NBT 不镜像）。</li>
+ * <li><b>厨师执照=原参直通（厨师三段回归批 2026-12-06 拍板撤臂）</b>：原「点哪行都强制
+ *     落 WORK」臂退役——画区回归原生三段（ZONE_SLOTS={WORK,STORAGE,PREP} 三行全集，
+ *     点哪行存哪行=女仆餐厅本来的行为）；mrb$forcedSlot 对厨师执照返 null=强制臂与
+ *     旧段清除臂双双自动停用。</li>
  * <li><b>侍者执照→WORK</b>（0.5.5-W1 真 WORK 段批——原 PREP 强制段退役，用户裁「真
  *     WORK 段非改名」）：fork 注入 zoneSlots={WORK} 单段
  *     （{@link WaiterLicenseItemZoneMixin} MRB$ZONE_SLOTS 实证）——fork 侍者屏单行
@@ -42,19 +41,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *     判定必须）等其余 IZoneHolder 语义零触碰。</li>
  * </ul>
  * supportsZone 闸零触碰=用户可达输入域内恒真（屏按钮集⊆zoneSlots），执照不支持段的发包
- * （作弊面）=闸原样拒——强制不放大权限面。判据=显式执照类 instanceof 双保险（IZoneHolder
- * 泛判会误伤补货卡）。@ModifyArg=本仓首例（计划书 C-1 定稿形态用户拍板——首实例 @Redirect
+ * （作弊面）=闸原样拒——强制不放大权限面。判据=显式执照类 instanceof（现役仅侍者执照
+ * ——IZoneHolder 泛判会误伤补货卡）。@ModifyArg=本仓首例（计划书 C-1 定稿形态用户拍板——首实例 @Redirect
  * 提案按定稿否弃）；宿主方法 static→handler static（mixin 纪律）。落盘件=常驻件
  * （mixins.json mixins 节 14→16 同批；钉P8f2 计件精确集已于 055d 退役=runServer distinct
  * Mixing 门承担）。R7：本包=mixin 配置声明包整包禁区。
  *
  * <p>R1-fix T3 第二注入器（v5-inject-055c 首审 [7]——C-1 写侧单点强制后 NBT 旧段残影
- * 清除）：宿主 finish 只写 select.target 一段不清理其它段既有 NBT，两执照屏按
- * WORK/STORAGE/PREP 多行模型渲染 NBT=旧档 STORAGE 段长期显示「有效区」（运行时实际无人读
- * ——C-0 实证行为类零读取）而新画的区不显示在所点行=覆盖+回显空+残影三重欺骗。
- * {@code mrb$clearStaleSegments} @Inject finish TAIL（宿主已写强制段+ZoneSelection.cancel
- * 已行后）清除非强制段=NBT 真态化，两屏渲染零改动自动显示真态（空行=空；发布注记=执照屏
- * 仅强制段行显示区：厨师=WORK 行/侍者=WORK 行〔0.5.5-W1 换段〕）。语义保持：补货卡 AREA 画区零触碰
+ * 清除）：宿主 finish 只写 select.target 一段不清理其它段既有 NBT。现役作用域=侍者执照
+ * （强制段=WORK）：{@code mrb$clearStaleSegments} @Inject finish TAIL（宿主已写强制段
+ * +ZoneSelection.cancel 已行后）清除非强制段=NBT 真态化，侍者屏渲染零改动自动显示真态
+ * （空行=空）。厨师执照随厨师三段回归批 2026-12-06 撤臂后 forced==null 早退=旧段清除
+ * 对厨师执照自动停清（原生三段各存各=每行 NBT 本就是真态，审计 D3 修法确认，无需单独
+ * 改码）。语义保持：补货卡 AREA 画区零触碰
  * （forced==null 早退=原参直通）；取消画区（cancel 路径不经 finish）旧区原样保留；清除只
  * 发生在「确认落区」用户可观察动作点后。强制段判据抽 {@code mrb$forcedSlot} @Unique 单源
  * 两注入器共用（R18——防第二消费者复制 instanceof 表达式；0.5.5-W1 起侍者执照强制段也
@@ -71,14 +70,12 @@ public class ZoneSelectionSlotForceMixin {
 
     /**
      * 强制段判据单源（R1-fix T3——原 mrb$forceZoneSlot 内联 instanceof 判据抽形，两注入器
-     * 共用 R18）：厨师执照→WORK/侍者执照→WORK（0.5.5-W1 真 WORK 段，原 PREP 退役）/
-     * 其它（含补货卡 AREA）→null=原参直通。
+     * 共用 R18）：侍者执照→WORK（0.5.5-W1 真 WORK 段，原 PREP 退役）/其它→null=原参
+     * 直通（厨师执照三段回归批 2026-12-06 拍板撤臂——画区回归原生三段，点哪行存哪行；
+     * 补货卡 AREA 语义零触碰）。
      */
     @Unique
     private static ZoneSlot mrb$forcedSlot(ItemStack stack) {
-        if (stack.getItem() instanceof ChefLicenseItem) {
-            return ZoneSlot.WORK;
-        }
         if (stack.getItem() instanceof WaiterLicenseItem) {
             return ZoneSlot.WORK;
         }

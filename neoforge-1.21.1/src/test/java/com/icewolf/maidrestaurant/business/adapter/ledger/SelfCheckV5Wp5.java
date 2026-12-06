@@ -46,7 +46,8 @@ import net.minecraft.nbt.CompoundTag;
  * 结构钉</b> G2/F-8234：required==true/defaultRequire==1/client 精确四件（钉P8g——T8/F-9249
  * 头注诚实化沿革：旧「八件/两件」为 WP4 时点失真句；055 批 A-4 各增一件=WaiterLicenseItemZoneMixin/
  * WaiterLicenseScreenZoneMixin；工作区批 C-1 再增两件=ZoneSelectionSlotForceMixin/
- * ChefLicenseBaubleSnapshotMixin）；mixins 件数精确集钉 P8f2 已退役（055d 用户裁砍钉
+ * ChefLicenseBaubleSnapshotMixin，其快照件随厨师三段回归批 2026-12-06 退役〔mixins 节
+ * 现 16 件〕）；mixins 件数精确集钉 P8f2 已退役（055d 用户裁砍钉
  * 2026-12-05——点检查不新增不维护，mixin 完整性改由 runServer distinct Mixing 门承担，
  * 禁新钉替代）
  * package 现值——「绿而坏」三类变异全红+P8h/P8i 整行锚+S2C 反射桥四参 I1/F-8236+收款补偿
@@ -54,11 +55,12 @@ import net.minecraft.nbt.CompoundTag;
  * 中文消息字面量负向禁形</b>；⑩F1 jar 漂移钉（交付 jar 内 OrderMachineScreen.class 常量池
  * 字节含 init/containerTick/OrderMachineScreenHandler——OTC 换版删方法漂移即红）。
  * <b>不可静态钉面</b>（残余，防线=runServer 集成门/真机清单）：mixin 生产形态 apply（common
- * 十七件 apply=ServerStarted 双证据线强制加载保证〔055d +1 ChefCookStepYieldMixin；件数以 runServer distinct Mixing 门为准——钉P8f2 退役〕
+ * 十六件 apply=ServerStarted 双证据线强制加载保证〔055d +1 ChefCookStepYieldMixin；厨师三段回归批 2026-12-06 -1 退役 ChefLicenseBaubleSnapshotMixin；件数以 runServer distinct Mixing 门为准——钉P8f2 退役〕
  * ——LedgerEventRouter 补货卡接线+画区接线+厨师完工让位接线三自检线（RestockOrderProcessor
  * +ZoneSelectionHandler+MaidExecuteCookStepTask 三 forName 强载——补货卡腿钉055-APPLY-EVIDENCE
  * 码面锚，Wp4；画区/让位两腿=T5/055d 先例锚零随动、宣称面=类加载在位，apply 面由 runServer
- * Mixing 日志行承担）+runServer 17/17 日志面双锚〔055d 起口径（16/16 史值）——
+ * Mixing 日志行承担）+runServer 16/16 日志面双锚〔055d 起口径 17/17（16/16 史值），
+ * 厨师三段回归批 2026-12-06 退役 ChefLicenseBaubleSnapshotMixin 回归 16/16——
  * v5-inject-055c R1-fix T5 5a 补画区接线强载线——force 腿（ZoneSelectionSlotForceMixin）
  * apply 自此有 runServer 日志面，「16/16」宣称变真；v5-inject-055 R1-fix「runServer 只证」
  * 旧句与 force=False 证据缺口一并闭合〕；client 节四件专用服不 apply
@@ -698,8 +700,9 @@ public final class SelfCheckV5Wp5 {
                                 && "com.icewolf.maidrestaurant.business.adapter.mixin".equals(
                                         json.get("package").getAsString()));
                 // 钉P8f2 mixins 数组精确集已退役（055d 用户裁砍钉口径 2026-12-05：点检查
-                // 不新增不维护，禁新钉替代——mixin 完整性由 runServer distinct Mixing 17/17
-                // 门承担；历史账=git 055d 前版本：恰十六件 WP6/WP4-prime/WP10×3/WP11/WP12/
+                // 不新增不维护，禁新钉替代——mixin 完整性由 runServer distinct Mixing 16/16
+                // 门承担〔厨师三段回归批 2026-12-06 退役 ChefLicenseBaubleSnapshotMixin，
+                // 055d 时点 17/17〕；历史账=git 055d 前版本：恰十六件 WP6/WP4-prime/WP10×3/WP11/WP12/
                 // 055 A-4/C-1×2 逐批添注）。055d +1=ChefCookStepYieldMixin（厨师完工让位）。
                 check("钉P8g client 节精确集失守（恰四件——收款栏屏混入+Invoker+WP10 立牌成品渲染屏+055 批 A-4 侍者执照划区屏，专用服免载）",
                         client != null && client.size() == 4 && arrayContainsAll(client, List.of(
