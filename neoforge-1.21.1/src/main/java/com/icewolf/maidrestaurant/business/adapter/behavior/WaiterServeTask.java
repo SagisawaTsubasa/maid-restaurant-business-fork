@@ -191,13 +191,24 @@ public class WaiterServeTask extends MaidCheckRateTask {
      * 执照工作区未画=返 null——C-3 B 类「无回退，没区不干活」拍板）；空号/客不在场
      * 两分句观测臂（R26 同键分句——空号=OTC 数据异常信号禁静默，客不在场=滞台盘待客
      * 归位常态观测）。
-     * M3 认领互斥（V5.0 认领互斥批）：他人有效认领该单（DOMAIN_SERVE+orderId 天然键）
-     * 即跳过继续 best 竞争=「他侍者认领即重挑」事前互斥面、选定即认领与返回绑定；既有
+     * M3 认领互斥（V5.0 认领互斥批）：他人有效认领该单（DOMAIN_SERVE+orderId 天然键，
+     * 键=维度|域|orderId 三元组〔F-9374——orderId per-dimension 发号〕）即跳过继续 best
+     * 竞争=「他侍者认领即重挑」事前互斥面、选定即认领与返回绑定；容量前提谓词=入口单次
+     * 探针（F-9376——容量是女仆状态非候选状态，满包先腾空再取）；既有
      * 「到台取盘落空零动作自愈」（serve-plate-gone）保留为最后防线=认领+自愈双层纵深
-     * 不冲突；释放=check catch+stop 尾 releaseAll（桥类注释放契约）。
+     * 不冲突；释放=check catch+stop 尾 releaseAll（check false 出口可证零认领=claim⟺非空
+     * 绑定；桥类注释放契约）。
      */
     @Nullable
     private BlockPos findServingCounter(ServerLevel level, EntityMaid maid, BlockPos center) {
+        // F-9376 认领前提谓词：容量是女仆状态非候选状态——入口单次探针（对照 Wash
+        // canReceiveCleanPlate 同族判据 public static 单源共享；满包先腾空=消「认领—走位—
+        // 取盘落空」固定空转并解挡他侍者；本臂在认领点前零残留）
+        if (!WaiterWashTask.canReceiveCleanPlate(maid)) {
+            warnThrottled(level, maid, "serve-inventory-full",
+                    "满包待腾空后再取净盘（背包容量谓词 false——与 Wash washer-no-capacity 同款观测对称）");
+            return null;
+        }
         AbstractZone zone = OtcFaces.waiterWorkZone(maid);
         if (zone == null) {
             return null; // 执照工作区未画=发现面空（工作区批 C-3 B 类无回退——画区后自愈）
@@ -237,7 +248,8 @@ public class WaiterServeTask extends MaidCheckRateTask {
                 continue;
             }
             // M3 认领互斥：他人有效认领该单即跳过（谓词先行——best 竞争仅收无主/自己认领单）
-            if (MrbTaskClaimBridge.claimedByOtherMaid(MrbTaskClaimBridge.DOMAIN_SERVE,
+            if (MrbTaskClaimBridge.claimedByOtherMaid(level.dimension().location().toString(),
+                    MrbTaskClaimBridge.DOMAIN_SERVE,
                     orderId, maid.getUUID(), level.getGameTime())) {
                 continue;
             }
@@ -249,8 +261,9 @@ public class WaiterServeTask extends MaidCheckRateTask {
             }
         }
         if (best != null) {
-            // M3 选定即认领（键=orderId 天然键，与返回绑定；零动作自愈 serve-plate-gone 保留最后防线）
-            MrbTaskClaimBridge.claim(MrbTaskClaimBridge.DOMAIN_SERVE,
+            // M3 选定即认领（键=维度|域|orderId 天然键，与返回绑定；零动作自愈 serve-plate-gone 保留最后防线）
+            MrbTaskClaimBridge.claim(level.dimension().location().toString(),
+                    MrbTaskClaimBridge.DOMAIN_SERVE,
                     bestOrderId, maid.getUUID(), level.getGameTime());
         }
         return best;

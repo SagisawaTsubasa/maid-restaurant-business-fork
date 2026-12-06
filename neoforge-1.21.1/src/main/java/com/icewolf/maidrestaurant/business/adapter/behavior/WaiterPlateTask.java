@@ -225,7 +225,8 @@ public class WaiterPlateTask extends MaidCheckRateTask {
      * immutable 命中即用；执照工作区未画=返 null（C-3 B 类无回退））。
      * M1 认领互斥（V5.0 认领互斥批——GreetBridge 发现即认领形态迁移）：他人有效认领台
      * 即跳过选下一台（谓词先行契约）、认领成功才返回=选定与认领绑定；域=DOMAIN_PLATE、
-     * 键=台位 posLong；释放=check catch+stop 尾 releaseAll（桥类注释放契约）。
+     * 键=维度|域|台位 posLong 三元组（F-9374）；释放=check catch+stop 尾 releaseAll
+     * （check false 出口可证零认领=claim⟺非空绑定；桥类注释放契约）。
      */
     @Nullable
     private BlockPos findPlateCounter(ServerLevel level, EntityMaid maid,
@@ -253,11 +254,13 @@ public class WaiterPlateTask extends MaidCheckRateTask {
                 // M1 认领互斥：他人有效认领即跳过选下一台；认领成功才返回（同拍 now 单取——
                 // 谓词判定与 claim 必须同一 gameTime 语义，防毫厘窗误判）
                 long now = level.getGameTime();
-                if (MrbTaskClaimBridge.claimedByOtherMaid(MrbTaskClaimBridge.DOMAIN_PLATE,
+                if (MrbTaskClaimBridge.claimedByOtherMaid(level.dimension().location().toString(),
+                        MrbTaskClaimBridge.DOMAIN_PLATE,
                         String.valueOf(pos.asLong()), maid.getUUID(), now)) {
                     continue;
                 }
-                MrbTaskClaimBridge.claim(MrbTaskClaimBridge.DOMAIN_PLATE,
+                MrbTaskClaimBridge.claim(level.dimension().location().toString(),
+                        MrbTaskClaimBridge.DOMAIN_PLATE,
                         String.valueOf(pos.asLong()), maid.getUUID(), now);
                 return pos;
             }

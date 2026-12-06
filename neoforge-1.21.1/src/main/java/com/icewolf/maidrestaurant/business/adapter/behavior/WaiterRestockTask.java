@@ -78,16 +78,18 @@ import org.slf4j.LoggerFactory;
  * 单源（OtcStorage 注册面，黑名单/能力掩码由注册面统一把关）。</p>
  *
  * <p>M4 认领互斥（V5.0 认领互斥批——四源返回点接 {@link MrbTaskClaimBridge}）：键=
- * 「域|目标 posLong」，四域=纸架 DOMAIN_RESTOCK_PAPER/盘架 DOMAIN_RESTOCK_PLATE/
- * 皮革料源 DOMAIN_RESTOCK_LEATHER/净盘料源 DOMAIN_RESTOCK_PLATE_SRC；谓词先行（他人
+ * 「维度|域|目标 posLong」三元组（F-9374），四域=纸架 DOMAIN_RESTOCK_PAPER/盘架
+ * DOMAIN_RESTOCK_PLATE/皮革料源 DOMAIN_RESTOCK_LEATHER/净盘料源 DOMAIN_RESTOCK_PLATE_SRC；
+ * 谓词先行（他人
  * 有效认领即跳过选下一候选）+选定即认领与返回绑定（幂等续认领——check 探测/
  * resolveTarget/shelfNeed/plateNeed 多次调用自然续期，TTL 1600t 覆盖两段走位链）；
- * 释放=check catch+stop 尾双点 releaseAll。<b>盘架域跨任务统一</b>：findDeficitPlateShelf
+ * 释放=check false 出口+check catch+stop 尾 releaseAll（F-9372 出口清退=误锁无续期面）。
+ * <b>盘架域跨任务统一</b>：findDeficitPlateShelf
  * 为 Wash 归架臂共享消费单源（T7/F-9248 收口），两任务对同一盘架同动作（
  * putCleanPlateToShelf 两遍法 setBlock 属性写并发覆盖=盘计数丢失竞态）——域固定字面
  * 不随调用方 taskUid 分裂=互斥跨任务生效（域语义=互斥域按目标类型定，非任务 UID——
- * 桥类注域裁定段；check 探测与 resolveTarget 返回目标偏离时的误锁=有界窗+stop 全清，
- * 观感级申报）。</p>
+ * 桥类注域裁定段；check 探测与 resolveTarget 返回目标偏离时的误锁=有界窗+check false
+ * 出口清退+stop 全清，观感级申报）。</p>
  *
  * <p>Neo 形态适配（forge 实形态差五笔，逐笔申报在 plan.reason）：①锁键=TARGET_POS
  * VALUE_ABSENT（Neo 1.21.1 家规——T3/F-9340 start 持锁写 TARGET_POS、stop 释放）；
@@ -147,6 +149,8 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             BlockPos shelf = findDeficitShelf(level, maid, machine);
             BlockPos plateShelf = findDeficitPlateShelf(level, maid, machine, UID);
             if (shelf == null && plateShelf == null) {
+                // F-9372 零认领申报：claim⟺非空返回绑定不变式（findDeficitShelf/findDeficitPlateShelf
+                // 均 best!=null 才认领）——双 null=零认领无需释放；不变式若被破坏，本申报点需重审
                 return false;
             }
             // 双腿并列（R1-fix T2/F-9222）：断供 WARN 形=F-9148 原样；可用性单次求值复用
@@ -166,8 +170,18 @@ public class WaiterRestockTask extends MaidCheckRateTask {
                 // Behavior.tryStart check 真后同次调用内紧接 start，中间零游戏状态变化）
                 this.probeMachine = machine;
                 this.probeTarget = resolveTarget(level, maid, machine);
-                return this.probeTarget != null;
+                if (this.probeTarget == null) {
+                    // F-9372 出口释放：resolveTarget 多臂可认领非返回目标（纸架认领后革源 null
+                    // →盘架认领后净盘源 null 双残留臂）——check false 无 stop=认领滞留+check
+                    // 30-60t 续期 TTL 不封顶，出口清退配对
+                    MrbTaskClaimBridge.releaseAll(maid.getUUID());
+                    return false;
+                }
+                return true;
             }
+            // F-9372 出口释放：闸 false 前双 find（缺额架/盘架）认领必残留（可达前提=缺额架在
+            // 而料源全无=no-leather/no-clean-plate WARN 态）——同上无 stop 无界续期，出口清退
+            MrbTaskClaimBridge.releaseAll(maid.getUUID());
             return false;
         } catch (Throwable t) {
             resetProbeState();
@@ -579,7 +593,8 @@ public class WaiterRestockTask extends MaidCheckRateTask {
                 continue;
             }
             // M4 认领互斥：他人有效认领架即跳过（谓词先行——best 竞争仅收无主/自己认领架）
-            if (MrbTaskClaimBridge.claimedByOtherMaid(MrbTaskClaimBridge.DOMAIN_RESTOCK_PAPER,
+            if (MrbTaskClaimBridge.claimedByOtherMaid(level.dimension().location().toString(),
+                    MrbTaskClaimBridge.DOMAIN_RESTOCK_PAPER,
                     String.valueOf(pos.asLong()), maid.getUUID(), level.getGameTime())) {
                 continue;
             }
@@ -591,7 +606,8 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         }
         if (best != null) {
             // M4 选定即认领（与返回绑定；幂等续认领——check/resolveTarget/shelfNeed 多次调用自然续期）
-            MrbTaskClaimBridge.claim(MrbTaskClaimBridge.DOMAIN_RESTOCK_PAPER,
+            MrbTaskClaimBridge.claim(level.dimension().location().toString(),
+                    MrbTaskClaimBridge.DOMAIN_RESTOCK_PAPER,
                     String.valueOf(best.asLong()), maid.getUUID(), level.getGameTime());
         }
         return best;
@@ -655,7 +671,8 @@ public class WaiterRestockTask extends MaidCheckRateTask {
             }
             // M4 认领互斥：他人有效认领架即跳过（域=DOMAIN_RESTOCK_PLATE 跨 Wash/Restock
             // 统一——findDeficitPlateShelf 共享消费单源，盘架 setBlock 并发覆盖竞态防互斥失效）
-            if (MrbTaskClaimBridge.claimedByOtherMaid(MrbTaskClaimBridge.DOMAIN_RESTOCK_PLATE,
+            if (MrbTaskClaimBridge.claimedByOtherMaid(level.dimension().location().toString(),
+                    MrbTaskClaimBridge.DOMAIN_RESTOCK_PLATE,
                     String.valueOf(pos.asLong()), maid.getUUID(), level.getGameTime())) {
                 continue;
             }
@@ -667,7 +684,8 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         }
         if (best != null) {
             // M4 选定即认领（与返回绑定；Wash 归架臂经本单源同域认领=跨任务互斥生效）
-            MrbTaskClaimBridge.claim(MrbTaskClaimBridge.DOMAIN_RESTOCK_PLATE,
+            MrbTaskClaimBridge.claim(level.dimension().location().toString(),
+                    MrbTaskClaimBridge.DOMAIN_RESTOCK_PLATE,
                     String.valueOf(best.asLong()), maid.getUUID(), level.getGameTime());
         }
         return best;
@@ -710,7 +728,8 @@ public class WaiterRestockTask extends MaidCheckRateTask {
                 continue;
             }
             // M4 认领互斥：他人有效认领源即跳过（谓词先行——best 竞争仅收无主/自己认领源）
-            if (MrbTaskClaimBridge.claimedByOtherMaid(MrbTaskClaimBridge.DOMAIN_RESTOCK_LEATHER,
+            if (MrbTaskClaimBridge.claimedByOtherMaid(level.dimension().location().toString(),
+                    MrbTaskClaimBridge.DOMAIN_RESTOCK_LEATHER,
                     String.valueOf(pos.asLong()), maid.getUUID(), level.getGameTime())) {
                 continue;
             }
@@ -722,7 +741,8 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         }
         if (best != null) {
             // M4 选定即认领（与返回绑定；幂等续认领——arrive 取料段重解析自然续期）
-            MrbTaskClaimBridge.claim(MrbTaskClaimBridge.DOMAIN_RESTOCK_LEATHER,
+            MrbTaskClaimBridge.claim(level.dimension().location().toString(),
+                    MrbTaskClaimBridge.DOMAIN_RESTOCK_LEATHER,
                     String.valueOf(best.asLong()), maid.getUUID(), level.getGameTime());
         }
         return best;
@@ -757,7 +777,8 @@ public class WaiterRestockTask extends MaidCheckRateTask {
                 continue;
             }
             // M4 认领互斥：他人有效认领源即跳过（谓词先行——best 竞争仅收无主/自己认领源）
-            if (MrbTaskClaimBridge.claimedByOtherMaid(MrbTaskClaimBridge.DOMAIN_RESTOCK_PLATE_SRC,
+            if (MrbTaskClaimBridge.claimedByOtherMaid(level.dimension().location().toString(),
+                    MrbTaskClaimBridge.DOMAIN_RESTOCK_PLATE_SRC,
                     String.valueOf(pos.asLong()), maid.getUUID(), level.getGameTime())) {
                 continue;
             }
@@ -769,7 +790,8 @@ public class WaiterRestockTask extends MaidCheckRateTask {
         }
         if (best != null) {
             // M4 选定即认领（与返回绑定；幂等续认领——arrive 取料段重解析自然续期）
-            MrbTaskClaimBridge.claim(MrbTaskClaimBridge.DOMAIN_RESTOCK_PLATE_SRC,
+            MrbTaskClaimBridge.claim(level.dimension().location().toString(),
+                    MrbTaskClaimBridge.DOMAIN_RESTOCK_PLATE_SRC,
                     String.valueOf(best.asLong()), maid.getUUID(), level.getGameTime());
         }
         return best;

@@ -55,8 +55,8 @@ import org.slf4j.LoggerFactory;
  * <p>七阶段驻留化（T-F9266 核心——0.3.12 V2DishwashingBehavior case4「等洗好」显式
  * 驻留阶段对齐；T-D4 时序重构 2026-12-03——投料动作从 stop 到点臂前移至 start 贴机/
  * canStillUse 到点当拍（R1-fix [5]「投完即 stop、等待锚被清」错序除根），投完接力
- * walkTarget 驻留，本段宣称自此与实现归一）：投完不 stop 转「等洗好」驻留相（tick 每 10t
- * 轮询 canTakeCleanPlates，
+ * walkTarget 驻留，本段宣称自此与实现归一）：投完不 stop 转「等洗好」驻留相（tick 每 tick
+ * 轮询 canTakeCleanPlates——无 10t 门，10t 门仅走位分支续写 WALK_TARGET〔F-9375 改述〕，
  * state==5 当场取——动作与结果绑同一段驻留，消「投完即 stop 脑外空闲+READY 后一臂式
  * 单点触发」黑窗）；等待超时 1200t/移动超时 200t=0.3.12 TaskSafetyConfig 同值双超时形态；
  * 驻留相退出臂=BE 消失/机回 IDLE（canInsertDirtyPlates true=洗完被取空或被抢投——相位机
@@ -87,7 +87,8 @@ import org.slf4j.LoggerFactory;
  * 与兄弟差事）被入口 VALUE_ABSENT 闸挡住（原「空闸下可被 start」互斥窗闭合，宣称与码面
  * 归一），锁随 stop 释放后相位机下拍重启自愈（机 ready 臂②重新命中）。
  * 多女仆并发投同一机=后到者 canInsertDirtyPlates false（state!=0）零动作自愈——BE 状态机
- * 天然互斥，零 fork 侧锁需求。</p>
+ * 仍是投料内容闸；发现/取净面的跨女仆互斥自 M2 起=DOMAIN_WASH 认领承载（findWasher
+ * 谓词+claim 与其 javadoc 释放契约同源——F-9375 改述）。</p>
  */
 public class WaiterWashTask extends MaidCheckRateTask {
 
@@ -147,6 +148,9 @@ public class WaiterWashTask extends MaidCheckRateTask {
             }
             BlockPos target = resolveTarget(level, maid, machine);
             if (target == null) {
+                // F-9373 出口释放：诊断腿 findWasher(true) 可认领 READY 机后 resolveTarget
+                // 返 null（脏盘<阈值），check false 无 stop=认领滞留+check 30-60t 续期 TTL 不封顶
+                MrbTaskClaimBridge.releaseAll(maid.getUUID());
                 return false;
             }
             this.probeTarget = target; // T5/F-9342 瞬态目标记录（start 只消费）
@@ -216,6 +220,10 @@ public class WaiterWashTask extends MaidCheckRateTask {
         if (canReceiveCleanPlate(maid)) {
             washerReady = findWasher(level, maid, machine, true);
         } else if (findWasher(level, maid, machine, true) != null) {
+            // F-9373 诊断腿副作用分离：本臂 findWasher(true) 只为判空发 WARN，认领副作用与
+            // 返回解绑——进分支即释放（此处名下认领仅诊断腿一处，臂①返 null 零认领，releaseAll
+            // 等价精准单键释放免新增桥 API），恢复「选定即认领与返回绑定」字面
+            MrbTaskClaimBridge.releaseAll(maid.getUUID());
             // F-9254 文案精度（R21 宣称面=钉面——观测文案与臂③阈值≥N/臂①缺额架前置对齐）
             warnThrottled(level, maid, "washer-no-capacity", "洗碗机已备净盘但背包无余量（真堵/待腾包态——有脏盘达洗碗下限则下探臂③投脏盘腾包，持净盘且有缺额餐盘架则臂①归架腾位后自愈；积压上限=背包容量有界）");
         }
@@ -248,8 +256,11 @@ public class WaiterWashTask extends MaidCheckRateTask {
      * F-9251 收口注：R1-fix 曾并「∨缺额架」析取支，其边际生效面只在包满且无净盘态且与
      * 臂②动作面（取净盘入包）无交集（判据失效残臂）——本批删除，堵态 WARN 恢复可达
      * （R1 判断书 T3-3a 响面设计原意恢复）。
+     * 消费方申报（public static 跨类共享先例=countCleanPlate/findDeficitPlateShelf，T5/F-9347
+     * 口径）：本类臂②可执行判据/取零诊断+WaiterServeTask 取盘臂入口容量谓词（F-9376——
+     * 容量是女仆状态非候选状态，签名不变零回归）。
      */
-    private static boolean canReceiveCleanPlate(EntityMaid maid) {
+    public static boolean canReceiveCleanPlate(EntityMaid maid) {
         IItemHandler inv = maid.getAvailableInv(false);
         ItemStack probe = new ItemStack(
                 BuiltInRegistries.ITEM.get(WaiterRestockTask.CLEAN_PLATE_ID), 1);
@@ -348,8 +359,8 @@ public class WaiterWashTask extends MaidCheckRateTask {
                 }
                 return;
             }
-            // 驻留相轮询（F-9266——state==5 当场取，动作与结果绑同一段驻留；10t 粒度
-            // 远小于机洗全程 134t 上限）
+            // 驻留相轮询（F-9266——state==5 当场取，动作与结果绑同一段驻留；每 tick 无门粒度
+            // 远小于机洗全程 134t 上限——F-9375 改述：无 10t 门，与类注宣称同源）
             if (level.getBlockEntity(target) instanceof DishwasherBlockEntity dw
                     && dw.canTakeCleanPlates()) {
                 takeAndReport(level, maid, target);
@@ -500,7 +511,8 @@ public class WaiterWashTask extends MaidCheckRateTask {
      * ——绑店机缺位=返 null gate 前置常态零 WARN；执照工作区未画=返 null 同形态）。
      * M2 认领互斥（V5.0 认领互斥批）：他人有效认领机即跳过（谓词先行契约）、选定即认领
      * 与返回绑定（幂等续认领——resolveTarget 多次调用自然续期）；域=DOMAIN_WASH、
-     * 键=机位 posLong；释放=check catch+stop 尾 releaseAll（桥类注释放契约）。
+     * 键=维度|域|机位 posLong 三元组（F-9374）；释放=check false 出口+check catch+stop 尾
+     * releaseAll（桥类注释放契约）。
      */
     @Nullable
     private BlockPos findWasher(ServerLevel level, EntityMaid maid,
@@ -526,7 +538,8 @@ public class WaiterWashTask extends MaidCheckRateTask {
                 continue;
             }
             // M2 认领互斥：他人有效认领机即跳过（谓词先行——best 竞争仅收无主/自己认领机）
-            if (MrbTaskClaimBridge.claimedByOtherMaid(MrbTaskClaimBridge.DOMAIN_WASH,
+            if (MrbTaskClaimBridge.claimedByOtherMaid(level.dimension().location().toString(),
+                    MrbTaskClaimBridge.DOMAIN_WASH,
                     String.valueOf(pos.asLong()), maid.getUUID(), level.getGameTime())) {
                 continue;
             }
@@ -538,7 +551,8 @@ public class WaiterWashTask extends MaidCheckRateTask {
         }
         if (best != null) {
             // M2 选定即认领（与返回绑定；幂等续认领——TTL 1600t 覆盖驻留等待 1200t+移动 200t 全链）
-            MrbTaskClaimBridge.claim(MrbTaskClaimBridge.DOMAIN_WASH,
+            MrbTaskClaimBridge.claim(level.dimension().location().toString(),
+                    MrbTaskClaimBridge.DOMAIN_WASH,
                     String.valueOf(best.asLong()), maid.getUUID(), level.getGameTime());
         }
         return best;

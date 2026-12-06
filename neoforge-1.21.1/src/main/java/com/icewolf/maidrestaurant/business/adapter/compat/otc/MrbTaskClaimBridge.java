@@ -28,17 +28,24 @@ import org.slf4j.LoggerFactory;
  * （「活着但到不了」无限续租封顶）。滞留锁上限=TTL 1600t（80s，母本 200t 同判
  * 放大——stop 全出口 releaseAll+check catch 释放已覆盖主动面，TTL 只兜 crash 级漏网）。</p>
  *
- * <p>域裁定（键=「域|目标id」二元组——计划书 §5b 域前缀隔离拍板面）：域=互斥域
+ * <p>域裁定（键=「维度|域|目标id」三元组——计划书 §5b 域前缀隔离拍板面+F-9374 维度
+ * 分量：posLong=维度内局部坐标、orderId=OtcRuntimeIdState per-dimension 按维发号，
+ * 无维度分量=跨维同键系统性碰撞；维度在先与 RuntimeState.shopKey 同族格式）：域=互斥域
  * 语义按目标类型定，非任务 UID——DOMAIN_RESTOCK_PLATE（缺额盘架）跨 Wash/Restock
  * 统一：findDeficitPlateShelf 两任务共享消费单源（T7/F-9248 收口）+putCleanPlateToShelf
  * 两遍法 setBlock 属性写并发覆盖=盘计数丢失竞态（先 setBlock 后 extract 补偿序），
- * 域分裂=互斥失效；其余域目标类型互异天然隔离。同拍竞态安全=MC 服务端主线程单线程
- * （行为 check 串行，谓词→claim 同点绑定无交错窗）。</p>
+ * 域分裂=互斥失效；同型跨域共存面=只读料源（皮革源/净盘源可同落一个普通容器——宿主
+ * CommonStorage priority 5 覆盖任意带 ItemHandler.BLOCK 能力的 BE，两腿均只 extract
+ * 无共享属性写，跨域并存=合法并发非互斥失效）。
+ * shortcut: 两料源域分裂暂缓，升级=任一料源腿引入非单拍写入补偿时合并为 DOMAIN_RESTOCK_SOURCE。
+ * 同拍竞态安全=MC 服务端主线程单线程（行为 check 串行，谓词→claim 同点绑定无交错窗）。</p>
  *
- * <p>释放契约（审查重点②释放完整性）：stop 尾+check guard catch 双释放点
- * {@link #releaseAll}（按认领者全清——侍者行为 TARGET_POS 锁互斥=同女仆同时至多
- * 一个差事行为在跑，stop 时自己名下认领均属本行为链残留，全清无误删面）；母本
- * releaseClaim 按实体单点形态在注册表载体下泛化为 releaseAll=stop 全出口释放承载，
+ * <p>释放契约（审查重点②释放完整性）：check false 出口+stop 尾+check guard catch
+ * 全出口释放点 {@link #releaseAll}（Plate/Serve check false 出口可证零认领=claim⟺非空
+ * 返回绑定不变式不释放，Restock/Wash 补出口释放=F-9372/F-9373；按认领者全清——侍者
+ * 行为 TARGET_POS 锁互斥=同女仆同时至多一个差事行为在跑，stop 时自己名下认领均属
+ * 本行为链残留，全清无误删面）；母本
+ * releaseClaim 按实体单点形态在注册表载体下泛化为 releaseAll=全出口释放承载，
  * TTL+总龄兜底保留（计划书 §5b「超时失效兜底必须随迁移保留」）。</p>
  */
 public final class MrbTaskClaimBridge {
@@ -76,9 +83,13 @@ public final class MrbTaskClaimBridge {
     private MrbTaskClaimBridge() {
     }
 
-    /** 认领目标键单点（域前缀隔离——RuntimeState 表键族 '|' 拼接同风格）。 */
-    public static String claimKey(String domain, String targetId) {
-        return domain + "|" + targetId;
+    /**
+     * 认领目标键单点（维度|域|目标id 三元组——维度在先与 RuntimeState.shopKey 同族格式；
+     * F-9374：posLong 维度内局部+orderId 按维发号，维度分量单源于此一点=键面全配对面
+     * （claim/谓词/懒删）自动继承，改键面必 grep 全部配对面〔R18〕）。
+     */
+    public static String claimKey(String dim, String domain, String targetId) {
+        return dim + "|" + domain + "|" + targetId;
     }
 
     /**
@@ -88,9 +99,9 @@ public final class MrbTaskClaimBridge {
      * （过期接手+懒删自愈——过期条目即删防膨胀，母本坏 tag 自愈同位；内存表 record
      * 强型无坏形态面，母本 warnBadClaimTag 观测位不迁移）。
      */
-    public static boolean claimedByOtherMaid(String domain, String targetId,
+    public static boolean claimedByOtherMaid(String dim, String domain, String targetId,
             UUID maidUuid, long now) {
-        String key = claimKey(domain, targetId);
+        String key = claimKey(dim, domain, targetId);
         RuntimeState.TaskClaim entry = RuntimeState.get().getTaskClaim(key);
         if (entry == null) {
             return false;
@@ -111,8 +122,8 @@ public final class MrbTaskClaimBridge {
      * ——正常三路=续认领/过期接手/超龄接管，唯本条=谓词漏过滤真漂移；母本
      * GreetBridge.java :179-185 同位同构，主线程串行下防御性探测器常态静默）。
      */
-    public static void claim(String domain, String targetId, UUID maidUuid, long now) {
-        String key = claimKey(domain, targetId);
+    public static void claim(String dim, String domain, String targetId, UUID maidUuid, long now) {
+        String key = claimKey(dim, domain, targetId);
         RuntimeState.TaskClaim existing = RuntimeState.get().getTaskClaim(key);
         boolean takeoverLive = existing != null && !isExpired(existing, now)
                 && !existing.claimer().equals(maidUuid);
@@ -124,7 +135,9 @@ public final class MrbTaskClaimBridge {
         RuntimeState.get().putTaskClaim(key,
                 new RuntimeState.TaskClaim(maidUuid, now + CLAIM_TTL_TICKS, firstClaimAt));
         if (takeoverLive) {
-            String throttleKey = "mrb|bridge|MrbTaskClaimBridge|claim-takeover|" + domain;
+            // 节流键族别申报（RuntimeState.shouldLog javadoc 判据⑥——无店坐标键须注明族别）：
+            // 桥面族别=维度+域粒度（takeover=谓词漏过滤防御探测，域粒度定位足够，无店坐标面）
+            String throttleKey = dim + "|mrb|bridge|MrbTaskClaimBridge|claim-takeover|" + domain;
             if (RuntimeState.get().shouldLog(throttleKey, now, 1200L)) {
                 LOGGER.warn("[mrb] 任务认领冲突：他人有效认领被覆盖（谓词过滤失效漂移信号——正常三路=续认领/过期接手/超龄接管，唯本条=谓词漏过滤真漂移）domain={} target={} maid={}",
                         domain, targetId, maidUuid);
