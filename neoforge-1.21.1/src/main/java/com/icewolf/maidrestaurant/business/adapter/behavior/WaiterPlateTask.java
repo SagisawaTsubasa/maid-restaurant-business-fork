@@ -6,6 +6,7 @@ import cn.breezeth.ordertocook.block.entity.TakeoutBoxBlockEntity;
 import com.github.tartaricacid.touhoulittlemaid.entity.passive.EntityMaid;
 import com.google.common.collect.ImmutableMap;
 import com.icewolf.maidrestaurant.business.adapter.block.ScheduleBoardBlockEntity;
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.MrbTaskClaimBridge;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
 import com.icewolf.maidrestaurant.business.adapter.config.GlobalConfig;
 import com.icewolf.maidrestaurant.business.domain.RuntimeState;
@@ -104,6 +105,8 @@ public class WaiterPlateTask extends MaidCheckRateTask {
             return true;
         } catch (Throwable t) {
             resetProbeState();
+            // M1 认领释放（check 内发现面认领后异常退出防滞留锁——TTL/总龄兜底前的主动面）
+            MrbTaskClaimBridge.releaseAll(maid.getUUID());
             logGuard(level, "check", t);
             return false; // 降级=本拍无差事，不启动行为（guard ERROR 节流留痕——错误必须响）
         }
@@ -179,6 +182,9 @@ public class WaiterPlateTask extends MaidCheckRateTask {
             logGuard(level, "stop", t);
         }
         this.probeTarget = null; // T5/F-9342 瞬态复位（stop 尾，照 Pack:235-252）
+        // M1 认领全清（stop 全出口释放单点——到点臂 plateNow 在前已完成动作；releaseAll
+        // 按认领者删，TARGET_POS 锁互斥保证同女仆 stop 时名下认领均属本行为链，无误删面）
+        MrbTaskClaimBridge.releaseAll(maid.getUUID());
         maid.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         maid.getBrain().eraseMemory(ModEntities.WALK_TARGET.get());
         maid.getBrain().eraseMemory(ModEntities.TARGET_POS.get()); // T3/F-9340 持锁释放（start 写 TARGET_POS→stop 释）
@@ -217,6 +223,9 @@ public class WaiterPlateTask extends MaidCheckRateTask {
      * 判齐台发现：执照工作区扫 TakeoutBox 且 simulate=true 成功（餐齐官方语义；工作区批
      * C-3 换源={@link OtcFaces#waiterWorkZone} 单源迭代——绑店机门保留店身份；zone 迭代
      * immutable 命中即用；执照工作区未画=返 null（C-3 B 类无回退））。
+     * M1 认领互斥（V5.0 认领互斥批——GreetBridge 发现即认领形态迁移）：他人有效认领台
+     * 即跳过选下一台（谓词先行契约）、认领成功才返回=选定与认领绑定；域=DOMAIN_PLATE、
+     * 键=台位 posLong；释放=check catch+stop 尾 releaseAll（桥类注释放契约）。
      */
     @Nullable
     private BlockPos findPlateCounter(ServerLevel level, EntityMaid maid,
@@ -241,6 +250,15 @@ public class WaiterPlateTask extends MaidCheckRateTask {
                         pos.toShortString(), result.status());
             }
             if (result.success()) {
+                // M1 认领互斥：他人有效认领即跳过选下一台；认领成功才返回（同拍 now 单取——
+                // 谓词判定与 claim 必须同一 gameTime 语义，防毫厘窗误判）
+                long now = level.getGameTime();
+                if (MrbTaskClaimBridge.claimedByOtherMaid(MrbTaskClaimBridge.DOMAIN_PLATE,
+                        String.valueOf(pos.asLong()), maid.getUUID(), now)) {
+                    continue;
+                }
+                MrbTaskClaimBridge.claim(MrbTaskClaimBridge.DOMAIN_PLATE,
+                        String.valueOf(pos.asLong()), maid.getUUID(), now);
                 return pos;
             }
         }
