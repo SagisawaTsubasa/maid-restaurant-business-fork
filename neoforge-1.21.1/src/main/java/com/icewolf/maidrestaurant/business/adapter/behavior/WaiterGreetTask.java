@@ -304,8 +304,9 @@ public class WaiterGreetTask extends MaidCheckRateTask {
     /**
      * 臂②持纸落台前置闸（T1/F-9242）：持 OTC 订单纸（判据收编 OrderTranslator 单源）∧
      * 非过期纸（持过期纸让路 DisposeOrder——ChefTakeOrderTask.check 镜像，F-9229 对称
-     * 保持）∧prepZone 内有空位操作台（findCounter 依赖厨师执照工作区=落台段自带执照面；
-     * 纯侍者持纸滞包 counter-missing WARN=F-9221 挂账同语义族，wiki :559 落台段规格既有）。
+     * 保持）∧侍者执照工作区（waiterWorkZone=WORK 段，findCounter 实读）内有空位操作台
+     * （无侍者执照=区 null 不借厨师区〔厨师三段回归批 2026-12-06 拍板〕；纯侍者持纸滞包
+     * counter-missing WARN=F-9221 挂账同语义族，wiki :559 落台段规格既有）。
      * T5/F-9342 本闸升级为目标解析面：命中即记 probeCounter/probeClip 瞬态（machine 形参
      * 同源传递——start 只消费）。
      */

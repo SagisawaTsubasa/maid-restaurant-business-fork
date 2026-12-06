@@ -59,8 +59,8 @@ import net.minecraft.nbt.CompoundTag;
  * ——LedgerEventRouter 补货卡接线+画区接线+厨师完工让位接线三自检线（RestockOrderProcessor
  * +ZoneSelectionHandler+MaidExecuteCookStepTask 三 forName 强载——补货卡腿钉055-APPLY-EVIDENCE
  * 码面锚，Wp4；画区/让位两腿=T5/055d 先例锚零随动、宣称面=类加载在位，apply 面由 runServer
- * Mixing 日志行承担）+runServer 16/16 日志面双锚〔055d 起口径 17/17（16/16 史值），
- * 厨师三段回归批 2026-12-06 退役 ChefLicenseBaubleSnapshotMixin 回归 16/16——
+ * Mixing 日志行承担）+runServer 16/16 日志面双锚（现口径；沿革：055d 前 16/16→
+ * 055d 批 A 17/17→厨师三段回归批 2026-12-06 退役快照件回归 16/16）〔
  * v5-inject-055c R1-fix T5 5a 补画区接线强载线——force 腿（ZoneSelectionSlotForceMixin）
  * apply 自此有 runServer 日志面，「16/16」宣称变真；v5-inject-055 R1-fix「runServer 只证」
  * 旧句与 force=False 证据缺口一并闭合〕；client 节四件专用服不 apply

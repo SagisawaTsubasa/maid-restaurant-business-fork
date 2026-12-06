@@ -68,8 +68,9 @@ public final class OtcFaces {
     /**
      * 执照工作区发现域扫描预算（R1-fix T2 2b/[6]——发现域自工作区批 C-3 换源为用户绘制区
      * 无上界〔宿主选区对角上限 320 格→CuboidZone 体积上界 ~6.3×10⁶，基线机位圈 ~4×10⁴〕，
-     * 热路径逐块扫描护栏：超预算=节流 WARN zone-oversize+降级盒区（侍者臂=绑店机位盒/
-     * 厨师 fallback 臂=随行盒/未配对瞬态=暂返原区——R3-fix/[1] 文案随结局分句）。派生式=基线
+     * 热路径逐块扫描护栏：超预算=节流 WARN zone-oversize+降级盒区（侍者臂=有配对机绑店
+     * 机位盒/未配对瞬态=暂返原区不降级；厨师线=随行盒〔chefWorkZone 降级臂现役〕
+     * ——R3-fix/[1] 文案随结局分句）。派生式=基线
      * 机位圈盒同式 (2R+1)²(2V+1)=40817，与五侍者任务 zone 环扫同族预算，禁字面复制 R18）。
      * shortcut: 超预算工作区的区外远端发现域降级为机位圈盒内（tick 保护——「画一次全店
      * 生效」在病态大区收缩为盒内生效，响面 WARN 知情取舍），<何时升级>=分帧扫描/空间
@@ -350,12 +351,15 @@ public final class OtcFaces {
      * 回退」——原厨师执照 getPrepZone fallback 读源臂与超预算厨师随行盒死臂同批退役；
      * 「无区不干活」gate return null 形态保持=B 类拍板不动）。消费面=DisposeOrderTask
      * 处置单区+C-3 五侍者任务发现域+C-4 夹卡备货区（经 findBoundWaiter 两步解析——
-     * R1-fix T1 1c）；连带行为变化（拍板语义内后果非缺陷）=纯厨师执照女仆不再处置过期
-     * 订单纸，需要该职能即配侍者执照。
+     * R1-fix T1 1c）；连带行为变化（拍板语义内后果非缺陷）=纯厨师执照女仆仅 zone 扫描面
+     * 失效（操作台/挂单夹过期纸发现与送桶扫描面，waiterWorkZone=null 所致）；自包过期纸
+     * DROP 落地清包腿与打单机槽 MACHINE 取纸腿仍活（DisposeOrderTask.deriveLeg 三腿结构），
+     * 需要 zone 扫描职能即配侍者执照。
      *
      * <p>R1-fix T2 中央观测+护栏单点（v5-inject-055c/[3]+[6]——12 消费点共享 null 契约
-     * 的中央观测位：①无区=节流 WARN no-work-zone（分侍者执照在而 WORK 段未画/无侍者执照
-     * 两分句——gate return null 形态不动=拍板语义，观测在源头消费点自然继承）；②超
+     * 的中央观测位：①无区=节流观测按成因分键分警级（侍者执照在而 WORK 段未画=WARN
+     * no-work-zone／无侍者执照=INFO no-waiter-license——厨师三段回归批 R1-fix 单源单响
+     * 改制；gate return null 形态不动=拍板语义，观测在源头消费点自然继承）；②超
      * {@link #WAITER_ZONE_SCAN_BUDGET}=节流 WARN zone-oversize+降级盒区——结局先定
      * 文案后响，降级措辞与实际行为一致（R21/R26 两结局：有配对机=绑店机位
      * {@link CuboidZone} 盒；未配对瞬态=返原区不降级；原厨师 fallback 随行盒臂随
@@ -380,8 +384,10 @@ public final class OtcFaces {
         } else {
             // 无侍者执照=没有区，不借厨师执照区（厨师三段回归批 2026-12-06 拍板：厨师就
             // 是厨师侍者就是侍者，没区没执照=没有，无回退——原 getPrepZone fallback 读源臂退役）
+            // 设计内常态 gate→INFO（R1-fix T2：独立键 no-waiter-license 与「执照在而未画」
+            // WARN 分键，警级降档在 warnWorkZoneThrottled 单点内收口）
             zone = null;
-            warnWorkZoneThrottled(maid, "no-work-zone",
+            warnWorkZoneThrottled(maid, "no-waiter-license",
                     "无侍者执照——不借厨师执照区，没有区=不干活（拍板 2026-12-06）：maid={}",
                     maid.getUUID());
         }
@@ -418,7 +424,10 @@ public final class OtcFaces {
      * 读源=ChefScheduler.getWorkZone 原生三段之工作区段（厨师三段回归批 2026-12-06
      * 换源——原 getPrepZone 系口径偏移事故读源，OTC 方块〔操作台+挂单夹+打单机〕由
      * 工作区识别=用户拍板 2026-12-06；无厨师执照→null，厨师任务停摆形态一字未动——
-     * B 类拍板「无区不干活」gate 面保持，R1 裁点二同口径）；
+     * B 类拍板「无区不干活」gate 面保持，R1 裁点二同口径）；null 观测按成因二分句
+     * （无执照=INFO no-chef-license／执照在而未画=WARN no-work-zone——R1-fix T2，
+     * 与侍者线同规则 R26 镜像；节流键族/1200t 形态不变，警级在 warnWorkZoneThrottled
+     * 按键定）；
      * 禁借 waiterWorkZone（侍者执照 WORK 段优先〔0.5.5-W1 换段，原 PREP〕=仅佩侍者执照女仆会激活厨师行为，
      * 角色边界打穿，判书 T-A 否决记录）。降级盒=随女仆当前位置 49×17×49（厨师读链
      * 无配对机锚——waiterPairedMachine 依赖侍者执照绑店 key，厨师女仆恒 null；
@@ -426,10 +435,18 @@ public final class OtcFaces {
      */
     @Nullable
     public static AbstractZone chefWorkZone(EntityMaid maid) {
+        if (ChefScheduler.getChefLicense(maid).isEmpty()) {
+            // 无执照=设计内常态 gate→INFO（R1-fix T2 二分句——getWorkZone 内部本就先验执照
+            // 〔0.5.5 反编译 :41-43〕，判据前置只为分键分警级；gate return null 形态一字不动=B 类拍板）
+            warnWorkZoneThrottled(maid, "no-chef-license",
+                    "无厨师执照——厨师工作没有执照工作区（厨师执照即钥匙，佩戴后按其工作区行干活）：maid={}",
+                    maid.getUUID());
+            return null;
+        }
         AbstractZone zone = ChefScheduler.getWorkZone(maid);
         if (zone == null) {
             warnWorkZoneThrottled(maid, "no-work-zone",
-                    "厨师执照工作区未画——无区不干活（B 类拍板 gate 前置常态观测，手持执照开屏画区：工作区行圈操作台+挂单夹+打单机+烹饪设备）：maid={}",
+                    "厨师执照在而执照工作区（WORK 段）未画——无区不干活（手持执照开屏画区：工作区行圈操作台+挂单夹+打单机+烹饪设备）：maid={}",
                     maid.getUUID());
             return null;
         }
@@ -454,7 +471,9 @@ public final class OtcFaces {
      * 工作区单源观测节流腿（R1-fix T2 2a/2b——键族=维度|behavior|waiter-work-zone|
      * &lt;maid UUID&gt;|cause，1200t 节流；时钟=maid.level() ServerLevel 判形
      * 〔TaskWaiterMixin:100 仓内既有用例——无 level 参数即可取时钟，waiterWorkZone
-     * 签名零改动 12 消费点零适配〕）。
+     * 签名零改动 12 消费点零适配〕；警级按 cause 键定：no-waiter-license/no-chef-license=
+     * 设计内常态 INFO，其余真配置缺口 WARN——单键选择形态=ChefTakeOrderTask
+     * warnThrottled station-absent 先例同款）。
      */
     private static void warnWorkZoneThrottled(EntityMaid maid, String cause, String format,
             Object... args) {
@@ -462,7 +481,13 @@ public final class OtcFaces {
                 + maid.getUUID() + "|" + cause;
         if (RuntimeState.get().shouldLog(key,
                 maid.level() instanceof ServerLevel sl ? sl.getGameTime() : 0L, 1200L)) {
-            LOGGER.warn("[mrb] " + format, args);
+            // 按键定警级（R1-fix T2：无执照两键=降档不消音——gate/观测行都在只降假警级，
+            // 「执照在而未画」真配置缺口保持 WARN）
+            if ("no-waiter-license".equals(cause) || "no-chef-license".equals(cause)) {
+                LOGGER.info("[mrb] " + format, args);
+            } else {
+                LOGGER.warn("[mrb] " + format, args);
+            }
         }
     }
 

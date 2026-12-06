@@ -12,6 +12,7 @@ import com.icewolf.maidrestaurant.business.adapter.compat.otc.OtcFaces;
 import com.icewolf.maidrestaurant.business.adapter.compat.otc.OrderTranslator;
 import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
 import com.mastermarisa.maid_restaurant.init.ModEntities;
+import com.mastermarisa.maid_restaurant.maid.WaiterScheduler;
 import com.mastermarisa.maid_restaurant.maid.behavior.base.MaidCheckRateTask;
 import com.mastermarisa.maid_restaurant.utils.MemoryUtil;
 import com.mastermarisa.maid_restaurant.utils.PosUtil;
@@ -530,10 +531,18 @@ public class DisposeOrderTask extends MaidCheckRateTask {
                     "森罗未安装，过期纸处置链禁用（过期纸落地清出——可捡回/自消+托管退款承接，新鲜纸与桶路径不受影响）；安装森罗或手动清理：" + src);
             return;
         }
+        // no-zone 臂二分句（R1-fix T2——判据=WaiterScheduler.getWaiterLicense 前置既有 API；
+        // cause 键保持 no-zone=站点级死法键，成因进 detail=F-8302 动点进 detail 口径）：
+        // 纯厨师族常态臂删「手持执照开屏画区」指引（画厨师执照区不改变 waiterWorkZone=指引无效）
+        // 与已退役的厨师执照快照读源过时字样（本批清除）
+        if (WaiterScheduler.getWaiterLicense(maid).isEmpty()) {
+            warnThrottled(level, maid, "no-zone",
+                    "无侍者执照——过期纸 zone 扫描腿不激活（厨师族常态，拍板 2026-12-06：无执照无区不借厨师区）；过期纸落地清出（可捡回/自消+托管退款承接，新鲜纸与桶路径不受影响）：" + src);
+            return;
+        }
         if (OtcFaces.waiterWorkZone(maid) == null) {
             warnThrottled(level, maid, "no-zone",
-                    "该女仆执照工作区未画（侍者执照 WORK 段〔0.5.5-W1 换段，原 PREP〕/厨师执照佩戴快照均无——手持执照开屏画区，画一次全店生效）——送桶腿扫描面为空，放置垃圾桶不生效"
-                            + "（过期纸落地清出——可捡回/自消+托管退款承接，新鲜纸与桶路径不受影响）：" + src);
+                    "侍者执照在而执照工作区（WORK 段）未画——送桶扫描面为空，手持执照开屏画区（过期纸落地清出——可捡回/自消+托管退款承接，新鲜纸与桶路径不受影响）：" + src);
             return;
         }
         warnThrottled(level, maid, "no-can",

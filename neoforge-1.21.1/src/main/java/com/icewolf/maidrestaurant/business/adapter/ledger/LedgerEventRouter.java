@@ -503,7 +503,7 @@ public final class LedgerEventRouter {
      * （女仆做菜行为类），让让位 mixin 在有日志可查的时机 apply——idle 服懒加载不类加载→
      * mixin 不 apply，runServer 门看不到 Mixing 行；类加载失败计入自检 FAIL（错误必须响）。
      * apply 后「Mixing ChefCookStepYieldMixin into MaidExecuteCookStepTask」落日志，apply
-     * 面由 runServer distinct Mixing 17/17 日志行承担〔055d 批 A〕。
+     * 面由 runServer distinct Mixing 日志行承担〔055d 批 A〕。
      * <p>宿主类静态初始化仅私有常量 DEFAULT_INTERVAL（0.5.5 树 :27——编译期常量无静态块无
      * 注册面），强制加载对生产行为零变化。残余（真机清单）：stop 被真做菜收尾触达的行为面
      * 不在本证据线内。

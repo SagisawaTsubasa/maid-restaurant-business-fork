@@ -48,8 +48,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * @Shadow 复用零新常量。一次性语义：只设记忆不挂 timer/listener（无注销配对面）；
  * 后续差事（StoreDish/ApproachWorkBlock 等）自设目标自然覆盖=无叠写冲突。护栏=本仓
  * mixin catch(Throwable) 家族（E1/E2 同构）：fork 缺陷不断宿主 stop 链，节流 ERROR
- * 留痕非静默。mixins.json mixins 节 16→17（055d 同批；钉P8f2 计件精确集同批退役=
- * 用户裁砍钉口径，完整性由 runServer distinct Mixing 17/17 门承担）。
+ * 留痕非静默。mixins.json mixins 节 16→17（055d 同批沿革；钉P8f2 计件精确集同批退役=
+ * 用户裁砍钉口径，完整性由 runServer distinct Mixing 门承担〔件数现值以 runServer 日志/
+ * SelfCheckV5Wp5 类注口径为准〕；厨师三段回归批 2026-12-06 退役快照件回归 16）。
  */
 @Mixin(MaidExecuteCookStepTask.class)
 public abstract class ChefCookStepYieldMixin {
@@ -92,8 +93,10 @@ public abstract class ChefCookStepYieldMixin {
     /**
      * 让位点两层选取（见类注）：层一=工作区内距交互位水平 ≥3 随机可站立方（随机源=
      * maid.getRandom 上游 CheckRateHelper:26 同款）；层二=交互位旁 ≥2 格四向首个可站；
-     * null=全败站桩。区源=chefWorkZone 单源（null 时单源内含节流观测 WARN——本层不
-     * 重复响）。
+     * null=全败站桩。区源=chefWorkZone 单源读 WORK 区（换源前 PREP）＝用户裁
+     * 「往工作区站」2026-12-06——非 OTC 方块识别消费者，对象域归属已确认，防后续审查
+     * 重提（F-9402）。null 时单源内含节流观测（无执照=INFO no-chef-license／执照在而
+     * 未画=WARN no-work-zone——R1-fix T2 二分句）——本层不重复响。
      */
     @Unique
     private static BlockPos mrb$findYieldPos(ServerLevel level, EntityMaid maid, BlockPos workPos) {
