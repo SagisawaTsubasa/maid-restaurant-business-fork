@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -15,10 +16,11 @@ import org.slf4j.LoggerFactory;
  * 类级静态集合——{@link #clearRuntimeState()} 整体换新实例即全表清理，「定义了却没挂
  * 清理」由结构排除。清理点=LedgerEventRouter 的 ServerStarted/ServerStopped 各一次
  * （幂等：切换存档/开关服无残留）。挂接全枚举见 {@link #circles}、{@link #throttleAt}、
- * {@link #machinesByDim}、{@link #reconcileFailCircles}、{@link #pendingOrderActions}
- * 五条字段（当前全部在册表——V5 WP3 账本面消费；后批增表必须一比一挂接本枚举，
+ * {@link #machinesByDim}、{@link #reconcileFailCircles}、{@link #pendingOrderActions}、
+ * {@link #taskClaims}
+ * 六条字段（当前全部在册表——V5 WP3 账本面消费；后批增表必须一比一挂接本枚举，
  * 判据① F-7958；R1-fix B1 新增第五表，钉Q7 五表在册同查，R2-fix F 补齐
- * throttleAt/reconcileFailCircles 两表声明钉）。</p>
+ * throttleAt/reconcileFailCircles 两表声明钉；V5.0 认领互斥批 M0 新增在册表 11）。</p>
  *
  * <p>V4.1 表裁账（6b26e71 直迁瘦身）：表 4 orderRefByRequest/表 5 shopDispatchStates/
  * 表 6 maidTaskQueues/表 7 shopRemovalFacts（编排五件退役）/表 9 expressStationsByDim
@@ -215,6 +217,42 @@ public final class RuntimeState {
         ORDER_COMPLETED,
         /** 过期属性/客位清账（OTC EXPIRED 映射）。 */
         ORDER_EXPIRED
+    }
+
+    // —— 在册表 11：侍者任务认领表（V5.0 认领互斥批 M0）——
+
+    /**
+     * 在册表 11：侍者任务认领表——「域|目标id」键→认领条目；
+     * {@link com.icewolf.maidrestaurant.business.adapter.compat.otc.MrbTaskClaimBridge}
+     * 写读（四任务发现面谓词/认领消费、stop 全出口 releaseAll 消费）。载体=JVM 内存态
+     * （目标=BlockPos/orderId 无实体 tag 载体——桥类注裁定），重启丢态窗=认领清零重选
+     * 与 TTL 失效同族自愈语义；过期懒删（谓词读时删）+releaseAll 按认领者全删防膨胀；
+     * 清理配对（R14）=clearRuntimeState 换实例自动整清，零新增清理点。
+     */
+    private final Map<String, TaskClaim> taskClaims = new HashMap<>();
+
+    /** 取认领条目（无=null——谓词「无认领=false」语义载体）。 */
+    public TaskClaim getTaskClaim(String key) {
+        return taskClaims.get(key);
+    }
+
+    /** 写/刷新认领条目（幂等续认领=put 覆盖——expireAt/firstClaimAt 语义在桥单源）。 */
+    public void putTaskClaim(String key, TaskClaim entry) {
+        taskClaims.put(key, entry);
+    }
+
+    /** 删单条认领（过期懒删面）。 */
+    public void removeTaskClaim(String key) {
+        taskClaims.remove(key);
+    }
+
+    /** 按认领者全删（stop 全出口释放单点——releaseAll 消费；侍者行为 TARGET_POS 锁互斥=同女仆 stop 时名下认领均属本行为链残留，全清无误删面）。 */
+    public void removeTaskClaimsOf(UUID maidUuid) {
+        taskClaims.values().removeIf(entry -> entry.claimer().equals(maidUuid));
+    }
+
+    /** 认领条目（M0——claimer/expireAt/firstClaimAt 三态与 GreetBridge.ClaimInfo 同构；domain 纯 record 零外部类型依赖）。 */
+    public record TaskClaim(UUID claimer, long expireAt, long firstClaimAt) {
     }
 
     // —— 校对圈级失败计数（F-7998）——
