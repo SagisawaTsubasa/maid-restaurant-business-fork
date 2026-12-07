@@ -2,7 +2,7 @@
 
 > 车万女仆 × 女仆餐厅 × 下单了 三方联动附属。让女仆真正经营一家餐厅：迎客、接单、烹饪、装盘、端送、收盘、洗碗、补货一条龙，堂食和外卖都走真实的订单与结算。
 
-A Touhou Little Maid × Maid Restaurant × Order To Cook bridge addon: maids run a restaurant equipped with Order To Cook machines — greeting customers, taking orders, cooking, plating, serving, bussing, washing and restocking.
+A Touhou Little Maid × Maid Restaurant × Order To Cook bridge addon: maids run a restaurant — greeting customers, taking orders, cooking, plating, serving, bussing, washing and restocking.
 
 ## 致谢
 
