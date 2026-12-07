@@ -1,6 +1,6 @@
 # 女仆餐厅：营业中 · Maid Restaurant: Business
 
-> 车万女仆 × 女仆餐厅 × 下单了 三方联动附属。让女仆真正经营一家装备了「下单了」设备的餐厅：迎客、接单、烹饪、装盘、端送、收盘、洗碗、补货一条龙，堂食和外卖都走真实的订单与结算。
+> 车万女仆 × 女仆餐厅 × 下单了 三方联动附属。让女仆真正经营一家餐厅：迎客、接单、烹饪、装盘、端送、收盘、洗碗、补货一条龙，堂食和外卖都走真实的订单与结算。
 
 A Touhou Little Maid × Maid Restaurant × Order To Cook bridge addon: maids run a restaurant equipped with Order To Cook machines — greeting customers, taking orders, cooking, plating, serving, bussing, washing and restocking.
 
@@ -40,10 +40,8 @@ A Touhou Little Maid × Maid Restaurant × Order To Cook bridge addon: maids run
 
 **6. 放置排班表**：排班表（配方需要一本《烹饪指南》）右键即自动绑定最近的打单机。打开它可以设置营业时间（白天 / 黑天 / 全天 / 歇业）和各项功能开关：自动接单、烹饪、备菜、装盘、配送、收盘、洗碗。
 
-另外两件方块都能合成：
-
-- **挂单夹**：夹住一份订单，让厨房提前开工；空手右键可以取回。
-- **酒狐速递站**：女仆把打包好的外卖袋放进去后自动配送并结算，最多容纳五份，手持升级装置右键可以升级。
+- **挂单夹**：来店客人的订单会临时放在这里，放在这里的订单也会被烹制。
+- **酒狐速递站**：女仆把打包好的外卖袋放进去后自动配送并结算，最多容纳五份，但是现在GUI暂时删除了
 
 ## 怎么玩
 
