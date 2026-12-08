@@ -1,0 +1,88 @@
+# 版本区间唯一事实源=本文件（WP0f R1#5 教训：gradle.properties 死键已清退，禁再回填 *_range 双源）。
+# forge 下界 47.4.0=OTC 硬闸（ordertocook mods.toml 原文 [47.4.0,48)），与 build.gradle 基线
+# 字面量 1.20.1-47.4.10 联动（一致性断言钉随 WP1 判别钉落位）。
+# 前置区间唯一事实源=本文件依赖块（WP9b 2026-12-02：[0.5.2,)→[0.5.3,)=0.5.3 兼容适配
+# 完成——0.5.2 编译件混装 0.5.3 宿主必崩〔uitls NoClassDefFoundError/set 三参
+# NoSuchMethodError 实证面〕；0.5.2 用户用 0.5.2 版发布件（版本号方案 2026-12-01 用户裁）。
+# 055-1201 宿主升版（2026-12-08 对齐批第三腿）：[0.5.3,)→[0.5.5,)=基座升级拍板面
+# （用户 2026-12-07「forge 完全对齐的升级」；出处核验=Modrinth 官方件双哈希全等）——
+# 0.5.3 混装 0.5.5 基座必崩（卡形 zone-NBT/包迁移反向不兼容）。
+# V5.0 净基线 WP0（2026-11-27，v5.0-forge 孤儿分支）：前置 maid_restaurant 原声明 [0.5.2,)〔WP9b 收紧为 [0.5.3,)〕/
+# OTC [1.3.6,)/TLM [1.5.3,) mandatory=注入形态装配声明（wiki 0.5.2/0.5.3，Forge 世代
+# mandatory 键=正确世代）；森罗不声明（用户裁 2026-11-27：森罗=女仆餐厅的前置，由前置声明
+# 传导——wiki 0.5.3「森罗 optional」行被本裁定取代）。
+# mixin 配置声明面=jar MANIFEST MixinConfigs 属性（build.gradle jar/jarJar manifest 行，
+# WP2 起）——Forge 47 无 neoforge.mods.toml [[mixins]] 支持（fmlloader/fmlcore/javafmllanguage
+# /mapped 四 jar grep -a 零 mixin 解析面实证 2026-11-28；承接者=sponge mixin
+# MixinPlatformAgentDefault 读容器 MANIFEST，前置 0.5.2 同轨先例）。R10 对拍差异：Neo 线
+# [[mixins]] 块不回植本线；改动同步 SelfCheckV5Wp2 钉P3。
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="maid_restaurant_business"
+version="${mod_version}"
+displayName="[女仆餐厅：营业中] Maid Restaurant: Business (1.20.1 Forge)"
+authors="IceWolf"
+logoFile="maid_restaurant_business.png"
+description='''
+Maid Restaurant Business
+
+Touhou Little Maid x Maid Restaurant x Order to Cook integration addon.
+
+Automated restaurant management with maids:
+- Auto order: select orders based on ingredients and value
+- Auto cooking: chef maids cook food according to orders
+- Auto prep: take ready food from containers to countertop
+- Auto packaging: waiter maids pack or plate orders
+- Auto delivery: waiter maids deliver plates to customers
+- Auto dishwashing: waiter maids collect and wash dirty plates
+
+Unlock automation features by order machine level. Configurable.
+'''
+
+[[dependencies.maid_restaurant_business]]
+    modId="forge"
+    mandatory=true
+    versionRange="[47.4.0,48)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.maid_restaurant_business]]
+    modId="minecraft"
+    mandatory=true
+    versionRange="[1.20.1]"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.maid_restaurant_business]]
+    modId="touhou_little_maid"
+    mandatory=true
+    versionRange="[1.5.3,)"
+    ordering="AFTER"
+    side="BOTH"
+
+[[dependencies.maid_restaurant_business]]
+    modId="maid_restaurant"
+    mandatory=true
+    # 055-1201 宿主升版（2026-12-08）：[0.5.3,)→[0.5.5,)——宿主 mods.toml 声明 version="0.5.5"
+    # （0.5.5-1.20.1 官方件 unzip 实证；区间匹配宿主声明版本非 gradle 坐标名）。0.5.3 混装
+    # 0.5.5 基座必崩（zone NBT 卡形/包迁移面反向不兼容），区间下限同步收紧。
+    versionRange="[0.5.5,)"
+    ordering="AFTER"
+    side="BOTH"
+
+[[dependencies.maid_restaurant_business]]
+    modId="ordertocook"
+    mandatory=true
+    versionRange="[1.3.6,)"
+    ordering="AFTER"
+    side="BOTH"
+
+[[dependencies.maid_restaurant_business]]
+    modId="geckolib"
+    mandatory=true
+    versionRange="[4.8.0,)"
+    ordering="AFTER"
+    side="BOTH"

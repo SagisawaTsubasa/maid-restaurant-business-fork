@@ -1,0 +1,70 @@
+{
+  "mappings": {
+    "com/icewolf/maidrestaurant/business/adapter/mixin/BellMenuItemMixin": {
+      "useOn(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;": "Lcom/mastermarisa/maid_restaurant/item/BellMenuItem;m_6225_(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;"
+    },
+    "com/icewolf/maidrestaurant/business/adapter/mixin/OrderMachineScreenMixin": {
+      "init()V": "Lcn/breezeth/ordertocook/screen/OrderMachineScreen;m_7856_()V",
+      "containerTick()V": "Lcn/breezeth/ordertocook/screen/OrderMachineScreen;m_181908_()V"
+    },
+    "com/icewolf/maidrestaurant/business/adapter/mixin/ScreenWidgetInvoker": {
+      "addRenderableWidget": "Lnet/minecraft/client/gui/screens/Screen;m_142416_(Lnet/minecraft/client/gui/components/events/GuiEventListener;)Lnet/minecraft/client/gui/components/events/GuiEventListener;"
+    },
+    "com/icewolf/maidrestaurant/business/adapter/mixin/BlockEntitySetChangedMixin": {
+      "setChanged()V": "Lnet/minecraft/world/level/block/entity/BlockEntity;m_6596_()V"
+    },
+    "com/icewolf/maidrestaurant/business/adapter/mixin/SlotItemHandlerGuardMixin": {
+      "mayPlace(Lnet/minecraft/world/item/ItemStack;)Z": "Lnet/minecraftforge/items/SlotItemHandler;m_5857_(Lnet/minecraft/world/item/ItemStack;)Z",
+      "mayPickup(Lnet/minecraft/world/entity/player/Player;)Z": "Lnet/minecraftforge/items/SlotItemHandler;m_8010_(Lnet/minecraft/world/entity/player/Player;)Z"
+    },
+    "com/icewolf/maidrestaurant/business/adapter/mixin/BoardScreenMixin": {
+      "Lnet/minecraft/client/gui/GuiGraphics;renderItem(Lnet/minecraft/world/item/ItemStack;II)V": "Lnet/minecraft/client/gui/GuiGraphics;m_280480_(Lnet/minecraft/world/item/ItemStack;II)V"
+    },
+    "com/icewolf/maidrestaurant/business/adapter/mixin/OrderMachineMenuFoodsMixin": {
+      "Lnet/minecraft/world/item/ItemStack;getItem()Lnet/minecraft/world/item/Item;": "Lnet/minecraft/world/item/ItemStack;m_41720_()Lnet/minecraft/world/item/Item;"
+    },
+    "com/icewolf/maidrestaurant/business/adapter/mixin/WaiterLicenseItemZoneMixin": {
+      "use": "Lcom/mastermarisa/maid_restaurant/item/WaiterLicenseItem;m_7203_(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder;"
+    },
+    "com/icewolf/maidrestaurant/business/adapter/mixin/WaiterLicenseScreenZoneMixin": {
+      "init()V": "Lcom/mastermarisa/maid_restaurant/client/gui/screen/WaiterLicenseScreen;m_7856_()V",
+      "render(Lnet/minecraft/client/gui/GuiGraphics;IIF)V": "Lcom/mastermarisa/maid_restaurant/client/gui/screen/WaiterLicenseScreen;m_88315_(Lnet/minecraft/client/gui/GuiGraphics;IIF)V",
+      "mouseClicked(DDI)Z": "Lcom/mastermarisa/maid_restaurant/client/gui/screen/WaiterLicenseScreen;m_6375_(DDI)Z"
+    }
+  },
+  "data": {
+    "searge": {
+      "com/icewolf/maidrestaurant/business/adapter/mixin/BellMenuItemMixin": {
+        "useOn(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;": "Lcom/mastermarisa/maid_restaurant/item/BellMenuItem;m_6225_(Lnet/minecraft/world/item/context/UseOnContext;)Lnet/minecraft/world/InteractionResult;"
+      },
+      "com/icewolf/maidrestaurant/business/adapter/mixin/OrderMachineScreenMixin": {
+        "init()V": "Lcn/breezeth/ordertocook/screen/OrderMachineScreen;m_7856_()V",
+        "containerTick()V": "Lcn/breezeth/ordertocook/screen/OrderMachineScreen;m_181908_()V"
+      },
+      "com/icewolf/maidrestaurant/business/adapter/mixin/ScreenWidgetInvoker": {
+        "addRenderableWidget": "Lnet/minecraft/client/gui/screens/Screen;m_142416_(Lnet/minecraft/client/gui/components/events/GuiEventListener;)Lnet/minecraft/client/gui/components/events/GuiEventListener;"
+      },
+      "com/icewolf/maidrestaurant/business/adapter/mixin/BlockEntitySetChangedMixin": {
+        "setChanged()V": "Lnet/minecraft/world/level/block/entity/BlockEntity;m_6596_()V"
+      },
+      "com/icewolf/maidrestaurant/business/adapter/mixin/SlotItemHandlerGuardMixin": {
+        "mayPlace(Lnet/minecraft/world/item/ItemStack;)Z": "Lnet/minecraftforge/items/SlotItemHandler;m_5857_(Lnet/minecraft/world/item/ItemStack;)Z",
+        "mayPickup(Lnet/minecraft/world/entity/player/Player;)Z": "Lnet/minecraftforge/items/SlotItemHandler;m_8010_(Lnet/minecraft/world/entity/player/Player;)Z"
+      },
+    "com/icewolf/maidrestaurant/business/adapter/mixin/BoardScreenMixin": {
+      "Lnet/minecraft/client/gui/GuiGraphics;renderItem(Lnet/minecraft/world/item/ItemStack;II)V": "Lnet/minecraft/client/gui/GuiGraphics;m_280480_(Lnet/minecraft/world/item/ItemStack;II)V"
+    },
+    "com/icewolf/maidrestaurant/business/adapter/mixin/OrderMachineMenuFoodsMixin": {
+      "Lnet/minecraft/world/item/ItemStack;getItem()Lnet/minecraft/world/item/Item;": "Lnet/minecraft/world/item/ItemStack;m_41720_()Lnet/minecraft/world/item/Item;"
+    },
+    "com/icewolf/maidrestaurant/business/adapter/mixin/WaiterLicenseItemZoneMixin": {
+      "use": "Lcom/mastermarisa/maid_restaurant/item/WaiterLicenseItem;m_7203_(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/InteractionHand;)Lnet/minecraft/world/InteractionResultHolder;"
+    },
+    "com/icewolf/maidrestaurant/business/adapter/mixin/WaiterLicenseScreenZoneMixin": {
+      "init()V": "Lcom/mastermarisa/maid_restaurant/client/gui/screen/WaiterLicenseScreen;m_7856_()V",
+      "render(Lnet/minecraft/client/gui/GuiGraphics;IIF)V": "Lcom/mastermarisa/maid_restaurant/client/gui/screen/WaiterLicenseScreen;m_88315_(Lnet/minecraft/client/gui/GuiGraphics;IIF)V",
+      "mouseClicked(DDI)Z": "Lcom/mastermarisa/maid_restaurant/client/gui/screen/WaiterLicenseScreen;m_6375_(DDI)Z"
+    }
+  }
+}
+}

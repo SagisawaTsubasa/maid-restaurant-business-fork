@@ -1,0 +1,32 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.icewolf.maidrestaurant.business.adapter.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "maid_restaurant_business.refmap.json",
+  "mixins": [
+    "RestaurantCoreTickMixin",
+    "CoreDropGuardMixin",
+    "BoardBlockEntityMixin",
+    "BlockEntitySetChangedMixin",
+    "SlotItemHandlerGuardMixin",
+    "TakeoutBagItemMixin",
+    "BellMenuItemMixin",
+    "TaskChefMixin",
+    "TaskWaiterMixin",
+    "OrderMachineMenuFoodsMixin",
+    "RestockOrderProcessorMixin",
+    "ChefCookStepYieldMixin",
+    "WaiterLicenseItemZoneMixin",
+    "ZoneSelectionSlotForceMixin"
+  ],
+  "client": [
+    "OrderMachineScreenMixin",
+    "BoardScreenMixin",
+    "ScreenWidgetInvoker",
+    "WaiterLicenseScreenZoneMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

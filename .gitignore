@@ -54,6 +54,5 @@ neoforge-1.21.1/build/
 .batch-ops/
 neoforge-1.21.1.zip
 
-# V5.0 净基线(R24 版本分离):V4.1/AOCI 工作资产不入 V5 树
+# V5.0 净基线(R24 版本分离):AOCI 工作资产不入树
 .aoci/
-forge-1.20.1/

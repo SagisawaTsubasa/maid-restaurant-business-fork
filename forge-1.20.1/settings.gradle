@@ -1,0 +1,18 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        maven {
+            name = 'MinecraftForge'
+            url = 'https://maven.minecraftforge.net/'
+        }
+        maven { url = 'https://maven.parchmentmc.org' }
+    }
+}
+
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.10.0'
+}
+
+// R1-fix（2026-11-27 判断书 T6）：项目名=mod_id 单源一致（gradle.properties mod_id=
+// maid_restaurant_business）；manifest Implementation-Title 借道 project.name 消费。
+rootProject.name = 'maid_restaurant_business'

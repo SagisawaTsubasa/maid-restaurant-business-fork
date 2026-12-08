@@ -1,0 +1,128 @@
+package com.icewolf.maidrestaurant.business.adapter.mixin;
+
+import com.icewolf.maidrestaurant.business.adapter.compat.otc.RestockCardBridge;
+import com.mastermarisa.maid_restaurant.data.zone.AbstractZone;
+import com.mastermarisa.maid_restaurant.data.zone.ZoneSlot;
+import com.mastermarisa.maid_restaurant.data.zone.ZoneStorage;
+import com.mastermarisa.maid_restaurant.item.ChefLicenseItem;
+import com.mastermarisa.maid_restaurant.item.WaiterLicenseItem;
+import com.mastermarisa.maid_restaurant.item.ZoneSelectionHandler;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/**
+ * 画区写侧单点（T1 A-4 五配对面之二——工作区批 C-1 定稿形态写侧腿+小修批 丙 失效钩同面
+ * 直迁 Neo 51c766d 终态 @ 2026-12-08）：宿主=0.5.5-1.20.1 {@code ZoneSelectionHandler}
+ * （官方 jar javap 实证 start(ServerPlayer,ItemStack,ZoneSlot,boolean)/finish(Player,
+ * ItemStack,AbstractZone) 全在役）。{@code @ModifyArg} 改写 start 内 ZoneSelection.start
+ * 的 slot 实参（调用点唯一；index=1 显式=R2-fix T-D/[4] 漂移即响）：
+ * <ul>
+ * <li><b>厨师执照=原参直通（厨师三段回归批拍板撤臂）</b>：画区回归原生三段
+ *     （ZONE_SLOTS={WORK,STORAGE,PREP} 三行全集，点哪行存哪行）；mrb$forcedSlot 对厨师
+ *     执照返 null=强制臂与旧段清除臂双双自动停用。</li>
+ * <li><b>侍者执照→WORK</b>（W1 真 WORK 段批）：fork 注入 zoneSlots={WORK} 单段
+ *     （{@link WaiterLicenseItemZoneMixin} MRB$ZONE_SLOTS）——fork 侍者屏单行
+ *     （WaiterLicenseScreenZoneMixin MRB$SLOTS={WORK}）supportsZone 恒真，点行强制
+ *     WORK=与读侧 OtcFaces.waiterWorkZone 单源写读闭环；发布注记=老区 PREP 键下旧区
+ *     失效，重画一次（README/lang）。</li>
+ * <li><b>非执照类原参直通</b>：补货卡 AREA 段（0.5.5 RestockOrderItem ZONE_SLOTS=
+ *     Set.of(AREA)——显式执照类判定必须，IZoneHolder 泛判会误伤补货卡）等语义零触碰。</li>
+ * </ul>
+ * supportsZone 闸零触碰=用户可达输入域内恒真（屏按钮集⊆zoneSlots），执照不支持段的发包
+ * （作弊面）=闸原样拒。@ModifyArg=本仓首例（Neo C-1 定稿形态拍板）；宿主方法
+ * static→handler static（mixin 纪律）。落盘件=常驻件（mixins.json mixins 节 12→14（总
+ * 15→18）同批三件申报〔R1-fix 2026-12-08 计件订正：原「12→15」漏计 client 节一件——实际
+ * mixins 节+2/client 节+1，SelfCheckV5Wp4 钉MIX-DECL-MR 段级声明钉随批守面〕；runServer
+ * distinct Mixing 门=mixin 完整性承担）。R7：本包=mixin 配置声明包
+ * 整包禁区。
+ *
+ * <p>R1-fix T3 第二注入器（清 NBT 旧段残影）：宿主 finish 只写 select.target 一段不清理
+ * 其它段既有 NBT。现役作用域=侍者执照（强制段=WORK）：mrb$clearStaleSegments @Inject
+ * finish TAIL 清除非强制段=NBT 真态化。厨师执照随撤臂 forced==null 早退=旧段清除自动停清
+ * （原生三段各存各=每行 NBT 本就是真态）。语义保持：补货卡 AREA 画区零触碰；取消画区
+ * （cancel 路径不经 finish）旧区原样保留。强制段判据抽 mrb$forcedSlot @Unique 单源两
+ * 注入器共用（R18）。mixins.json 计件零变化（同宿主类第二注入器）。</p>
+ *
+ * <p>备菜区失效钩（2026-12-07 小修批 丙——「一行调用零新注入面」兑现，本注入器体内非新
+ * 注入器）：finish TAIL 内厨师执照判据 {@code instanceof ChefLicenseItem}→
+ * {@link RestockCardBridge#invalidateChefPrepZoneCache} 全局失效（WORK/STORAGE/PREP 任一
+ * 段画区都可能动 PREP，保守全清=方向性无害；非执照类/侍者执照画区零触碰）。forge 侧=
+ * T5 落公开失效口后的接线点（T5 腿申报面兑现：接线前失效面=1200t 窗+RuntimeState clear
+ * 承载）。mixins.json 计件零变化。</p>
+ */
+@Mixin(ZoneSelectionHandler.class)
+public class ZoneSelectionSlotForceMixin {
+
+    @Unique
+    private static final Logger MRB$LOGGER = LoggerFactory.getLogger("mrb/ZoneSlotForce");
+
+    /**
+     * 强制段判据单源（R1-fix T3——原 mrb$forceZoneSlot 内联 instanceof 判据抽形，两注入器
+     * 共用 R18）：侍者执照→WORK（W1 真 WORK 段，原 PREP 退役）/其它→null=原参直通
+     * （厨师执照三段回归批拍板撤臂——画区回归原生三段；补货卡 AREA 语义零触碰）。
+     */
+    @Unique
+    private static ZoneSlot mrb$forcedSlot(ItemStack stack) {
+        if (stack.getItem() instanceof WaiterLicenseItem) {
+            return ZoneSlot.WORK;
+        }
+        return null;
+    }
+
+    @ModifyArg(
+            method = "start(Lnet/minecraft/server/level/ServerPlayer;Lnet/minecraft/world/item/ItemStack;Lcom/mastermarisa/maid_restaurant/data/zone/ZoneSlot;Z)V",
+            at = @At(value = "INVOKE",
+                    target = "Lcom/mastermarisa/maid_restaurant/data/zone/ZoneSelection;start(Lnet/minecraft/world/item/ItemStack;Lcom/mastermarisa/maid_restaurant/data/zone/ZoneSlot;Z)V"),
+            index = 1)
+    private static ZoneSlot mrb$forceZoneSlot(ItemStack stack, ZoneSlot slot, boolean pointset) {
+        try {
+            ZoneSlot forced = mrb$forcedSlot(stack);
+            if (forced != null) {
+                return forced;
+            }
+        } catch (Throwable t) {
+            // 错误必须响：强制面异常回落原实参=前置原生语义（用户所点段）——节流留痕非静默
+            MRB$LOGGER.error("[mrb] 画区强制段判定异常，回落原实参：slot={}", slot, t);
+        }
+        return slot;
+    }
+
+    /**
+     * 画区落区 TAIL 清除旧段（R1-fix T3/[7]）+丙 失效钩：forced==null=补货卡 AREA 等非执照
+     * 类零触碰（原参直通语义保持）；只清非强制段=强制段宿主写入不动。错误必须响：确定性
+     * NBT 操作无预期异常路径，Throwable 护栏照本类 catch 纪律节流 ERROR（清除失败=旧段 NBT
+     * 残留可观测，不静默）。
+     */
+    @Inject(method = "finish(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/item/ItemStack;Lcom/mastermarisa/maid_restaurant/data/zone/AbstractZone;)V",
+            at = @At("TAIL"))
+    private static void mrb$clearStaleSegments(Player player, ItemStack stack, AbstractZone zone,
+            CallbackInfo ci) {
+        try {
+            // 丙 层①事件驱动失效（一行调用零新注入面）：厨师执照画区完成→备菜区并集缓存
+            // 全局失效，下一巡检圈按新区重建（RestockCardBridge 单源；非执照类/侍者执照画区
+            // 零触碰）
+            if (stack.getItem() instanceof ChefLicenseItem) {
+                RestockCardBridge.invalidateChefPrepZoneCache();
+            }
+            ZoneSlot forced = mrb$forcedSlot(stack);
+            if (forced == null) {
+                return;
+            }
+            for (ZoneSlot slot : ZoneSlot.values()) {
+                if (slot != forced) {
+                    ZoneStorage.set(stack, slot, null);
+                }
+            }
+        } catch (Throwable t) {
+            MRB$LOGGER.error("[mrb] 画区旧段清除异常（旧段 NBT 残留可观测）", t);
+        }
+    }
+}

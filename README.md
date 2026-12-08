@@ -18,9 +18,10 @@ A Touhou Little Maid × Maid Restaurant × Order To Cook bridge addon: maids run
 
 | 组件 | 版本 |
 |---|---|
-| Minecraft Java 版 | 1.21.1 |
-| NeoForge | 21.1（开发与验证基于 21.1.251） |
-| 女仆餐厅 Maid Restaurant | 0.5.5 |
+| Minecraft Java 版 | 1.21.1（NeoForge 线）或 1.20.1（Forge 线） |
+| NeoForge（NeoForge 线） | 21.1（开发与验证基于 21.1.251） |
+| Forge（Forge 线） | 47.4.0 及以上 |
+| 女仆餐厅 Maid Restaurant | 0.5.5（两线同版） |
 | 下单了 Order To Cook | 1.3.6 及以上 |
 | 车万女仆 Touhou Little Maid | 1.5.3 及以上 |
 
@@ -76,6 +77,10 @@ A Touhou Little Maid × Maid Restaurant × Order To Cook bridge addon: maids run
 ```
 
 构建会顺带运行内置自检，产物在 `neoforge-1.21.1/build/libs/`。
+
+### Forge 线（1.20.1）
+
+需要 JDK 17，前置 jar 放进 `forge-1.20.1/libs/`，然后在 `forge-1.20.1/` 目录下执行 `gradlew.bat build`，产物在 `forge-1.20.1/build/libs/`。
 
 ## 协议
 

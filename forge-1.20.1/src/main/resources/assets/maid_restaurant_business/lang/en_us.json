@@ -1,0 +1,18 @@
+{
+  "gui.maid_restaurant_business.collect_bar_loading": "Collecting…",
+  "gui.maid_restaurant_business.collect_bar": "Collect %s coins",
+  "gui.mrb.zone.workspace": "Workspace",
+  "block.maid_restaurant_business.jiuhu_station": "§6Sake Fox Station",
+  "block.maid_restaurant_business.schedule_board": "§6Schedule Board",
+  "block.maid_restaurant_business.order_clip": "§6Order Clip",
+  "itemGroup.maid_restaurant_business": "Maid Restaurant: Business",
+  "tooltips.maid_restaurant_business.shift_hint": "Hold Shift for details",
+  "tooltips.maid_restaurant_business.jiuhu_station": "Automatically delivers takeout bags and settles earnings; holds up to five. Right-click with an upgrade box to upgrade.",
+  "tooltips.maid_restaurant_business.schedule_board": "Right-click to auto-bind the nearest order machine.",
+  "tooltips.maid_restaurant_business.order_clip": "Holds one pending order; right-click empty-handed to take it back.",
+  "message.business.jiuhu.max_level": "Sake Fox Station is already at max level (level %1$s)",
+  "message.business.jiuhu.upgraded": "Sake Fox Station upgraded! Now level %1$s",
+  "message.business.board.bound": "Schedule Board auto-bound to the nearest order machine",
+  "message.business.board.bind_fail": "Bind failed: no order machine within scan range (horizontal %s / vertical %s blocks), or nearby machines are already bound to another board (one machine binds one board)",
+  "maid_restaurant_business.subtitle.closing_bell": "Closing bell rings"
+}

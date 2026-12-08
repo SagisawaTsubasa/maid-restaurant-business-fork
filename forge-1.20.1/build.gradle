@@ -1,0 +1,384 @@
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle' version '5.1.+'
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = mod_id
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+println "Java: ${System.getProperty 'java.version'}, JVM: ${System.getProperty 'java.vm.version'} (${System.getProperty 'java.vendor'}), Arch: ${System.getProperty 'os.arch'}"
+
+minecraft {
+    mappings channel: mapping_channel, version: mapping_version
+
+    runs {
+        client {
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'debug'
+            mods {
+                maid_restaurant_business {
+                    source sourceSets.main
+                }
+            }
+        }
+        server {
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'debug'
+            mods {
+                maid_restaurant_business {
+                    source sourceSets.main
+                }
+            }
+        }
+    }
+}
+
+repositories {
+    mavenCentral()
+    flatDir {
+        dir 'libs'
+    }
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.20.1-47.4.10'
+
+    // R1-fix（2026-11-27 判断书 T4）：五件统一 fg.deobf 同坐标单源化——编译面=运行面=official
+    // 名（消 F-9053 类面双态：compileOnly 消 SRG 原件/runtime 消 deobf 件的双物理件），生产面=
+    // 既有 reobfJarJar 转 SRG（正确链路）；同坐标双配置共享同一 deobf 缓存件。
+    // kaleidoscopecookery 行已删（0.5.7 定裁森罗桥删，本模组对森罗零类型引用）
+    compileOnly fg.deobf('blank:touhoulittlemaid:1.5.3')
+    // WP9b 0.5.3 兼容适配（C8，2026-12-02）：前置 0.5.2→0.5.3——uitls→utils 包名迁移+
+    // 总线键 UUID 化+核心 BE owner 字段+getIcon 删（0.5.3 forge jar javap 逐锚实证）；
+    // 适配后仅支持 0.5.3+（混装必崩=mods.toml 区间同步收紧）
+    // 055-1201 宿主升版（2026-12-08 对齐批第三腿，用户拍板 2026-12-07「完全对齐语义含基座
+    // 升级」）：0.5.3→0.5.5-1.20.1——出处核验=Modrinth RTiyYo0U 0.5.5/1.20.1 官方发布件
+    // sha256+sha1 双哈希全等（bdb6abe1…/53da7c9e…；官方 manifest sha512=e743cd5a…，wiki
+    // 0.5.5 页 ⚠出处存疑对现档件清账——R1-fix 标签订正 2026-12-08：原注记把 sha256 值填进
+    // sha512 标签，真 sha512=e743cd5a 与官方 manifest 全等，出处核验本身有效；
+    // 9 月 Harness 旧件=另一文件不在档）；zone 基建补齐（data/zone/ ZoneSelection/ZoneSlot/
+    // ZoneStorage/ZoneSummary+IZoneHolder/ZoneSelectionHandler 全在=宿主代差消除）；包迁移
+    // 面 utils.ChefScheduler/WaiterScheduler→maid.*、core.storage.StorageRegistry→
+    // MaidStorageRegistry、item.ZoneDefinitionItem/capability.CapabilityRegistry 退役
+    // （javap 官方 jar 逐锚实证）；0.5.3-1.20.1 件留 libs 不删=回滚路径。
+    compileOnly fg.deobf('blank:maid_restaurant:0.5.5-1.20.1')
+    compileOnly fg.deobf('blank:ordertocook:1.3.6')
+    compileOnly fg.deobf('blank:geckolib:4.8.4')
+    compileOnly fg.deobf('blank:jade:11.13.3')
+
+    // WP0(V5 注入形态批) 2026-11-27：dev runServer fg.deobf 实跑判定门（计划书 WP0 门 2）——
+    // 实跑判定=【不可用，按派遣降级】：fg.deobf 类映射成功（deobf_dependencies *_mapped_official_
+    // 1.20.1 三件生成，EntityMaid SRG 残留 0）、模组装载推进到 mixin 阶段，但 FG5 deobf 不重
+    // 映射第三方 refmap（deobf jar 内 touhou_little_maid.refmap.json 仍 SRG 名）→ TLM 自带
+    // EntityMixin @Inject 找不到 Entity;m_19956_（positionRider）FATAL 崩服——即计划书 WP8
+    // 在案「TLM 生产 mixin EntityMixin SRG 阻断项」。三门降级为 build+注册面双门；runServer
+    // 面归路线 B 生产服/真机（WP8）。deobf 接线保留：判定证据+若 TLM 出 dev 友好件或引入
+    // refmap 重映射方案可复用（flatDir 模块记法；版本名副本=libs/<name>-<ver>.jar）。
+    runtimeOnly fg.deobf('blank:touhoulittlemaid:1.5.3')
+    runtimeOnly fg.deobf('blank:maid_restaurant:0.5.5-1.20.1')
+    runtimeOnly fg.deobf('blank:ordertocook:1.3.6')
+    // kaleidoscopecookery：森罗不声明不接线（2026-11-27 用户裁：森罗=女仆餐厅的前置，由前置
+    // 声明传导；wiki 0.5.3「optional 声明」被本裁定取代）——本模组对森罗零类型引用，libs jar
+    // 留置无消费面（SHA256 5150421f 已核）；其自带 mixin 在 dev(mojmap) 环境自身 apply 失败
+    // （前置 mod 的 dev 兼容问题，非本仓范围）
+    runtimeOnly fg.deobf('blank:geckolib:4.8.4')
+    // jade：当前零 import 接线（WP7 面潜在 HUD 消费候选），dev 经 fg.deobf official 名加载；
+    // SHA256 已入 compileJava doFirst 哈希 map（R1-fix F-9054），清退案留 WP7 面拍板
+    runtimeOnly fg.deobf('blank:jade:11.13.3')
+
+    // WP0(V5) D4 决策钉：MixinExtras 不在 Forge 1.20.1 运行时（47.4.10 universal/fmlloader
+    // 与四前置 jar 全 0 命中，2026-11-27 本机复核；Neo 线 1.21.1 由 NeoForge jiJ 自带 0.5.3）
+    // ——机制 5 三截断 @WrapOperation 为 wiki 0.5.4 规格原文形态，改写 @Redirect=偏规格+互斥
+    // 语义，故 jarjar 嵌入 mixinextras-forge 0.5.5（Maven Central 最新稳定；自举完备=
+    // FMLModType GAMELIBRARY+MANIFEST MixinConfigs→init plugin，无需显式 bootstrap 调用；
+    // 嵌入先例：OTC jar 嵌 jankson、geckolib 嵌 mclib）。依据全录计划书续作门 D4 决策钉。
+    implementation(jarJar("io.github.llamalad7:mixinextras-forge:0.5.5")) {
+        jarJar.ranged(it, "[0.5.5,)")
+    }
+    // WP5（2026-11-28）：编译类路径显式补充——mixinextras-forge 变体=jarjar 包装壳（unzip
+    // 实证：顶层只有 platform/forge/MixinExtrasConfigPlugin+META-INF/jars/MixinExtras-0.5.5.jar
+    // 嵌套件，com.llamalad7.mixinextras.injector 包零顶层条目——compileJava「程序包不存在」
+    // 根因；Neo 线 mixinextras-neoforge 变体=平铺裸类故无此面）；WP0..WP4 零 import 消费面
+    // 故未显形，WP5 三截断 @WrapOperation 编译面改用 **common 变体**（loader 无关裸类，同
+    // 0.5.5 版本线）供编译符号；运行时嵌入面仍=上方 jarJar 的 forge 变体壳（FML 平台插件+
+    // 嵌套件自举），R10 对拍注记=Neo neoforge 变体 vs Forge forge 变体的包装差异。
+    compileOnly "io.github.llamalad7:mixinextras-common:0.5.5"
+
+    // WP4（vanilla 锚 mixin 接线——WP2 shortcut 到期兑现）：BlockEntitySetChangedMixin/
+    // SlotItemHandlerGuardMixin 锚点=vanilla/覆写面（生产 SRG 重命名），refmap=手写资源
+    // maid_restaurant_business.refmap.json（三锚点 SRG 别名实证面：build/createMcpToSrg/
+    // output.tsrg 官方映射〔setChanged→m_6596_〕+forge-47.4.10-universal.jar javap 生产
+    // 覆写〔mayPlace→m_5857_/mayPickup→m_8010_〕；格式对拍=前置 0.5.2 refmap 真件同构；
+    // dev official 面=refmap 多候选别名机制，查得候选不命中时回退注记原串不受影响）。
+    // AP 路线否决记录：Mixin AP 无映射数据全锚报错+坐标链不可达（mavenCentral 404+裸挂
+    // 缺 gson/guava/asm-tree 三连实证）——新增 vanilla 锚时须手工同步 refmap（shortcut:
+    // 锚漂移由 SelfCheckV5Wp4 钉REFMAP 键面守）。
+}
+
+// D4 jarjar 装配（jarJar.enable 建 jarJar 配置+任务；reobfJarJar 保 jarjar 产出物生产 SRG
+// 形态——JarJar 任务源=sourcesets classes（official 名），不与 jar 任务的 FG 默认 reobf 同轨）
+jarJar.enable()
+reobf {
+    jarJar { }
+}
+tasks.jarJar.finalizedBy('reobfJarJar')
+
+// WP2：jarJar 产物（=reobfJarJar 输入→发布件源头）manifest 同步声明 MixinConfigs——发布件
+// 必须自带 mixin 声明（Forge 47 无 mods.toml [[mixins]]，jar 任务块同名行成对，
+// SelfCheckV5Wp2 钉P3 计数臂守）。规格面属性随 jar 任务块同形复制（jarJar 不继承 jar
+// manifest 假设不做，显式声明=自足）。
+tasks.named('jarJar') {
+    manifest {
+        attributes([
+            'Specification-Title'     : mod_id,
+            'Specification-Vendor'    : mod_authors,
+            'Specification-Version'   : '1',
+            'Implementation-Title'    : project.name,
+            'Implementation-Version'  : project.jar.archiveVersion,
+            'Implementation-Vendor'   : mod_authors,
+            'MixinConfigs': "maid_restaurant_business.mixins.json",
+        ])
+    }
+}
+
+// WP0f R1#7：前置 jar 存在+完整性断言——compileOnly files(...) 缺件时 Gradle 静默忽略，
+// 本批 fork 代码零前置 import，“build 绿”在 jar 全缺的机器同样成立；断言让缺件在
+// 门 1 显形。用显式 GradleException 不用 assert（不依赖 daemon 断言开关，确定响）。
+// R1-fix（2026-11-27 判断书 T3a/T4）：升格=存在+SHA256 完整性（接线五件——同名错件/被换件
+// 门 1 显形，消 F-9054「只验存在」）；期望值 2026-11-27 本机实算（前三件与计划书 §1 在案短
+// 哈希逐位一致）；森罗留置件与其余 8 件未接线 jar 零消费面不入 map（判断书 T3 知情取舍）；
+// 文件名与上方 fg.deobf 五坐标成对（geckolib-4.8.4/jade-11.13.3 版本名副本=T4）。
+tasks.named('compileJava') {
+    doFirst {
+        def libSha256 = [
+                'touhoulittlemaid-1.5.3': '8c341567e57aa3c006f9fa85c7a5e3bc36a53b1cca4e3538c3db705eeeea1bbc',
+                // R1-fix 2026-12-08 综合判断书-R1 主题 A：闸行随升版批换键（0.5.3 行退役——旧值
+                // 0b3cc20e03c6230e90de41d5f7094bf0f0999f61ac530e25ab4ad6b7667b3f76 从 git 历史
+                // 可取，回滚件 libs/maid_restaurant-0.5.3.jar 留置；F-9059 maid_restaurant 腿清偿）
+                'maid_restaurant-0.5.5-1.20.1' : 'bdb6abe1917a7e775b03de4926c3cdf64c6d01cf780a248a43cf73cadd328c82',
+                'ordertocook-1.3.6'     : '42b6d9fb1254161f45c10875f3088980f60361760f0b5abe9707acc14d5cb629',
+                'geckolib-4.8.4'        : 'c04abba4fd354dd8c0e8a732f1f05f4dca893d2e1d962b2ab128bbd411478747',
+                'jade-11.13.3'          : 'a632c77975e5aedff6322b0072f8b0db3f5d4bf914df6bdcc87d1aea4d5f55f4',
+        ]
+        def md = java.security.MessageDigest.getInstance('SHA-256')
+        libSha256.each { name, expected ->
+            def f = file("libs/${name}.jar")
+            if (!f.exists()) {
+                throw new GradleException("missing libs/${name}.jar —— 前置 jar 存在性断言失败（WP0f R1#7）")
+            }
+            def actual = md.digest(f.bytes).encodeHex().toString()
+            if (actual != expected) {
+                throw new GradleException("libs/${name}.jar SHA256 mismatch —— 完整性断言失败（R1-fix F-9054）: expected ${expected}, actual ${actual}")
+            }
+            println "SHA256 OK libs/${name}.jar ${actual}"
+        }
+    }
+}
+
+// V5 WP1 回植批（2026-11-27，v5.0-forge 净基线；对拍 Neo da63923）：selfCheckV5Wp1 判别钉
+// 任务落位（V5 件直回）——钉A requireLoaded 大声失败红绿双臂/钉B OTC_MOD_ID 反射防折叠/
+// 钉C 接线面整行+registerConfig 把门行（Neo WP1 R1 F-8194 补口）+R19 注册序+依赖前置
+// 存在性/钉D 森罗零类型引用产物级探针；args 五路径〔第 5 参=build.gradle=R1-fix T3/F-9048
+// 配对臂输入面〕+inputs 声明防 UP-TO-DATE 跳钉。
+// selfCheck0f/1f=V4.1 系按 WP1 处置账不回植：0f 钉B 依赖 WireVersion（WP5 SimpleChannel 面
+// 物化）且钉C 期望表含森罗 optional 行（2026-11-27 用户裁森罗不声明——期望表须按净基线
+// mods.toml 重刻），1f 防护对象=账本五节 NBT/capability（WP3 账本资产）——分别随 WP5/WP3
+// 落位回植，本批不回植（回植即编译炸/钉假红）。原 WP0「暂不回植」注记随之退役。
+tasks.register('selfCheckV5Wp1', JavaExec) {
+    dependsOn 'compileTestJava'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.icewolf.maidrestaurant.business.adapter.compat.otc.SelfCheckV5Wp1'
+    args "$rootDir/src/main/java/com/icewolf/maidrestaurant/business/adapter/compat/otc/OtcCompat.java",
+         "$rootDir/src/main/java/com/icewolf/maidrestaurant/business/MaidRestaurantBusiness.java",
+         "$rootDir/src/main/resources/META-INF/mods.toml",
+         "$buildDir/classes/java/main",
+         "$rootDir/build.gradle"
+    inputs.file "$rootDir/src/main/java/com/icewolf/maidrestaurant/business/adapter/compat/otc/OtcCompat.java"
+    inputs.file "$rootDir/src/main/java/com/icewolf/maidrestaurant/business/MaidRestaurantBusiness.java"
+    inputs.file "$rootDir/src/main/resources/META-INF/mods.toml"
+    // R1-fix T3/F-9048：声明面↔编译面配对臂输入面——build.gradle 坐标行入 args[4]+inputs
+    //（缺 inputs=UP-TO-DATE 跳钉面；与 args[4]/红拍 run_pin 第 5 参/javadoc 用法行四处成对写）
+    inputs.file "$rootDir/build.gradle"
+    // 钉D 扫 classes 产物——主源码重编译必须重跑钉（否则 UP-TO-DATE 跳钉=钉自然腐坏）
+    inputs.dir "$buildDir/classes/java/main"
+}
+check.dependsOn 'selfCheckV5Wp1'
+
+// V5 WP2（2026-11-28 对拍 Neo c56b2c0 回植）：配对识别判别钉自检（同 selfCheckV5Wp1 形态，
+// 钉面见 SelfCheckV5Wp2 类注释）。args[0]=src/main/java 根，args[1]=build.gradle（P3 声明面
+// manifest 计数臂输入面），args[2]=OtcCompat.java，args[3]=MaidRestaurantBusiness.java
+// （P5 三把门行），args[4]/args[5]=发布件/all 件产物 jar（P7 产物面臂，R2-fix T4-D）。
+// 红拍纪律=R23 副本制（变异改临时副本，源文件与构建产物零接触）。
+tasks.register('selfCheckV5Wp2', JavaExec) {
+    dependsOn 'compileTestJava'
+    // R2-fix T4-D：钉P7 产物面依赖——jarJar.finalizedBy(reobfJarJar) 不建立本任务对
+    // reobf 件的先后序（finalizer 只保证 reobf 在 jarJar 之后，可与本任务并行），显式
+    // 双依赖防读 half-written jar 竞态
+    dependsOn 'jarJar', 'reobfJarJar'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.icewolf.maidrestaurant.business.adapter.compat.otc.SelfCheckV5Wp2'
+    args "$rootDir/src/main/java",
+         "$rootDir/build.gradle",
+         "$rootDir/src/main/java/com/icewolf/maidrestaurant/business/adapter/compat/otc/OtcCompat.java",
+         "$rootDir/src/main/java/com/icewolf/maidrestaurant/business/MaidRestaurantBusiness.java",
+         "$buildDir/reobfJarJar/output.jar",
+         "$buildDir/libs/${mod_id}-${mod_version}-all.jar"
+    inputs.dir "$rootDir/src/main/java"
+    inputs.file "$rootDir/build.gradle"
+    // 钉P7 产物面：两 jar 任一重产必须重跑钉（缺 inputs=UP-TO-DATE 跳钉复发——WP1 R1-fix
+    // T3 四处成对先例：任务块 dependsOn/args/inputs+红拍 run_pin 参+钉 javadoc 用法行）
+    inputs.files "$buildDir/reobfJarJar/output.jar", "$buildDir/libs/${mod_id}-${mod_version}-all.jar"
+}
+check.dependsOn 'selfCheckV5Wp2'
+
+// V5 WP3（2026-11-28 对拍 Neo ee7175e 回植）：账本面判别钉自检（同 selfCheckV5Wp2 形态；
+// 钉面见 SelfCheckV5Wp3 类注释）。args[0]=src/main/java 根（红拍副本树传副本根，缺参=接线钉记红）。
+tasks.register('selfCheckV5Wp3', JavaExec) {
+    dependsOn 'compileTestJava'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.icewolf.maidrestaurant.business.adapter.ledger.SelfCheckV5Wp3'
+    args "$rootDir/src/main/java"
+    inputs.dir "$rootDir/src/main/java"
+}
+check.dependsOn 'selfCheckV5Wp3'
+
+// V5-WP4（2026-11-28 首发；WP4-R2-fix 订正 args[2] 指源+inputs.file 声明）：OTC 桥件面判别
+// 钉自检（同 selfCheckV5Wp3 形态；钉面见 SelfCheckV5Wp4 类注释）。args[0]=src/main/java 根
+// （红拍副本树传副本根，缺参=接线钉记红），args[1]=mixins.json（mixin 声明面钉），args[2]=
+// refmap 手写资源真源（vanilla 锚 SRG 别名键值对拍钉——AP 路线已否决见 dependencies 块否决
+// 记录，缺件/错别名/双段漂移=RED 大声失败；inputs.file 指源=改源必脏任务防 UP-TO-DATE 假绿
+// F-9097）。红拍纪律=R23 副本制（变异改临时副本，源文件与构建产物零接触）。
+tasks.register('selfCheckV5Wp4', JavaExec) {
+    dependsOn 'compileTestJava'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.icewolf.maidrestaurant.business.adapter.compat.otc.SelfCheckV5Wp4'
+    args "$rootDir/src/main/java",
+         "$rootDir/src/main/resources/maid_restaurant_business.mixins.json",
+         "$rootDir/src/main/resources/maid_restaurant_business.refmap.json"
+    inputs.dir "$rootDir/src/main/java"
+    inputs.file "$rootDir/src/main/resources/maid_restaurant_business.mixins.json"
+    inputs.file "$rootDir/src/main/resources/maid_restaurant_business.refmap.json"
+}
+check.dependsOn 'selfCheckV5Wp4'
+
+// V5-WP5（2026-11-28 首发；结算批判别钉）：三截断/铃单改道/收款栏网络/托管接线面判别钉
+// 自检（同 selfCheckV5Wp4 形态；钉面见 SelfCheckV5Wp5 类注释）。args[0]=src/main/java 根
+// （红拍副本树传副本根，缺参=接线钉记红），args[1]=mixins.json（mixin 声明面钉含 client
+// 数组），args[2]=refmap 手写资源真源（WP5 四新锚键值对拍钉——invoker 裸名键格式=TLM
+// refmap 真件同构，缺件/错别名/双段漂移=RED；inputs.file 指源=改源必脏任务防 UP-TO-DATE
+// 假绿 F-9097 同口径；无 outputs 声明=恒重跑安全态〔F-9106 评估维持不修〕）。args[3]=
+// lang 真源目录（WP5-R1 T8 资源钉——inputs.dir 同挂防 UP-TO-DATE 假绿，F-9106 教训消费）。
+// 红拍纪律=R23 副本制（变异改临时副本，源文件与构建产物零接触）。
+tasks.register('selfCheckV5Wp5', JavaExec) {
+    dependsOn 'compileTestJava'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.icewolf.maidrestaurant.business.adapter.ledger.SelfCheckV5Wp5'
+    args "$rootDir/src/main/java",
+         "$rootDir/src/main/resources/maid_restaurant_business.mixins.json",
+         "$rootDir/src/main/resources/maid_restaurant_business.refmap.json",
+         "$rootDir/src/main/resources/assets/maid_restaurant_business/lang"
+    inputs.dir "$rootDir/src/main/java"
+    inputs.file "$rootDir/src/main/resources/maid_restaurant_business.mixins.json"
+    inputs.file "$rootDir/src/main/resources/maid_restaurant_business.refmap.json"
+    inputs.dir "$rootDir/src/main/resources/assets/maid_restaurant_business/lang"
+}
+check.dependsOn 'selfCheckV5Wp5'
+
+// V5-WP6（2026-11-30 首发；行为面批主题 1/2）：OrderScore 直迁+行为壳/注入面判别钉
+// 自检（同 selfCheckV5Wp4 形态；钉面见 SelfCheckV5Wp6 类注释）。args[0]=src/main/java
+// 根（红拍副本树传副本根，缺参=接线钉记红），args[1]=mixins.json（注入 mixin 声明面钉），
+// args[2]=refmap 手写资源真源（零新锚 neg 钉=TaskChef/TaskWaiter 模组自有成员不入
+// refmap，D3 双态面守卫），args[3]=build.gradle（R2-fix 接线面钉）。红拍纪律=R23 副本制
+// （变异改临时副本，源与产物零接触）。
+tasks.register('selfCheckV5Wp6', JavaExec) {
+    dependsOn 'compileTestJava'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.icewolf.maidrestaurant.business.adapter.behavior.SelfCheckV5Wp6'
+    args "$rootDir/src/main/java",
+         "$rootDir/src/main/resources/maid_restaurant_business.mixins.json",
+         "$rootDir/src/main/resources/maid_restaurant_business.refmap.json",
+         "$rootDir/build.gradle"
+    inputs.dir "$rootDir/src/main/java"
+    inputs.file "$rootDir/src/main/resources/maid_restaurant_business.mixins.json"
+    inputs.file "$rootDir/src/main/resources/maid_restaurant_business.refmap.json"
+    // R2-fix T6(e)：build.gradle 接线面入 args[3]+inputs 配对（缺 inputs=UP-TO-DATE 跳钉
+    // 面；args[3]/inputs/红拍第 4 参/javadoc 用法行四处成对写——WP1 先例形态）
+    inputs.file "$rootDir/build.gradle"
+}
+check.dependsOn 'selfCheckV5Wp6'
+
+// V5-WP7（2026-11-30 首发；block 面批）：注册面四管+R19 契约对拍钉+V5 桥接缝钉自检
+// （同 selfCheckV5Wp6 形态；钉面见 SelfCheckV5Wp7 类注释）。args[0]=src/main/java 根
+// （红拍副本树传副本根，缺参=接线钉记红），args[1]=src/main/resources 根（R19 blockstate
+// 资源对拍面），args[2]=build.gradle（接线钉）。红拍纪律=R23 副本制（变异改临时副本，
+// 源与产物零接触）。
+tasks.register('selfCheckV5Wp7', JavaExec) {
+    dependsOn 'compileTestJava'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.icewolf.maidrestaurant.business.adapter.block.SelfCheckV5Wp7'
+    args "$rootDir/src/main/java",
+         "$rootDir/src/main/resources",
+         "$rootDir/build.gradle"
+    inputs.dir "$rootDir/src/main/java"
+    inputs.dir "$rootDir/src/main/resources"
+    inputs.file "$rootDir/build.gradle"
+}
+check.dependsOn 'selfCheckV5Wp7'
+
+tasks.named('processResources', ProcessResources) {
+    // 版本区间唯一事实源=META-INF/mods.toml（WP0f R1#5：模板无占位的死键已与
+    // gradle.properties 同批清退，此处仅保留模板/manifest 实际消费的键）
+    var replaceProperties = [
+            minecraft_version: minecraft_version,
+            mod_id: mod_id, mod_version: mod_version, mod_authors: mod_authors,
+    ]
+    inputs.properties replaceProperties
+    filteringCharset = 'UTF-8'
+
+    filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
+        expand replaceProperties + [project: project]
+    }
+}
+
+// R1-fix [5] 发布口径钉（2026-11-27 判断书 T1 改写）：四件分明——
+// 1) build/libs/maid_restaurant_business-1.20.1-forge-0.5.0-F.jar（jar 任务产物，official 名，dev 件禁发布）
+// 2) build/libs/maid_restaurant_business-0.5.0-F-all.jar（jarJar 产物，official 名+mixinextras 嵌入件，reobf 输入件禁发布）
+// 3) build/reobfJar/output.jar（plain reobf 件，SRG 名无嵌入件，禁发布——机制 5 接线后 mixin 配置加载期崩）
+// 4) build/reobfJarJar/output.jar（SRG 名+嵌入件）=唯一发布件（F-9052：取错件=生产 NoSuchMethodError 候选）。
+// 命名统一+metadata.json range/嵌入件条目断言+pack.mcmeta 条目断言=WP7 出包批拍板执行
+// （挂账：v5-forge-wp0 R1#5 继承+扩大）。
+tasks.named('jar', Jar) {
+    archiveFileName = "${mod_id}-${minecraft_version}-forge-${mod_version}.jar"
+    manifest {
+        attributes([
+            'Specification-Title'     : mod_id,
+            'Specification-Vendor'    : mod_authors,
+            'Specification-Version'   : '1',
+            'Implementation-Title'    : project.name,
+            'Implementation-Version'  : project.jar.archiveVersion,
+            'Implementation-Vendor'   : mod_authors,
+            // WP2（对拍 Neo c56b2c0·Forge 换形）：mixin 配置声明面=MANIFEST MixinConfigs——
+            // Forge 47 无 mods.toml [[mixins]] 支持（fmlloader/fmlcore/javafmllanguage/mapped
+            // 四 jar grep -a 零 mixin 解析面实证 2026-11-28；承接者=sponge mixin
+            // MixinPlatformAgentDefault 读容器 MANIFEST，前置 0.5.2 同轨先例）。WP0 shortcut 到期兑现。
+            // WP4：refmap 已接（compileJava Mixin AP+mixins.json refmap 键）——vanilla 锚点
+            // （BlockEntitySetChanged/SlotItemHandlerGuard）生产 SRG 别名经 refmap 解析；
+            // RestaurantCoreTickMixin 仍模组自有锚（D3 双态同名，无 refmap 面）。WP5 铃单
+            // useOn（BellMenuItem=前置类锚）落位时沿用本通道。
+            // 行风格=单空格（无对齐）：jar/jarJar 两处字节一致，SelfCheckV5Wp2 钉P3 计数臂单源
+            'MixinConfigs': "maid_restaurant_business.mixins.json",
+        ])
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
