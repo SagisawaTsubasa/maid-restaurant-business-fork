@@ -1,0 +1,6 @@
+{
+  "name": "设备",
+  "description": "打单机、厨房设备与排班表",
+  "icon": "ordertocook:order_machine",
+  "sortnum": 1
+}

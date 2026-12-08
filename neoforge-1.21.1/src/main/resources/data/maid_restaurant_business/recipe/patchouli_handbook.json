@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {
+      "item": "ordertocook:chef_coin_1"
+    },
+    {
+      "item": "minecraft:paper"
+    }
+  ],
+  "result": {
+    "id": "maid_restaurant_business:patchouli_handbook",
+    "count": 1
+  }
+}

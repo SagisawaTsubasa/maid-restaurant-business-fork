@@ -33,7 +33,7 @@
   "message.business.board.machine_unreachable": "绑定的打单机不可达，设置未生效",
   "message.business.board.machine_unbound": "未绑定打单机，设置未生效",
   "message.business.pairing.paired": "[女仆餐厅] 打单机已配对餐厅核心，女仆营业模式启动",
-  "message.business.pairing.unpaired": "[女仆餐厅] 打单机已解除与餐厅核心的配对（机器失联/移位/易主），女仆营业模式关闭",
+  "message.business.pairing.unpaired": "[女仆餐厅] 打单机已解除与餐厅核心的配对（机器失联/移出核心两侧/易主），女仆营业模式关闭",
   "message.business.pairing.reassigned": "[女仆餐厅] 打单机位置变更，配对已跟随：%1$s → %2$s",
   "gui.maid_restaurant_business.schedule_board.title": "§6§l✦ 排班表 ✦",
   "gui.maid_restaurant_business.schedule_board.section.master": "§7§o── 总控设置 ──",
@@ -55,5 +55,10 @@
   "gui.maid_restaurant_business.schedule_board.state.on": "§a开",
   "gui.maid_restaurant_business.schedule_board.state.off": "§c关",
   "gui.maid_restaurant_business.schedule_board.wash.floor": "§7洗碗阈值",
-  "gui.maid_restaurant_business.schedule_board.stock.threshold": "§7备菜阈值"
+  "gui.maid_restaurant_business.schedule_board.stock.threshold": "§7备菜阈值",
+  "item.maid_restaurant_business.patchouli_handbook": "§d帕秋莉手册",
+  "tooltips.maid_restaurant_business.patchouli_handbook": "右键翻开，读懂营业玩法全流程。",
+  "message.maid_restaurant_business.handbook.needs_patchouli": "本手册需要安装 Patchouli 模组才能阅读。",
+  "book.maid_restaurant_business.patchouli_handbook.name": "帕秋莉手册",
+  "book.maid_restaurant_business.patchouli_handbook.landing_text": "欢迎翻开《帕秋莉手册》！这里收录《女仆餐厅：营业中》的完整玩法——从配对打单机开店，到堂食、外卖、自己点单与收钱结算。女仆餐厅本体概念（区域/执照/烹饪指南）请搭配前置书《女仆奉上!》食用。"
 }

@@ -1,0 +1,6 @@
+{
+  "name": "Devices",
+  "description": "Order machine, kitchen equipment and the schedule board",
+  "icon": "ordertocook:order_machine",
+  "sortnum": 1
+}

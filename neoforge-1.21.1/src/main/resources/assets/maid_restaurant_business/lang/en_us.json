@@ -33,7 +33,7 @@
   "message.business.board.machine_unreachable": "Bound order machine unreachable; change not applied",
   "message.business.board.machine_unbound": "No bound order machine; change not applied",
   "message.business.pairing.paired": "[Maid Restaurant] Order machine paired with the restaurant core, maid business mode started",
-  "message.business.pairing.unpaired": "[Maid Restaurant] Order machine unpaired from the restaurant core (machine lost, moved, or ownership changed), maid business mode disabled",
+  "message.business.pairing.unpaired": "[Maid Restaurant] Order machine unpaired from the restaurant core (machine lost, moved off the core's sides, or ownership changed), maid business mode disabled",
   "message.business.pairing.reassigned": "[Maid Restaurant] Order machine moved, pairing updated: %1$s → %2$s",
   "gui.maid_restaurant_business.schedule_board.title": "§6§l✦ Schedule Board ✦",
   "gui.maid_restaurant_business.schedule_board.section.master": "§7§o── Master Controls ──",
@@ -55,5 +55,10 @@
   "gui.maid_restaurant_business.schedule_board.state.on": "§aOn",
   "gui.maid_restaurant_business.schedule_board.state.off": "§cOff",
   "gui.maid_restaurant_business.schedule_board.wash.floor": "§7Wash threshold",
-  "gui.maid_restaurant_business.schedule_board.stock.threshold": "§7Stock threshold"
+  "gui.maid_restaurant_business.schedule_board.stock.threshold": "§7Stock threshold",
+  "item.maid_restaurant_business.patchouli_handbook": "§dPatchouli's Handbook",
+  "tooltips.maid_restaurant_business.patchouli_handbook": "Right-click to open; the complete guide to running the business.",
+  "message.maid_restaurant_business.handbook.needs_patchouli": "This handbook requires the Patchouli mod to be installed.",
+  "book.maid_restaurant_business.patchouli_handbook.name": "Patchouli's Handbook",
+  "book.maid_restaurant_business.patchouli_handbook.landing_text": "Welcome to Patchouli's Handbook — the complete guide to Maid Restaurant: Business, from pairing the order machine to dine-in, takeout, self-ordering and collecting earnings. For core Maid Restaurant concepts (zones, licenses, cooking guides), read Your Maid Serves! alongside."
 }

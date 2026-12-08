@@ -94,10 +94,15 @@ dependencies {
             'libs/[森罗物语：厨房] kaleidoscopecookery-1.7.0-neoforge+mc1.21.1.jar'
     )
 
+    // V5.0.1 帕秋莉手册（软前置形态）：Patchouli 仅编译期 classpath——compileOnly 不进运行时，
+    // runServer 天然无 Patchouli（正是 ModList 软闸的验证面）；未装 Patchouli 不崩、不影响其余功能，
+    // 升级版本须联动核对 README 构建表行与 PatchouliHandbookItem.PATCHOULI_MOD_ID 字面量。
+    compileOnly files('libs/Patchouli-1.21.1-93-NEOFORGE.jar')
+
     // V5.0（WP0）清场连带四项 V4.1 依赖退出（唯一实用户均随 161 文件清场退役）：
     // jade（订单夹提示插件）/ kitchen-ready-0.2.6（ChainCraftBridge；下得厨房桥 D 档⑥冻结）/
     // mixinextras-neoforge（TakeoutBoxBlockMixin 唯一实用户——WP2+ 注入面 mixin 落地时按需回归
-    // compileOnly）/ Patchouli（fork 手册 json 退役；前置手册为其 jar 自带内容零 API 依赖）。
+    // compileOnly）/ Patchouli（V4.1 手册 json 退役后退出；V5.0.1 帕秋莉手册条目以 compileOnly 方式回归，见上方 compileOnly 行——前置手册仍为其 jar 自带内容零 API 依赖）。
     // accesstransformer.cfg 保持空文件（minecraft 块引用）。
 }
 

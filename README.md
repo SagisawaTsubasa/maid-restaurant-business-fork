@@ -18,10 +18,9 @@ A Touhou Little Maid × Maid Restaurant × Order To Cook bridge addon: maids run
 
 | 组件 | 版本 |
 |---|---|
-| Minecraft Java 版 | 1.21.1（NeoForge 线）或 1.20.1（Forge 线） |
-| NeoForge（NeoForge 线） | 21.1（开发与验证基于 21.1.251） |
-| Forge（Forge 线） | 47.4.0 及以上 |
-| 女仆餐厅 Maid Restaurant | 0.5.5（两线同版） |
+| Minecraft Java 版 | 1.21.1 |
+| NeoForge | 21.1（开发与验证基于 21.1.251） |
+| 女仆餐厅 Maid Restaurant | 0.5.5 |
 | 下单了 Order To Cook | 1.3.6 及以上 |
 | 车万女仆 Touhou Little Maid | 1.5.3 及以上 |
 
@@ -33,7 +32,7 @@ A Touhou Little Maid × Maid Restaurant × Order To Cook bridge addon: maids run
 
 **2. 开店**：按《女仆餐厅》的玩法放置餐厅核心开店，给女仆办理厨师执照或侍者执照。
 
-**3. 配对打单机**：把《下单了》的打单机紧贴在餐厅核心的左侧或右侧（以核心正面朝向为准），两者须属于同一位玩家。配对成功时聊天栏会提示「打单机已与餐厅核心配对，女仆营业模式开启」——此后到店的订单才会交给女仆处理。
+**3. 配对打单机**：把《下单了》的打单机紧贴在餐厅核心的左侧或右侧（以核心正面朝向为准），两者须属于同一位玩家。配对成功时聊天栏会提示「打单机已配对餐厅核心，女仆营业模式启动」——此后到店的订单才会交给女仆处理。
 
 **4. 设定营业菜单**：把《下单了》的立牌放在打单机旁并绑定，再把写好做法的《烹饪指南》放上立牌——指南对应的菜品即加入营业菜单，订单会按烹饪指南里设定的做法制作。
 
@@ -43,6 +42,7 @@ A Touhou Little Maid × Maid Restaurant × Order To Cook bridge addon: maids run
 
 - **挂单夹**：来店客人的订单会临时放在这里，放在这里的订单也会被烹制。
 - **酒狐速递站**：女仆把打包好的外卖袋放进去后自动配送并结算，最多容纳五份，但是现在GUI暂时删除了
+- **帕秋莉手册**：游戏内可读的玩法指南（合成：1 oTc币（ordertocook:chef_coin_1）+一页纸，或创造页签拿取）。可选组件：需要安装 [Patchouli](https://www.curseforge.com/minecraft/mc-mods/patchouli) 才能翻开，不装也不影响本模组其余功能。
 
 ## 怎么玩
 
@@ -69,6 +69,7 @@ A Touhou Little Maid × Maid Restaurant × Order To Cook bridge addon: maids run
 | `touhoulittlemaid-1.5.3-neoforge+mc1.21.1.jar` | 车万女仆 Touhou Little Maid 1.5.3 |
 | `geckolib-neoforge-1.21.1-4.9.3.jar` | GeckoLib 4.9.3 |
 | `[森罗物语：厨房] kaleidoscopecookery-1.7.0-neoforge+mc1.21.1.jar` | 森罗物语：厨房 1.7.0 |
+| `Patchouli-1.21.1-93-NEOFORGE.jar` | Patchouli 1.21.1-93（仅编译《帕秋莉手册》物品需要；运行时可选） |
 
 然后在 `neoforge-1.21.1/` 目录下执行：
 
@@ -76,11 +77,7 @@ A Touhou Little Maid × Maid Restaurant × Order To Cook bridge addon: maids run
 ./gradlew build        # Windows 用 gradlew.bat build
 ```
 
-构建会顺带运行内置自检，产物在 `neoforge-1.21.1/build/libs/`。
-
-### Forge 线（1.20.1）
-
-需要 JDK 17，前置 jar 放进 `forge-1.20.1/libs/`，然后在 `forge-1.20.1/` 目录下执行 `gradlew.bat build`，产物在 `forge-1.20.1/build/libs/`。
+构建会顺带运行内置自检（覆盖方块面注册与判别钉；手册书内容面靠施工期脚本校验），产物在 `neoforge-1.21.1/build/libs/`。
 
 ## 协议
 

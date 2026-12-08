@@ -1,0 +1,15 @@
+{
+  "name": "book.maid_restaurant_business.patchouli_handbook.name",
+  "landing_text": "book.maid_restaurant_business.patchouli_handbook.landing_text",
+  "version": 1,
+  "use_resource_pack": true,
+  "model": "maid_restaurant_business:patchouli_handbook",
+  "i18n": false,
+  "show_progress": false,
+  "book_texture": "patchouli:textures/gui/book_purple.png",
+  "text_color": "3A2B4A",
+  "header_color": "5E2D94",
+  "nameplate_color": "7B3FBF",
+  "link_color": "6B3FA0",
+  "link_hover_color": "9B5BD6"
+}

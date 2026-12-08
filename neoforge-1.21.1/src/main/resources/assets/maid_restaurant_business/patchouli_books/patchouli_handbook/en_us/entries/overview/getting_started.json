@@ -1,0 +1,12 @@
+{
+  "name": "Opening the Restaurant",
+  "icon": "maid_restaurant:chef_license",
+  "category": "maid_restaurant_business:overview",
+  "sortnum": 2,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "Getting started:$(br)1. Place the $(#8B47CD)$(n)Restaurant Core$() (maid_restaurant:restaurant_core) and open the restaurant as per Maid Restaurant's own gameplay; 2. Issue a $(#8B47CD)$(n)Chef License$() or $(#8B47CD)$(n)Waiter License$() (maid_restaurant:chef_license / waiter_license) to your maids.$(br2)Core concepts — zone selection, licenses, writing cooking guides — are covered by the prerequisite book $(#8B47CD)$(n)Your Maid Serves!$(); this handbook only documents the Business addon itself.$(br2)Next step after opening: $(#8B47CD)$(n)pair an order machine$() (see Devices)."
+    }
+  ]
+}

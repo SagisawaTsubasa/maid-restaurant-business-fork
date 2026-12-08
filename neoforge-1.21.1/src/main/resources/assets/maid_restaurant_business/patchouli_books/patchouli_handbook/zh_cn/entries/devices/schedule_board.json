@@ -1,0 +1,12 @@
+{
+  "name": "排班表",
+  "icon": "maid_restaurant_business:schedule_board",
+  "category": "maid_restaurant_business:devices",
+  "sortnum": 3,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "$(#8B47CD)$(n)排班表$()是营业的总开关。$(br2)放置后右键自动绑定最近的打单机。界面里可设置：$(br)• 营业时间：白天／黑天／全天／歇业。$(br)• 功能开关：自动接单、烹饪、备菜、装盘、配送、收盘、洗碗。$(br)• 备菜阈值：0～16 份，0 为关闭。$(br)• 洗碗阈值：1～10，默认 3，脏盘累计到该数量才启动洗碗。"
+    }
+  ]
+}
