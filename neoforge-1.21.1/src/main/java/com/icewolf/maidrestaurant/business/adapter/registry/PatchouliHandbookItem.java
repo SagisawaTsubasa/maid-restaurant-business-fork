@@ -20,7 +20,7 @@ import net.minecraft.world.level.Level;
 import net.neoforged.fml.ModList;
 
 /**
- * 帕秋莉手册物品（Patchouli 指南书入口，软前置形态）。
+ * 女仆营业中！物品（Patchouli 指南书入口，软前置形态）。
  *
  * <p>软前置约束③（2026-12-08 用户定）：未装 Patchouli 不得崩、不影响模组其余功能、右键给可见
  * 提示。实现形态：</p>

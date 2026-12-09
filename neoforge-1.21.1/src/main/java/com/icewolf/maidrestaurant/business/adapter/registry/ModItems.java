@@ -34,7 +34,7 @@ public final class ModItems {
                     props -> new TooltipBlockItem(ModBlocks.ORDER_CLIP.get(), props, "tooltips.maid_restaurant_business.order_clip"),
                     new net.minecraft.world.item.Item.Properties());
 
-    // V5.0.1 帕秋莉手册（物品面第四件，首件纯 Item 非 BlockItem；开书走 Patchouli API，
+    // V5.0.1 女仆营业中！（物品面第四件，首件纯 Item 非 BlockItem；开书走 Patchouli API，
     // ModList 软闸+隔离类=PatchouliHandbookItem；创造页签面=ModCreativeTabs）。
     public static final net.neoforged.neoforge.registries.DeferredItem<net.minecraft.world.item.Item> PATCHOULI_HANDBOOK =
             ITEMS.registerItem("patchouli_handbook",

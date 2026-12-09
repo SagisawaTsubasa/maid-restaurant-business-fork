@@ -56,9 +56,9 @@
   "gui.maid_restaurant_business.schedule_board.state.off": "§cOff",
   "gui.maid_restaurant_business.schedule_board.wash.floor": "§7Wash threshold",
   "gui.maid_restaurant_business.schedule_board.stock.threshold": "§7Stock threshold",
-  "item.maid_restaurant_business.patchouli_handbook": "§dPatchouli's Handbook",
+  "item.maid_restaurant_business.patchouli_handbook": "§dYour Maids Work!",
   "tooltips.maid_restaurant_business.patchouli_handbook": "Right-click to open; the complete guide to running the business.",
   "message.maid_restaurant_business.handbook.needs_patchouli": "This handbook requires the Patchouli mod to be installed.",
-  "book.maid_restaurant_business.patchouli_handbook.name": "Patchouli's Handbook",
-  "book.maid_restaurant_business.patchouli_handbook.landing_text": "Welcome to Patchouli's Handbook — the complete guide to Maid Restaurant: Business, from pairing the order machine to dine-in, takeout, self-ordering and collecting earnings. For core Maid Restaurant concepts (zones, licenses, cooking guides), read Your Maid Serves! alongside."
+  "book.maid_restaurant_business.patchouli_handbook.name": "Your Maids Work!",
+  "book.maid_restaurant_business.patchouli_handbook.landing_text": "Welcome to Your Maids Work! — the complete guide to Maid Restaurant: Business, from pairing the order machine to dine-in, takeout, self-ordering and collecting earnings. For core Maid Restaurant concepts (zones, licenses, cooking guides), read Your Maid Serves! alongside."
 }

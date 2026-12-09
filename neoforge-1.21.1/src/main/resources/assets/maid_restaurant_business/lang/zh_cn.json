@@ -56,9 +56,9 @@
   "gui.maid_restaurant_business.schedule_board.state.off": "§c关",
   "gui.maid_restaurant_business.schedule_board.wash.floor": "§7洗碗阈值",
   "gui.maid_restaurant_business.schedule_board.stock.threshold": "§7备菜阈值",
-  "item.maid_restaurant_business.patchouli_handbook": "§d帕秋莉手册",
+  "item.maid_restaurant_business.patchouli_handbook": "§d女仆营业中！",
   "tooltips.maid_restaurant_business.patchouli_handbook": "右键翻开，读懂营业玩法全流程。",
   "message.maid_restaurant_business.handbook.needs_patchouli": "本手册需要安装 Patchouli 模组才能阅读。",
-  "book.maid_restaurant_business.patchouli_handbook.name": "帕秋莉手册",
-  "book.maid_restaurant_business.patchouli_handbook.landing_text": "欢迎翻开《帕秋莉手册》！这里收录《女仆餐厅：营业中》的完整玩法——从配对打单机开店，到堂食、外卖、自己点单与收钱结算。女仆餐厅本体概念（区域/执照/烹饪指南）请搭配前置书《女仆奉上!》食用。"
+  "book.maid_restaurant_business.patchouli_handbook.name": "女仆营业中！",
+  "book.maid_restaurant_business.patchouli_handbook.landing_text": "欢迎翻开《女仆营业中！》！这里收录《女仆餐厅：营业中》的完整玩法——从配对打单机开店，到堂食、外卖、自己点单与收钱结算。女仆餐厅本体概念（区域/执照/烹饪指南）请搭配前置书《女仆奉上!》食用。"
 }
