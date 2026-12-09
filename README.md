@@ -1,8 +1,8 @@
 # 女仆餐厅：营业中 · Maid Restaurant: Business
 
-> 车万女仆 × 女仆餐厅 × 下单了 三方联动附属。让女仆真正经营一家餐厅：迎客、接单、烹饪、装盘、端送、收盘、洗碗、补货一条龙，堂食和外卖都走真实的订单与结算。
+> 车万女仆 × 女仆餐厅 × 下单了 三方联动附属。让女仆真正经营一家餐厅。
 
-A Touhou Little Maid × Maid Restaurant × Order To Cook bridge addon: maids run a restaurant — greeting customers, taking orders, cooking, plating, serving, bussing, washing and restocking.
+A Touhou Little Maid × Maid Restaurant × Order To Cook bridge addon: maids run a restaurant.
 
 ## 致谢
 
@@ -77,7 +77,7 @@ A Touhou Little Maid × Maid Restaurant × Order To Cook bridge addon: maids run
 ./gradlew build        # Windows 用 gradlew.bat build
 ```
 
-构建会顺带运行内置自检（覆盖方块面注册与判别钉；手册书内容面靠施工期脚本校验），产物在 `neoforge-1.21.1/build/libs/`。
+构建会顺带运行内置自检，产物在 `neoforge-1.21.1/build/libs/`。
 
 ## 协议
 
