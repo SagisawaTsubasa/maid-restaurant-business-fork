@@ -1,0 +1,18 @@
+{
+  "name": "Schedule Board",
+  "icon": "maid_restaurant_business:schedule_board",
+  "category": "maid_restaurant_business:core_blocks",
+  "sortnum": 2,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "$(#B8860B)$(n)Schedule Board$():$(br)The Schedule Board is the master switch of the business.$(br2)After placing it, right-click to auto-bind the nearest Order Machine. In its screen you can set:$(br)• Hours: Daytime / Nighttime / Always open / Closed.$(br)• Function toggles: auto-accept orders, cooking, stock cooking, plating, delivery, bussing, dishwashing.$(br)• Stock threshold: 0-16 servings, 0 turns it off.$(br)• Wash threshold: 1-10, default 3; the dishwasher starts only once the dirty-plate count reaches this value."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "maid_restaurant_business:schedule_board",
+      "title": "Schedule Board",
+      "text": "The Schedule Board is the master switch of the business."
+    }
+  ]
+}

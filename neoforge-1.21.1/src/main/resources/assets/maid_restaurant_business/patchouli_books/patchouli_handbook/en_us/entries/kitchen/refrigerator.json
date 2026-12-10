@@ -1,0 +1,17 @@
+{
+  "name": "Refrigerator",
+  "icon": "ordertocook:refrigerator",
+  "category": "maid_restaurant_business:kitchen",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "Can now be recognized by Maid Restaurant as a storage block."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "ordertocook:refrigerator",
+      "title": "Refrigerator"
+    }
+  ]
+}

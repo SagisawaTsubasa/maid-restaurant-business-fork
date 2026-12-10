@@ -1,0 +1,6 @@
+{
+  "name": "Kitchen Equipment",
+  "description": "Required devices to complete the maid workflow, plus optional extras",
+  "icon": "ordertocook:countertop",
+  "sortnum": 2
+}

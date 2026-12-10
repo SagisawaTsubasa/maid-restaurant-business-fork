@@ -1,0 +1,17 @@
+{
+  "name": "Order Clip",
+  "icon": "maid_restaurant_business:order_clip",
+  "category": "maid_restaurant_business:kitchen",
+  "sortnum": 4,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "Orders can be hung here. Orders hung here also have their corresponding paired orders."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "maid_restaurant_business:order_clip",
+      "title": "Order Clip"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "name": "立牌",
+  "icon": "ordertocook:board",
+  "category": "maid_restaurant_business:core_blocks",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "$(#B8860B)$(n)立牌$()：$(br)和原版OTC不同，如果要让女仆正确制作菜品，在立牌里登记的不是食品本身，而是写好了制作方式的$(#B8860B)$(n)烹饪指南$()，订单按指南设定的做法制作。$(br2)立牌会解析烹饪指南设定的食物并正确显示出来。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "ordertocook:board",
+      "title": "立牌",
+      "text": "立牌会解析烹饪指南设定的食物并正确显示出来。"
+    }
+  ]
+}

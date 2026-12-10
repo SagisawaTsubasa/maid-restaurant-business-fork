@@ -1,0 +1,18 @@
+{
+  "name": "打单机",
+  "icon": "ordertocook:order_machine",
+  "category": "maid_restaurant_business:core_blocks",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "$(#B8860B)$(n)打单机$()：$(br)打单机是女仆营业的核心方块。$(br2)配对：$(br)把打单机贴着$(#B8860B)$(n)餐厅核心$()的左侧或右侧放置（以核心正面朝向为准），两者须属于同一位玩家。配对成功时聊天栏提示「打单机已配对餐厅核心，女仆营业模式启动」。$(br2)配对之后：$(br)• 打单机在两侧之间挪动位置，配对跟随，提示「配对已跟随」。$(br)• 打单机移出两侧、易主或机器失联，配对解除，提示「打单机已解除与餐厅核心的配对」。$(br2)收益：顾客的消费直接计入打单机，店主在打单机界面中点击收款来获得 $(#B8860B)$(n)OTC 硬币$()。《下单了》原生的特殊奖励不计入打单机。特别注意：外卖单也有可能不计入（已知bug）。$(br2)厨房设备与耗材见 $(l:maid_restaurant_business:kitchen/countertop)$(#B8860B)$(n)操作台$()$()。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "ordertocook:order_machine",
+      "title": "打单机",
+      "text": "打单机是女仆营业的核心方块。"
+    }
+  ]
+}

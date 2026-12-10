@@ -1,0 +1,6 @@
+{
+  "name": "核心方块",
+  "description": "打单机、立牌与排班表——女仆营业的核心三件",
+  "icon": "ordertocook:order_machine",
+  "sortnum": 1
+}

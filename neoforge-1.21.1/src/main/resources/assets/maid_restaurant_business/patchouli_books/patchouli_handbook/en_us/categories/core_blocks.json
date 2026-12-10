@@ -1,0 +1,6 @@
+{
+  "name": "Core Blocks",
+  "description": "Order Machine, Board and Schedule Board — the three core pieces of maid business",
+  "icon": "ordertocook:order_machine",
+  "sortnum": 1
+}

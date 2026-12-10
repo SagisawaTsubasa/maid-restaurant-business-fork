@@ -1,0 +1,17 @@
+{
+  "name": "冰箱",
+  "icon": "ordertocook:refrigerator",
+  "category": "maid_restaurant_business:kitchen",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "已可以被女仆餐厅识别为存储方块。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "ordertocook:refrigerator",
+      "title": "冰箱"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "name": "Countertop",
+  "icon": "ordertocook:countertop",
+  "category": "maid_restaurant_business:kitchen",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "Lets the chef maid accept orders."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "ordertocook:countertop",
+      "title": "Countertop"
+    }
+  ]
+}

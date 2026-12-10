@@ -1,0 +1,17 @@
+{
+  "name": "包装架",
+  "icon": "ordertocook:shelf",
+  "category": "maid_restaurant_business:kitchen",
+  "sortnum": 5,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "操作台打包需要，架上需要填充皮革。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "ordertocook:shelf",
+      "title": "包装架"
+    }
+  ]
+}

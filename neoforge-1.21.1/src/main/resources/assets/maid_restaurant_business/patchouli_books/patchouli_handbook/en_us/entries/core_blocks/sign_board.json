@@ -1,0 +1,18 @@
+{
+  "name": "Board",
+  "icon": "ordertocook:board",
+  "category": "maid_restaurant_business:core_blocks",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "$(#B8860B)$(n)Board$():$(br)Unlike vanilla Order To Cook, if you want maids to cook dishes correctly, what you register on the Board is not the food itself but a $(#B8860B)$(n)Cooking Guide$() that spells out how to make it. Orders are cooked exactly as the guide specifies.$(br2)The Board parses the food set in the Cooking Guide and displays it correctly."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "ordertocook:board",
+      "title": "Board",
+      "text": "The Board parses the food set in the Cooking Guide and displays it correctly."
+    }
+  ]
+}

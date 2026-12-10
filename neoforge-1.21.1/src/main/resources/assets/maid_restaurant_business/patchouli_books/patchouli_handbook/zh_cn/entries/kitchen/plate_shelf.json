@@ -1,0 +1,17 @@
+{
+  "name": "餐盘架",
+  "icon": "ordertocook:plate_shelf",
+  "category": "maid_restaurant_business:kitchen",
+  "sortnum": 2,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "操作台装盘需要，架上需要填充空盘。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "ordertocook:plate_shelf",
+      "title": "餐盘架"
+    }
+  ]
+}

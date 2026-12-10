@@ -1,0 +1,17 @@
+{
+  "name": "垃圾桶",
+  "icon": "kaleidoscope_cookery:trash_can",
+  "category": "maid_restaurant_business:kitchen",
+  "sortnum": 7,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "需要安装《森罗厨房》（这不是前置吗），过期订单女仆会丢进垃圾桶。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "kaleidoscope_cookery:trash_can",
+      "title": "垃圾桶"
+    }
+  ]
+}

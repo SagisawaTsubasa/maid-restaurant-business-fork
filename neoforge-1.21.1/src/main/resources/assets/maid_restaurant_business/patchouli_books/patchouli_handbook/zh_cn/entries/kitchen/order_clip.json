@@ -1,0 +1,17 @@
+{
+  "name": "挂单夹",
+  "icon": "maid_restaurant_business:order_clip",
+  "category": "maid_restaurant_business:kitchen",
+  "sortnum": 4,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "可以挂订单，在这里挂的订单也会有对应的配对订单。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "maid_restaurant_business:order_clip",
+      "title": "挂单夹"
+    }
+  ]
+}

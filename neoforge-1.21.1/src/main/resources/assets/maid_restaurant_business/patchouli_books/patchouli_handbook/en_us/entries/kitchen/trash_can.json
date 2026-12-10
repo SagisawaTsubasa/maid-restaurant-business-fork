@@ -1,0 +1,17 @@
+{
+  "name": "Trash Can",
+  "icon": "kaleidoscope_cookery:trash_can",
+  "category": "maid_restaurant_business:kitchen",
+  "sortnum": 7,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "Requires Kaleidoscope Cookery to be installed (isn't this a prerequisite?); maids throw expired orders into the Trash Can."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "kaleidoscope_cookery:trash_can",
+      "title": "Trash Can"
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "name": "酒狐速递站",
+  "icon": "maid_restaurant_business:jiuhu_station",
+  "category": "maid_restaurant_business:kitchen",
+  "sortnum": 6,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "自动配送外卖并结算收益，最多容纳五份外卖袋。手持升级装置右键升级：配送更快、收益更高（GUI在努力了）。"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "maid_restaurant_business:jiuhu_station",
+      "title": "酒狐速递站"
+    }
+  ]
+}

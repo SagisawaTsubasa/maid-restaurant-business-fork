@@ -1,0 +1,17 @@
+{
+  "name": "Dishwasher",
+  "icon": "ordertocook:dishwasher",
+  "category": "maid_restaurant_business:kitchen",
+  "sortnum": 3,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "Maids only use the Dishwasher, never the sink."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "ordertocook:dishwasher",
+      "title": "Dishwasher"
+    }
+  ]
+}

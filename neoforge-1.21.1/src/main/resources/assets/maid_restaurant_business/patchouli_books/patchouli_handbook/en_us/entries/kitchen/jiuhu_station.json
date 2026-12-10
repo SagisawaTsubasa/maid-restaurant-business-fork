@@ -1,0 +1,17 @@
+{
+  "name": "Sake Fox Station",
+  "icon": "maid_restaurant_business:jiuhu_station",
+  "category": "maid_restaurant_business:kitchen",
+  "sortnum": 6,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "Automatically delivers takeout and settles earnings; holds up to five takeout bags. Right-click with an upgrade box to upgrade: faster delivery, higher earnings (GUI work in progress)."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "maid_restaurant_business:jiuhu_station",
+      "title": "Sake Fox Station"
+    }
+  ]
+}

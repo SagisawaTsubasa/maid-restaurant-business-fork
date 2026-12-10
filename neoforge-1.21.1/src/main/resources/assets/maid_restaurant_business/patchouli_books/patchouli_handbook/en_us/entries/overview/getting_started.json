@@ -1,12 +1,17 @@
 {
-  "name": "Opening the Restaurant",
+  "name": "From Zero to Opening",
   "icon": "maid_restaurant:chef_license",
   "category": "maid_restaurant_business:overview",
   "sortnum": 2,
   "pages": [
     {
       "type": "patchouli:text",
-      "text": "Getting started:$(br)1. Place the $(#B8860B)$(n)Restaurant Core$() (maid_restaurant:restaurant_core) and open the restaurant as per Maid Restaurant's own gameplay; 2. Issue a $(#B8860B)$(n)Chef License$() or $(#B8860B)$(n)Waiter License$() (maid_restaurant:chef_license / waiter_license) to your maids.$(br2)Core concepts — zone selection, licenses, writing cooking guides — are covered by the prerequisite book $(#B8860B)$(n)Your Maid Serves!$(); this handbook only documents the Business addon itself.$(br2)Next step after opening: $(#B8860B)$(n)pair an order machine$() (see Devices)."
+      "text": "• Place the $(#B8860B)$(n)Restaurant Core$() to create your own maid restaurant.$(br)• Place the $(#B8860B)$(n)Order Machine$() on the left or right of the Restaurant Core; a successful pairing is announced.$(br)• Place the $(#B8860B)$(n)Board$() next to the Order Machine to bind it, and put in a $(#B8860B)$(n)Cooking Guide$() with the method written out.$(br)• Set up the Countertop, Refrigerator, Plate Shelf, Shelf and Dishwasher in the kitchen, and stock chests with ingredients, plates and leather.$(br)• Place the $(#B8860B)$(n)Schedule Board$() and set the business hours and the function toggles.$(br2)For base restaurant concepts (zone selection, licenses, cooking guides), see the prerequisite book \"Your Maid Serves!\"."
+    },
+    {
+      "type": "patchouli:crafting",
+      "recipe": "maid_restaurant_business:patchouli_handbook",
+      "title": "Crafting the Handbook"
     }
   ]
 }

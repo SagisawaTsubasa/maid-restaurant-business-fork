@@ -1,0 +1,17 @@
+{
+  "name": "Plate Shelf",
+  "icon": "ordertocook:plate_shelf",
+  "category": "maid_restaurant_business:kitchen",
+  "sortnum": 2,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "Needed for Countertop plating; the shelf must be stocked with empty plates."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "ordertocook:plate_shelf",
+      "title": "Plate Shelf"
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "name": "Order Machine",
+  "icon": "ordertocook:order_machine",
+  "category": "maid_restaurant_business:core_blocks",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "$(#B8860B)$(n)Order Machine$():$(br)The Order Machine is the core block of maid business.$(br2)Pairing:$(br)Place the Order Machine directly against the left or right side of the $(#B8860B)$(n)Restaurant Core$() (judged by the core's facing); both must belong to the same player. On success the chat announces \"Order machine paired with the restaurant core, maid business mode started\".$(br2)After pairing:$(br)• Move the Order Machine between the two sides and the pairing follows, announced as \"pairing updated\".$(br)• Move it off the two sides, change its owner, or lose the machine, and the pairing breaks, announced as \"Order machine unpaired from the restaurant core\".$(br2)Income: each customer's spending is credited directly to the Order Machine; the shop owner clicks Collect in the Order Machine screen to receive $(#B8860B)$(n)OTC Coins$(). The native special rewards of Order To Cook do not count toward the Order Machine. Special note: takeout orders may also fail to count (known bug).$(br2)For kitchen devices and consumables, see $(l:maid_restaurant_business:kitchen/countertop)$(#B8860B)$(n)Countertop$()$()."
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "ordertocook:order_machine",
+      "title": "Order Machine",
+      "text": "The Order Machine is the core block of maid business."
+    }
+  ]
+}
