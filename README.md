@@ -42,7 +42,7 @@ A Touhou Little Maid × Maid Restaurant × Order To Cook bridge addon: maids run
 
 - **挂单夹**：来店客人的订单会临时放在这里，放在这里的订单也会被烹制。
 - **酒狐速递站**：女仆把打包好的外卖袋放进去后自动配送并结算，最多容纳五份，但是现在GUI暂时删除了
-- **帕秋莉手册**：游戏内可读的玩法指南（合成：1 oTc币（ordertocook:chef_coin_1）+一页纸，或创造页签拿取）。可选组件：需要安装 [Patchouli](https://www.curseforge.com/minecraft/mc-mods/patchouli) 才能翻开，不装也不影响本模组其余功能。
+- **女仆营业中！**：游戏内可读的玩法指南（合成：1 oTc币（ordertocook:chef_coin_1）+一页纸，或创造页签拿取）。可选组件：需要安装 [Patchouli](https://www.curseforge.com/minecraft/mc-mods/patchouli) 才能翻开，不装也不影响本模组其余功能。
 
 ## 怎么玩
 
@@ -69,7 +69,7 @@ A Touhou Little Maid × Maid Restaurant × Order To Cook bridge addon: maids run
 | `touhoulittlemaid-1.5.3-neoforge+mc1.21.1.jar` | 车万女仆 Touhou Little Maid 1.5.3 |
 | `geckolib-neoforge-1.21.1-4.9.3.jar` | GeckoLib 4.9.3 |
 | `[森罗物语：厨房] kaleidoscopecookery-1.7.0-neoforge+mc1.21.1.jar` | 森罗物语：厨房 1.7.0 |
-| `Patchouli-1.21.1-93-NEOFORGE.jar` | Patchouli 1.21.1-93（仅编译《帕秋莉手册》物品需要；运行时可选） |
+| `Patchouli-1.21.1-93-NEOFORGE.jar` | Patchouli 1.21.1-93（仅编译《女仆营业中！》物品需要；运行时可选） |
 
 然后在 `neoforge-1.21.1/` 目录下执行：
 
