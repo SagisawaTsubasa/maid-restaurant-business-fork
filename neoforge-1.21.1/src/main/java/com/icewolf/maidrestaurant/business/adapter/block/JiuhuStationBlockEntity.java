@@ -387,9 +387,9 @@ public class JiuhuStationBlockEntity extends BlockEntity implements Container {
                 //（F-8277 已知 thrower 病灶除根；外层 tick 级 Throwable 兜底仍留——F-8287：PlayerRefunds.get/refund 等腿无独立收口，兜底防新 thrower 复发崩服）
                 long given = SettlementGateway.giveCoinsLongSafe(online, profit);
                 if (given < profit) {
-                    // 差额挂待领台账（登录自动补发；只传差额，幂等无双发）
+                    // 差额即时补发（refund 内护栏；残余挂待领台账登录自动补发；只传差额，幂等无双发）
                     refunds.refund(level.getServer(), owner, null, (int) (profit - given));
-                    LOGGER.warn("酒狐速递站: 在线主人配送费部分发放，差额挂待领台账（登录自动补发）: owner={} profit={} given={}", owner, profit, given);
+                    LOGGER.warn("酒狐速递站: 在线主人配送费部分发放，差额即时补发（refund 内护栏；残余挂待领台账登录自动补发）: owner={} profit={} given={}", owner, profit, given);
                 }
                 if (given > 0) {
                     // F-8285：播报按实发数（given）非应付数（profit）——F-8250「消息按实发——禁谎报」纪律收口；
