@@ -760,10 +760,7 @@ public final class OtcRestockCards {
                 continue;
             }
             if (prep.size() > OtcFaces.WAITER_ZONE_SCAN_BUDGET) {
-                // 0L 哨兵=F-9305 家族先例（同 Forge 侧收口——原键嵌厨师实时坐标=每走一格
-                // 新键，throttleAt 无逐键淘汰面无界增长；maid UUID+prep.size() 已进下方
-                // detail 不丢定位信息；R1fix 2026-12-09 跨线同步）
-                warnThrottled(level, 0L, "prep-zone-oversize",
+                warnThrottled(level, chef.blockPosition().asLong(), "prep-zone-oversize",
                         "厨师执照备菜区体积 {} 超扫描预算 {}——该厨师备菜区本圈跳过（知情降级，缩小区或分帧扫描批升级）：maid={}",
                         prep.size(), OtcFaces.WAITER_ZONE_SCAN_BUDGET, chef.getUUID());
                 continue;
@@ -973,15 +970,6 @@ public final class OtcRestockCards {
                     "排班表备菜开关关=本圈不产新预制单（在卡盘点核销臂不受影响，开关重开后下圈自动补产）");
             return;
         }
-        // 坏区判别先于产单双闸（F-S3[1]/Neo 单开同病修，批 1）：原排在双闸之后，坏区+活卡
-        // 常态组合（区解绑/重画后卡留存）下双闸早退吞掉 WARN——上移让坏区观测在双闸任意
-        // 状态下可达；WARN 后 return 语义不变（区不可用=不判不撤不产）
-        if (prepContainers.isEmpty() || prepContainers.size() > MAX_ZONE_SIZE) {
-            warnThrottled(level, core.getBlockPos().asLong(), "precook-bad-zone",
-                    "厨师备菜区并集空集/超上限 {}（无绑店厨师执照女仆/备菜区未画/区无可插容器——区卡不产请求），本圈预制产单跳过：size={}",
-                    MAX_ZONE_SIZE, prepContainers.size());
-            return;
-        }
         // D-新⑦ 双闸：全局备菜阈值 N>0+核心无任意预制卡（判据钉①——单卡互斥硬约束；
         // N=0 的在卡清场由①盘点臂先行承接；R3-fix 观测面=verbose 门——原「常态闸静默，
         // 非错误不 WARN」自认面按「错误必须响」清偿：用户设了 N 而产单不动的排障场景该闸必可观测）
@@ -991,81 +979,87 @@ public final class OtcRestockCards {
                     threshold, hasLivePrecookCard);
             return;
         }
-        // 乙 直读立牌 BE 模板位原始指南栈（本批换源——R3-fix 裸 Item 翻译链退役：
-        // getBoundBoardMenuFoods+findGuideForDish 三跳链→单跳 getItems()；收录判据三重
-        // =非空+带配方+OTC 营养判定（ORDER_GENERATION 与 OTC 收录同源）=「立牌同一条路」；
-        // 原生陈列模板（非指南）不备=OTC 陈列语义保持；去重按菜粒度 guideOutputId
-        // （F-9263 对齐，板格收录序=玩家摆板可见确定性序 F-9387 保持））
-        BoardBlockEntity board = OtcBoardBridge.boundBoardOf(level, machine);
-        if (board == null) {
-            // R3-fix 观测面文案保持（无绑定立牌=OTC 原生 ensureBoundBoard 200t 重绑自愈）
-            warnThrottled(level, core.getBlockPos().asLong(), "precook-no-menu",
-                    "绑定立牌无收录菜（无绑定立牌/立牌空/营养门全拒），本圈预制产单跳过——立牌摆上带配方指南后下圈自动补产");
+        if (prepContainers.isEmpty() || prepContainers.size() > MAX_ZONE_SIZE) {
+            warnThrottled(level, core.getBlockPos().asLong(), "precook-bad-zone",
+                    "厨师备菜区并集空集/超上限 {}（无绑店厨师执照女仆/备菜区未画/区无可插容器——区卡不产请求），本圈预制产单跳过：size={}",
+                    MAX_ZONE_SIZE, prepContainers.size());
         } else {
-            LinkedHashMap<String, ItemStack> guidedDishes = new LinkedHashMap<>();
-            boolean anyTemplate = false;
-            for (ItemStack template : board.getItems()) {
-                if (template.isEmpty()) {
-                    continue; // 判据①非空（1+N 布局空尾槽=结构常态静默）
-                }
-                anyTemplate = true;
-                if (!(template.getItem() instanceof CookingGuideItem)) {
-                    continue; // 原生陈列模板（原版食物/自定义菜）不参与备菜=OTC 原生语义
-                }
-                if (CookingGuideItem.getRecipeRoot(template).isEmpty()) {
-                    continue; // 判据②带配方（recipe_root 非空——无配方指南不备）
-                }
-                if (MenuFoodCompatApi.resolve(template,
-                        MenuFoodCompatApi.Purpose.ORDER_GENERATION).nutrition() <= 0) {
-                    continue; // 判据③OTC 营养判定（与 OTC 菜单收录同源——营养门全拒不备）
-                }
-                String dishId = guideOutputId(template);
-                if (dishId != null) {
-                    guidedDishes.putIfAbsent(dishId, template.copy());
-                }
-            }
-            if (guidedDishes.isEmpty()) {
-                if (anyTemplate) {
-                    // R3-fix 观测面文案保持（模板在而无带配方指南=原生陈列不参与备菜）
-                    warnThrottled(level, core.getBlockPos().asLong(), "precook-no-guide",
-                            "立牌收录菜无一带配方指南（原生陈列不参与备菜），本圈预制产单跳过——立牌摆上带配方指南后下圈自动补产");
-                } else {
-                    warnThrottled(level, core.getBlockPos().asLong(), "precook-no-menu",
-                            "绑定立牌无收录菜（立牌空/营养门全拒），本圈预制产单跳过——立牌摆上带配方指南后下圈自动补产");
-                }
+            // 乙 直读立牌 BE 模板位原始指南栈（本批换源——R3-fix 裸 Item 翻译链退役：
+            // getBoundBoardMenuFoods+findGuideForDish 三跳链→单跳 getItems()；收录判据三重
+            // =非空+带配方+OTC 营养判定（ORDER_GENERATION 与 OTC 收录同源）=「立牌同一条路」；
+            // 原生陈列模板（非指南）不备=OTC 陈列语义保持；去重按菜粒度 guideOutputId
+            // （F-9263 对齐，板格收录序=玩家摆板可见确定性序 F-9387 保持））
+            BoardBlockEntity board = OtcBoardBridge.boundBoardOf(level, machine);
+            if (board == null) {
+                // R3-fix 观测面文案保持（无绑定立牌=OTC 原生 ensureBoundBoard 200t 重绑自愈）
+                warnThrottled(level, core.getBlockPos().asLong(), "precook-no-menu",
+                        "绑定立牌无收录菜（无绑定立牌/立牌空/营养门全拒），本圈预制产单跳过——立牌摆上带配方指南后下圈自动补产");
             } else {
-                // 按板格收录序找第一个「库存<N」菜产一张（每圈至多一张——D-新⑦ 单卡互斥）
-                for (Map.Entry<String, ItemStack> entry : guidedDishes.entrySet()) {
-                    String dishId = entry.getKey();
-                    ItemStack guide = entry.getValue();
-                    int stock = countDishStock(level, prepContainers,
-                            CookingGuideItem.getRecipeIngredient(guide));
-                    // 「库存<N」判据=gap 端口单点（demand=全局阈值 N、inflight 空表——gaps 非空
-                    // ⇔stock<N，缺口值即 N−库存；钉CARD-GAP 锚行 R3-fix 三代机械重锚：枚举面
-                    // targets 键→立牌菜单 dishId，钉语义「端口单点已接」不变）
-                    Map<String, Integer> gaps = OrderPaperPort.gap(Map.of(dishId, threshold),
-                            foodId -> stock,
-                            Map.of());
-                    if (gaps.isEmpty()) {
-                        // R3-fix 观测面（stock>=N 常态 verbose 观测）
-                        debugThrottled(level, machine.getBlockPos().asLong(),
-                                "v-gap-none|" + dishId,
-                                "备菜缺口为零本菜跳过：dish={} stock={} 阈值={}",
-                                dishId, stock, threshold);
-                        continue;
+                LinkedHashMap<String, ItemStack> guidedDishes = new LinkedHashMap<>();
+                boolean anyTemplate = false;
+                for (ItemStack template : board.getItems()) {
+                    if (template.isEmpty()) {
+                        continue; // 判据①非空（1+N 布局空尾槽=结构常态静默）
                     }
-                    // 产卡数量=绝对目标 N（用户 2026-12-06 交互窗裁决：目标面包阈值 10 现存 2
-                    // →卡面即 10，缺口由前置 deficit=target−current−inflight 自扣搬运——卡=
-                    // 目标值，T3/[7] 同口径先例）；setCount 另有 4096 clamp 面兜底。
-                    // 〔旧口径否决注记：计划书 D-新⑦ 字面「min(N−库存,上限)」系起草时沿袭
-                    // 0.5.3 旧语境的表述歧义（0.5.5 补货卡已改造）——喂缺口会使库存收敛于
-                    // N−stock₀ 且核销闸 stock>=N 失效，已按裁决废弃。〕
-                    ItemStack card = buildPrecookCard(UUID.randomUUID(), guide, prepPosLongs,
-                            threshold);
-                    if (card != null) {
-                        insertCard(level, core, card);
+                    anyTemplate = true;
+                    if (!(template.getItem() instanceof CookingGuideItem)) {
+                        continue; // 原生陈列模板（原版食物/自定义菜）不参与备菜=OTC 原生语义
                     }
-                    break; // D-新⑦ 单卡互斥：每圈至多产一张
+                    if (CookingGuideItem.getRecipeRoot(template).isEmpty()) {
+                        continue; // 判据②带配方（recipe_root 非空——无配方指南不备）
+                    }
+                    if (MenuFoodCompatApi.resolve(template,
+                            MenuFoodCompatApi.Purpose.ORDER_GENERATION).nutrition() <= 0) {
+                        continue; // 判据③OTC 营养判定（与 OTC 菜单收录同源——营养门全拒不备）
+                    }
+                    String dishId = guideOutputId(template);
+                    if (dishId != null) {
+                        guidedDishes.putIfAbsent(dishId, template.copy());
+                    }
+                }
+                if (guidedDishes.isEmpty()) {
+                    if (anyTemplate) {
+                        // R3-fix 观测面文案保持（模板在而无带配方指南=原生陈列不参与备菜）
+                        warnThrottled(level, core.getBlockPos().asLong(), "precook-no-guide",
+                                "立牌收录菜无一带配方指南（原生陈列不参与备菜），本圈预制产单跳过——立牌摆上带配方指南后下圈自动补产");
+                    } else {
+                        warnThrottled(level, core.getBlockPos().asLong(), "precook-no-menu",
+                                "绑定立牌无收录菜（立牌空/营养门全拒），本圈预制产单跳过——立牌摆上带配方指南后下圈自动补产");
+                    }
+                } else {
+                    // 按板格收录序找第一个「库存<N」菜产一张（每圈至多一张——D-新⑦ 单卡互斥）
+                    for (Map.Entry<String, ItemStack> entry : guidedDishes.entrySet()) {
+                        String dishId = entry.getKey();
+                        ItemStack guide = entry.getValue();
+                        int stock = countDishStock(level, prepContainers,
+                                CookingGuideItem.getRecipeIngredient(guide));
+                        // 「库存<N」判据=gap 端口单点（demand=全局阈值 N、inflight 空表——gaps 非空
+                        // ⇔stock<N，缺口值即 N−库存；钉CARD-GAP 锚行 R3-fix 三代机械重锚：枚举面
+                        // targets 键→立牌菜单 dishId，钉语义「端口单点已接」不变）
+                        Map<String, Integer> gaps = OrderPaperPort.gap(Map.of(dishId, threshold),
+                                foodId -> stock,
+                                Map.of());
+                        if (gaps.isEmpty()) {
+                            // R3-fix 观测面（stock>=N 常态 verbose 观测）
+                            debugThrottled(level, machine.getBlockPos().asLong(),
+                                    "v-gap-none|" + dishId,
+                                    "备菜缺口为零本菜跳过：dish={} stock={} 阈值={}",
+                                    dishId, stock, threshold);
+                            continue;
+                        }
+                        // 产卡数量=绝对目标 N（用户 2026-12-06 交互窗裁决：目标面包阈值 10 现存 2
+                        // →卡面即 10，缺口由前置 deficit=target−current−inflight 自扣搬运——卡=
+                        // 目标值，T3/[7] 同口径先例）；setCount 另有 4096 clamp 面兜底。
+                        // 〔旧口径否决注记：计划书 D-新⑦ 字面「min(N−库存,上限)」系起草时沿袭
+                        // 0.5.3 旧语境的表述歧义（0.5.5 补货卡已改造）——喂缺口会使库存收敛于
+                        // N−stock₀ 且核销闸 stock>=N 失效，已按裁决废弃。〕
+                        ItemStack card = buildPrecookCard(UUID.randomUUID(), guide, prepPosLongs,
+                                threshold);
+                        if (card != null) {
+                            insertCard(level, core, card);
+                        }
+                        break; // D-新⑦ 单卡互斥：每圈至多产一张
+                    }
                 }
             }
         }

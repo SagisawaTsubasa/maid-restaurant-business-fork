@@ -193,15 +193,17 @@ public final class OtcFaces {
             }
             return last;
         }
-        // 无同维信号（他维多候选或唯一候选全在他维）：HashMap 任意序任取=跨维误写他店账
-        // 本病灶，resolveCandidate 无维配判据，沿本仓「宁丢不误写」判据永久弃事件
-        // （T-B/F-8313+N-S4[1] 同维零命中臂并入本臂；复用 |machine-id-conflict 键族不新增键）
-        String key = RuntimeState.shopKey(eventDimension, machineId) + "|machine-id-conflict";
-        if (RuntimeState.get().shouldLog(key, eventWorld.getGameTime(), 1200)) {
-            LOGGER.warn("[mrb] 订单事件 machineId 无同维信号而他维 {} 台候选（禁任取防跨维误写他店账），弃事件：machineId={} 事件维={}",
-                    candidates.size(), machineId, eventDimension);
+        if (candidates.size() > 1) {
+            // 无同维信号而他维多候选（T-B/F-8313）：HashMap 任意序任取=跨维误写他店账本病灶，
+            // 沿本仓「宁丢不误写」判据永久弃事件（复用 |machine-id-conflict 键族不新增键）
+            String key = RuntimeState.shopKey(eventDimension, machineId) + "|machine-id-conflict";
+            if (RuntimeState.get().shouldLog(key, eventWorld.getGameTime(), 1200)) {
+                LOGGER.warn("[mrb] 订单事件 machineId 无同维信号而他维 {} 台候选（禁任取防跨维误写他店账），弃事件：machineId={} 事件维={}",
+                        candidates.size(), machineId, eventDimension);
+            }
+            return new MachineResolve(null, false, null);
         }
-        return new MachineResolve(null, false, null);
+        return resolveCandidate(server, eventWorld, machineId, candidates.get(0));
     }
 
     /**
