@@ -6,7 +6,7 @@
   "pages": [
     {
       "type": "patchouli:text",
-      "text": "Stock the kitchen with five Order To Cook devices:$(br)- $(#8B47CD)$(n)Countertop$() (ordertocook:countertop) — finished food in, plating out$(br)- $(#8B47CD)$(n)Refrigerator$() (ordertocook:refrigerator) — ingredient & stock storage$(br)- $(#8B47CD)$(n)Plate Shelf$() (ordertocook:plate_shelf) — clean plate storage$(br)- $(#8B47CD)$(n)Shelf$() (ordertocook:shelf) — takeout packing$(br)- $(#8B47CD)$(n)Dishwasher$() (ordertocook:dishwasher) — dirty plate washing$(br2)Consumables: $(#8B47CD)$(n)ingredients$(), $(#8B47CD)$(n)clean plates$() (ordertocook:clean_plate) and $(#8B47CD)$(n)takeout bags$() (ordertocook:takeout_bag).$(br2)Optional: a Kaleidoscope Cookery trash can — maids destroy expired order papers there (see Expired Orders)."
+      "text": "Stock the kitchen with five Order To Cook devices:$(br)- $(#B8860B)$(n)Countertop$() (ordertocook:countertop) — finished food in, plating out$(br)- $(#B8860B)$(n)Refrigerator$() (ordertocook:refrigerator) — ingredient & stock storage$(br)- $(#B8860B)$(n)Plate Shelf$() (ordertocook:plate_shelf) — clean plate storage$(br)- $(#B8860B)$(n)Shelf$() (ordertocook:shelf) — takeout packing$(br)- $(#B8860B)$(n)Dishwasher$() (ordertocook:dishwasher) — dirty plate washing$(br2)Consumables: $(#B8860B)$(n)ingredients$(), $(#B8860B)$(n)clean plates$() (ordertocook:clean_plate) and $(#B8860B)$(n)takeout bags$() (ordertocook:takeout_bag).$(br2)Optional: a Kaleidoscope Cookery trash can — maids destroy expired order papers there (see Expired Orders)."
     }
   ]
 }

@@ -6,7 +6,7 @@
   "pages": [
     {
       "type": "patchouli:text",
-      "text": "Place an Order To Cook $(#8B47CD)$(n)Order Machine$() (ordertocook:order_machine) directly on the $(#8B47CD)$(n)left or right$() of the $(#8B47CD)$(n)Restaurant Core$() (facing the core's front), and both must belong to $(#8B47CD)$(n)the same player$().$(br2)On success the chat shows:$(br2)$(#8B47CD)\"Order machine paired with the restaurant core, maid business mode started\"$()$(br2)— from then on, arriving orders are handed to the maids.$(br2)Moving the machine between the core's two sides keeps the pairing (the chat announces \"pairing updated\"); moving it off the sides, re-owning it or losing it breaks the pairing (the chat announces this too). One order machine binds exactly one $(l:maid_restaurant_business:devices/schedule_board)$(#8B47CD)$(n)Schedule Board$()."
+      "text": "Place an Order To Cook $(#B8860B)$(n)Order Machine$() (ordertocook:order_machine) directly on the $(#B8860B)$(n)left or right$() of the $(#B8860B)$(n)Restaurant Core$() (facing the core's front), and both must belong to $(#B8860B)$(n)the same player$().$(br2)On success the chat shows:$(br2)$(#B8860B)\"Order machine paired with the restaurant core, maid business mode started\"$()$(br2)— from then on, arriving orders are handed to the maids.$(br2)Moving the machine between the core's two sides keeps the pairing (the chat announces \"pairing updated\"); moving it off the sides, re-owning it or losing it breaks the pairing (the chat announces this too). One order machine binds exactly one $(l:maid_restaurant_business:devices/schedule_board)$(#B8860B)$(n)Schedule Board$()."
     }
   ]
 }

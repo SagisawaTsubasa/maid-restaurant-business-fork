@@ -6,7 +6,7 @@
   "pages": [
     {
       "type": "patchouli:text",
-      "text": "The $(#8B47CD)$(n)Schedule Board$() (crafted by this addon, needs one Cooking Guide) $(#8B47CD)$(n)auto-binds the nearest order machine on right-click$().$(br2)Its screen offers:$(br)- $(#8B47CD)$(n)Hours$(): daytime / nighttime / always / closed$(br)- $(#8B47CD)$(n)Function toggles$(): auto-accept, cooking, stock cooking, plating, delivery, bussing, dishwashing (one master switch rules all)$(br)- $(#8B47CD)$(n)Stock threshold$(): 0-16 dishes, 0 disables it (see the Stock Cooking entry)$(br)- $(#8B47CD)$(n)Wash threshold$(): 1-10 plates, default 3$(br2)There is also a separate $(#8B47CD)$(n)bell toggle$()$(br2)Common bind failures: no order machine in range, the target is already bound by another board, or it is not yours."
+      "text": "The $(#B8860B)$(n)Schedule Board$() (crafted by this addon, needs one Cooking Guide) $(#B8860B)$(n)auto-binds the nearest order machine on right-click$().$(br2)Its screen offers:$(br)- $(#B8860B)$(n)Hours$(): daytime / nighttime / always / closed$(br)- $(#B8860B)$(n)Function toggles$(): auto-accept, cooking, stock cooking, plating, delivery, bussing, dishwashing (one master switch rules all)$(br)- $(#B8860B)$(n)Stock threshold$(): 0-16 dishes, 0 disables it (see the Stock Cooking entry)$(br)- $(#B8860B)$(n)Wash threshold$(): 1-10 plates, default 3$(br2)There is also a separate $(#B8860B)$(n)bell toggle$()$(br2)Common bind failures: no order machine in range, the target is already bound by another board, or it is not yours."
     }
   ]
 }
